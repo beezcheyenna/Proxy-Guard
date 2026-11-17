@@ -13,8 +13,8 @@ LuCI と firewall4/nftables を使うルーターに Proxy Guard をインスト
 ダウンロードしたファイル名を指定します。最初の行は IPK 用です。APK の場合は次のコメント行にあるファイル名を使います。
 
 ```sh
-PG_PACKAGE=luci-app-proxy-guard_1.0.0-8_all.ipk
-# PG_PACKAGE=luci-app-proxy-guard-1.0.0-r8.apk
+PG_PACKAGE=luci-app-proxy-guard_1.0.0-15_all.ipk
+# PG_PACKAGE=luci-app-proxy-guard-1.0.0-r15.apk
 awk -v f="$PG_PACKAGE" '$2 == f { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.selected &&
 sha256sum -c SHA256SUMS.selected
 ```
@@ -23,21 +23,31 @@ sha256sum -c SHA256SUMS.selected
 
 SHA256 でファイルと一覧の一致を確認します。配布元の本人性は別途確認し、信頼できる同一リリースから一覧とパッケージを入手してください。apk 対応機でオフラインインストールする場合は、対応する依存関係を先に用意します。
 
+APK を使う場合は、同じリリースから `proxy-guard-local.pem` も取得し、SHA-256 の値を `SHA256SUMS` の対応する行と照合します。インストール時に apk がこの公開鍵でパッケージの署名を確認します。
+
 <a id="installation"></a>
 
 ## インストールと削除
 
-ファームウェアに対応するコマンドを使います。以下の APK インストール例は `--no-network` を使用します。依存パッケージは事前にインストールするか、ローカルリポジトリに用意してください。設定済みの対応フィードから不足する依存パッケージを取得する場合は、`--no-network` を外します。保護を確認する前に、独立した管理経路を確保してください。
+パッケージマネージャーに合わせてコマンドを選びます。APK の場合は照合済みの公開鍵とパッケージを `/tmp` に転送し、公開鍵を登録してからインストールします。依存パッケージがローカルでそろっていれば、`apk --no-network add` でオフラインインストールできます。保護を試す前に、ルーターを操作できる別の手段を確保してください。
 
 ```sh
-opkg install /tmp/luci-app-proxy-guard_1.0.0-8_all.ipk
-apk --no-network --allow-untrusted add /tmp/luci-app-proxy-guard-1.0.0-r8.apk
+opkg install /tmp/luci-app-proxy-guard_1.0.0-15_all.ipk
+```
+
+```sh
+mkdir -p /etc/apk/keys &&
+cp /tmp/proxy-guard-local.pem /etc/apk/keys/proxy-guard-local.pem &&
+chmod 0644 /etc/apk/keys/proxy-guard-local.pem &&
+apk add /tmp/luci-app-proxy-guard-1.0.0-r15.apk
 ```
 
 ```sh
 opkg remove luci-app-proxy-guard
 apk --no-network del luci-app-proxy-guard
 ```
+
+既存の 1.0 を更新する場合は、設定をバックアップしてからファームウェアに合うパッケージをインストールします。更新後は LuCI を開き、保存した設定と保護範囲を確認します。
 
 <a id="from-0-3"></a>
 
@@ -66,7 +76,7 @@ apk --no-network del luci-app-proxy-guard
 
 既定の公式 HTTPS はローカル SOCKS 経由で固定アドレスへ接続します。外部 HTTPS には独立した間隔としきい値があります。出口 IPv4 の照合は初期状態では無効で、有効にすると既定で公式応答のアドレスを使います。外部 IP サービスは主アドレスがタイムアウトした場合だけ予備を試します。
 
-既定では、公式 HTTPS は検査終了後に 3 秒待ち、リクエストは 2 秒でタイムアウトします。外部 HTTPS は 1 ラウンドの検査終了後に 10 秒待ち、接続先ごとのタイムアウトは 4 秒です。既定の接続先は gstatic と Ubuntu で、通常時は各ラウンドで少なくとも一方の検査に成功する必要があります。保護モードの通常監視では、公式は 2 回、外部は 3 ラウンドの連続失敗で障害と判定します。復旧の既定値は、どちらも 2 回または 2 ラウンドの連続成功です。重点監視中は、1 回の失敗で遮断されることがあります。
+既定では、公式 HTTPS は検査終了後に 3 秒待ち、リクエストは 2 秒でタイムアウトします。外部 HTTPS は 1 ラウンドの検査終了後に 10 秒待ち、接続先ごとのタイムアウトは 4 秒です。既定の接続先は gstatic と Ubuntu で、通常時は各ラウンドで少なくとも一方の検査に成功する必要があります。保護モードの通常監視では、公式は 2 回、外部は 3 ラウンドの連続失敗で障害と判定します。復旧の既定値は、どちらも 2 回または 2 ラウンドの連続成功です。重点監視中は、新たな障害を確認すると再び遮断します。アクセス許可の有効期限内に公式 HTTPS が一度タイムアウトした場合は、同じローカル SOCKS 経由で一度再確認できます。再確認もタイムアウトした場合は、連続失敗回数の判定で 1 回の失敗として数えます。既存のアクセス許可は遅くとも元の期限に失効します。
 
 外部のテキスト IP 取得先が両方タイムアウトしても、接続検査が成功し、未解消の IP 不一致がなければ、今回の IP 照合だけを理由に遮断することはありません。既定の `https://api.ipify.org/` がタイムアウトした場合は `https://4.ident.me/` を使用します。主アドレスを変更して予備を設定していない場合、タイムアウトは照合不能として設定中のモードと失敗しきい値で処理されます。確認済みの不一致から復旧するには、期待値と一致する IPv4 が必要です。
 
@@ -91,6 +101,10 @@ apk --no-network del luci-app-proxy-guard
 ## ローカル API
 
 LuCI の「LAN 制御 API」で API を有効にし、「保存して適用」を選びます。確認が表示されたら設定を確定し、同じタブの **API UUID** をコピーします。各リクエストに `Authorization: Bearer YOUR_UUID` を付けます。
+
+「UUID をコピー」の横にある「UUID を再発行」を選ぶと、新しい認証情報が生成されます。旧 UUID はすぐに無効になるため、API を利用するプログラムの設定を更新してください。設定済みの一時遮断は元の期限まで有効で、新しい UUID で取り消せます。
+
+<a href="images/luci-api-uuid-ja.png"><img src="images/luci-api-uuid-ja.png" alt="UUID を伏せた LuCI の LAN 制御 API ページ。UUID のコピーと再発行を表示" width="640"></a>
 
 **UUID はアクセス用の認証情報です。** API を無効にして再度有効にすると、新しい UUID が生成されます。API を有効にしたままルーターを再起動した場合も変わります。呼び出し元の設定を更新してください。呼び出しに LuCI へのログインは不要です。認証と送信元の確認を通過した応答には UUID が含まれ、管理者は LuCI のイベントログでも確認できます。応答やログを共有する前に UUID を伏せてください。
 
@@ -235,7 +249,7 @@ HTTP 200
 
 ### 一時遮断を取り消す
 
-`POST /cancel` には取り消す要求の ID が必要です。所有者は認証済み UUID と要求 ID の組み合わせで識別します。同じ UUID を使う端末やプログラムは同じ所有者として扱われます。有効な形式の ID で、要求が期限切れまたは見つからない場合も、`cancelled: true` が返ることがあります。`effective` と `remaining` は残っている API の遮断を表します。スケジュールや稼働確認の失敗による遮断は継続する場合があります。
+`POST /cancel` には取り消す要求の ID が必要です。現在の UUID と要求 ID を使って、この API が設定した遮断を取り消せます。UUID を再発行した後は、新しい UUID で有効な遮断を取り消せます。有効な形式の ID で、要求が期限切れまたは見つからない場合も、`cancelled: true` が返ることがあります。`effective` と `remaining` は残っている API の遮断を表します。スケジュールや稼働確認の失敗による遮断は継続する場合があります。
 
 ```sh
 curl -H 'Authorization: Bearer YOUR_UUID' \

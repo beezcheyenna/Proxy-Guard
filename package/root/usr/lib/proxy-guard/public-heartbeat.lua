@@ -82,7 +82,9 @@ function M.verify(rc,code,body,raw,nonce,expected,capture)
  if capture and code>=400 and header_code==code and (rc==0 or rc==63) then
   return false,'http_status',fields,nil,headers
  end
- if rc~=0 then return false,'transport_error',fields end
+ -- Some curl builds can leave complete response headers without reaching
+ -- their final write-out. This is a timing observation, not a usable result.
+ if rc~=0 then return false,'transport_error',fields,nil,nil,header_code end
  if code~=200 or header_code and header_code~=200 then return false,'http_status' end
  if not fields then return false,why end
  local nonce_matches=not nonce or fields.nonce==nonce

@@ -4,7 +4,8 @@ from pathlib import Path
 import os,sys,json,time,subprocess,signal,traceback,hashlib,tempfile
 assert os.geteuid()==0 and Path('/etc/pgvm-fixture').exists()and Path('/etc/openwrt_release').exists()
 D=Path(sys.argv[1]);assert not D.exists();D.mkdir(parents=True)
-expect_old='--expect-exhausted'in sys.argv[2:];checks=[];frozen={};r={'ok':False,'checks':checks,'cycles':[],'expected_old_failure':expect_old};original=None
+trace_rpcd=os.getenv('PG_TEST_PROCD_TRACE')=='1'
+expect_old='--expect-exhausted'in sys.argv[2:];checks=[];frozen={};r={'ok':False,'checks':checks,'cycles':[],'expected_old_failure':expect_old};original=None;tracer=None;trace_output=None
 RULES="table inet pg_budget_outage {\n chain input {\n type filter hook input priority -300; policy accept;\n tcp dport 443 drop\n }\n}\n"
 def run(a,check=True,timeout=60,input=None):
  with tempfile.TemporaryFile(mode='w+t')as out,tempfile.TemporaryFile(mode='w+t')as err:
@@ -39,7 +40,22 @@ def wait(fn,seconds,label):
  raise AssertionError(label)
 def apply(values):
  rpc('uci','set',{'ubus_rpc_session':sid,'config':'proxy_guard','section':'main','values':values})
- a=rpc('proxy_guard','apply',{'ubus_rpc_session':sid,'confirm_flow':True})
+ payload=json.dumps({'ubus_rpc_session':sid,'confirm_flow':True})
+ if trace_rpcd:
+  before=time.monotonic()
+  attempt=run(['ubus','-t','40','call','proxy_guard','apply',payload],check=False,timeout=50)
+  a=json.loads(attempt.stdout or '{}')
+  config_lines=Path('/etc/config/proxy_guard').read_text().splitlines()
+  committed=next((line.split()[2].strip("'"+chr(34)) for line in config_lines
+                  if line.split()[:2]==['option','enabled']),None)
+  r.setdefault('apply_attempts',[]).append({'requested_enabled':values.get('enabled'),
+   'started_uptime':before,'finished_uptime':time.monotonic(),'return_code':attempt.returncode,
+   'committed_enabled':committed,'error':a.get('error'),'queued':a.get('queued'),
+   'confirmation_required':a.get('confirmation_required')})
+  save()
+  assert attempt.returncode==0 and a.get('ok') is True,(attempt.returncode,a.get('error'),attempt.stderr)
+ else:
+  a=rpc('proxy_guard','apply',{'ubus_rpc_session':sid,'confirm_flow':True})
  if a.get('confirmation_required'):
   tx=a['transaction']
   wait(lambda:(lambda t:t.get('id')==tx['id']and t.get('phase')=='confirming')(rpc('proxy_guard','setup_info',{'ubus_rpc_session':sid}).get('transaction')or{}),110,'self-check reaches confirmation')
@@ -82,6 +98,27 @@ def freeze_busy():
  raise AssertionError('could not freeze a real native worker holding its lock')
 def live_service():
  return rpc('service','list',{'name':'proxy-guard','verbose':True})
+
+def snapshot_frozen(cycle):
+ config=Path('/etc/config/proxy_guard').stat()
+ locks=Path('/proc/locks').read_text().splitlines()
+ relevant=[]
+ for lock in locks:
+  fields=lock.split()
+  if any(field.endswith(':'+str(config.st_ino)) for field in fields) or any(str(pid) in fields[4:6] for pid in frozen):
+   relevant.append(lock)
+ details=[]
+ for pid in sorted(frozen):
+  try:
+   proc=Path('/proc')/str(pid)
+   files=[str(fd.readlink()) for fd in (proc/'fd').iterdir()
+          if fd.is_symlink() and str(fd.readlink()) in ('/etc/config/proxy_guard','/var/lock/proxy-guard.lock')]
+   details.append({'pid':pid,'identity':frozen[pid],'wait_channel':(proc/'wchan').read_text(),'owned_files':files})
+  except (FileNotFoundError,PermissionError,ProcessLookupError):
+   continue
+ with (D/'frozen-locks.jsonl').open('a') as out:
+  out.write(json.dumps({'cycle':cycle,'wall':time.time(),'uptime':time.monotonic(),
+                       'config_inode':config.st_ino,'kernel_locks':relevant,'processes':details})+'\n')
 try:
  r['init_sha256']=hashlib.sha256(Path('/etc/init.d/proxy-guard').read_bytes()).hexdigest()
  sid=rpc('session','login',{'username':'root','password':''})['ubus_rpc_session']
@@ -103,8 +140,18 @@ try:
  wait(lambda:state().get('enforcement')=='allowing',80,'healthy initial native probe')
  good(all(live_service().get('proxy-guard',{}).get('instances',{}).get(k,{}).get('running')for k in ['instance1','fast_watch','supervisor']),'all three packaged services run before busy-disable actions')
  exhausted=None
+ if trace_rpcd:
+  rpc_pids=run(['pidof','rpcd']).stdout.split()
+  assert len(rpc_pids)==1,rpc_pids
+  trace_output=(D/'rpcd-file-timing.log').open('w')
+  tracer=subprocess.Popen(['strace','-f','-ttt','-T','-s','1','-e',
+    'trace=execve,exit_group,poll,ppoll,epoll_wait,flock,futex,fsync,fdatasync,openat,close,rename,renameat,connect,wait4',
+    '-p',rpc_pids[0]],stdin=subprocess.DEVNULL,stdout=trace_output,stderr=subprocess.STDOUT)
+  time.sleep(.25)
+  assert tracer.poll() is None,'isolated rpcd process tracing could not start'
  for i in range(1,7):
   outage(True);old_pid,old_id=freeze_busy();good(held(),'cycle '+str(i)+' freezes an actual locked worker')
+  if trace_rpcd:snapshot_frozen(i)
   started=time.monotonic();response=apply({'enabled':'0'})
   wait(lambda:state().get('enforcement')=='off',40,'explicit off removes protection')
   good(ident(old_pid)!=old_id,'cycle '+str(i)+' explicit off clears the blocked worker')
@@ -137,6 +184,13 @@ except Exception:
  except Exception:r['failure_status_error']=traceback.format_exc()
 finally:
  thaw();outage(False)
+ if tracer is not None:
+  if tracer.poll() is None:tracer.send_signal(signal.SIGINT)
+  try:tracer.wait(timeout=12)
+  except subprocess.TimeoutExpired:
+   tracer.kill()
+   tracer.wait(timeout=5)
+ if trace_output is not None:trace_output.close()
  if original is not None:
   try:
    # Cleanup is recorded separately and never used as an acceptance result.

@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-proxy-guard
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=8
+PKG_RELEASE:=15
 
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Proxy Guard contributors
@@ -166,12 +166,12 @@ rm -rf /tmp/luci-modulecache/
 /usr/libexec/proxy-guard-rpc-ready proxy_guard || exit 1
 [ -x /www/cgi-bin/proxy-guard-api ] || exit 1
 # Clear stale owned policy even when a disabled installation has no daemon.
-if [ "$$(uci -q get proxy_guard.main.enabled)" = 0 ]; then
+if [ "$$(lua /usr/lib/proxy-guard/config-query.lua enabled)" = 0 ]; then
     /usr/libexec/proxy-guard apply >/dev/null 2>&1 || exit 1
 fi
 if /etc/init.d/proxy-guard running; then
     /etc/init.d/proxy-guard restart || exit 1
-elif [ "$$(uci -q get proxy_guard.main.enabled)" = 1 ]; then
+elif [ "$$(lua /usr/lib/proxy-guard/config-query.lua enabled)" = 1 ]; then
     /etc/init.d/proxy-guard start || exit 1
 fi
 ucode /usr/lib/proxy-guard/setup-lock.uc installed || exit 1

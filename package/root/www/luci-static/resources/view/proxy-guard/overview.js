@@ -9,14 +9,16 @@
 'require proxy_guard_setup as pgSetup';
 
 // Keep status separate from logs in LuCI's HTTP batcher as well as the UI.
-const statusCall = rpc.declare({ object: 'proxy_guard', method: 'status', expect: { '': {} }, reject: true, nobatch: true });
+const statusCall = rpc.declare({ object: 'proxy_guard', method: 'status', params: ['overview'], expect: { '': {} }, reject: true, nobatch: true });
 const apiCredentialsCall = rpc.declare({ object: 'proxy_guard', method: 'api_credentials', expect: { '': {} }, reject: true, nobatch: true });
+const apiRotateUuidCall = rpc.declare({ object: 'proxy_guard', method: 'api_rotate_uuid', params: ['uuid'], expect: { '': {} }, reject: true, nobatch: true });
 const logsCall = rpc.declare({ object: 'proxy_guard', method: 'logs', expect: { '': {} }, reject: true, nobatch: true });
 const applyCall = rpc.declare({ object: 'proxy_guard', method: 'apply', params:['confirm_flow'], expect: { '': {} }, reject: true });
 const clearCall = rpc.declare({ object: 'proxy_guard', method: 'clear_logs', expect: { '': {} }, reject: true });
 const preflightCall = rpc.declare({ object: 'proxy_guard', method: 'preflight', params: ['draft'], expect: { '': {} }, reject: true });
 const testProxyCall = rpc.declare({ object: 'proxy_guard', method: 'test_proxy', params: ['draft'], expect: { '': {} }, reject: true, nobatch: true });
 const runDiagnosticsCall = rpc.declare({ object: 'proxy_guard', method: 'run_diagnostics', expect: { '': {} }, reject: true, nobatch: true });
+const statusWarningAfterMs = 5000;
 const blockLabels = {
     schedule: _("Scheduled protection active"), schedule_confirmation: _("Waiting for a check after the scheduled window"),
     api: _("Timed API block"), services: _("Waiting for proxy client services"),
@@ -36,12 +38,22 @@ const enforcement = {
 const apiUuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const weekdays = [_("Monday"), _("Tuesday"), _("Wednesday"), _("Thursday"), _("Friday"), _("Saturday"), _("Sunday")];
 
-function scheduleText(schedule) {
+function scheduleText(schedule, mode) {
     if (!schedule || !schedule.enabled) return _("Scheduled protection is off");
     const repeat = schedule.repeat_mode === 'weekdays' ?
         (schedule.weekdays || []).map(day => weekdays[day - 1]).filter(Boolean).join(_(", ")) : _("Every day");
-    return _("Schedule: ") + repeat + ' ' + schedule.start + '–' + schedule.finish +
-        _(" (") + (schedule.timezone || 'UTC+00:00') + _(")");
+    const interval = schedule.start + '–' + schedule.finish + ' (' + (schedule.timezone || 'UTC+00:00') + ')';
+    const status = mode === 'monitor' ? _(" · Monitor only; no blocking") :
+        schedule.active ? _(" · Within the scheduled window") : '';
+    return _("Schedule: ") + repeat + ' ' + isolateLtr(interval) + status;
+}
+
+function isolateLtr(value) {
+    return '\u2066' + value + '\u2069';
+}
+
+function setText(node, value) {
+    if (node.textContent !== value) node.textContent = value;
 }
 
 function formatTime(epoch) {
@@ -79,12 +91,26 @@ function passwallLogText(f) {
     if (f && f.enabled && f.stale) return _("Service monitor status is unavailable; awaiting verification");
     const log = f && f.log_watch;
     if (!log || !log.enabled) return _("Client log monitoring is off");
+    if (log.verifying) return _("Verifying proxy services and reachability after a log gap");
+    const readiness={
+        waiting_for_completion: _("Client log has a gap; waiting for a new completion entry"),
+        services_unverified: _("Waiting for proxy client services"),
+        stabilizing: _("Awaiting verification"),
+        profile_unavailable: _("Client runtime configuration is unavailable"),
+        socks_owner_unverified: _("Listener owner could not be verified"),
+        forwarding_unsupported: _("Proxy forwarding rules could not be verified"),
+        rule_read_failed: _("Proxy forwarding rules could not be verified"),
+        dispatch_unverified: _("Proxy forwarding rules could not be verified")
+    };
+    if (log.pending && readiness[log.readiness])
+        return readiness[log.readiness] + _("; last read: ") + formatTime(log.checked_at);
     if (!log.available) return _("Cannot read client log; service and proxy checks continue");
     if (log.clock_error) return _("Log time is invalid or outdated; it cannot confirm recovery");
     const events = {restart:_("Service restart requested"), rules_removed:_("Proxy rules removed"),
         sets_cleared:_("Rule sets cleared"), stopped:_("Proxy programs stopped"),
         rules_loading:_("Proxy rules are being loaded"), start_failed:_("Proxy startup failed"),
-        complete:_("Startup completed"), cancelled:_("Restart cancelled"), gap:_("Log records were missed")};
+        complete:_("Startup completed"), cancelled:_("Restart cancelled"), gap:_("Log records were missed"),
+        verified_after_gap:_("Verified after the log gap")};
     return (log.pending ? _("Waiting for this restart to finish") : _("Monitoring new log entries")) +
         (log.event ? _("; last event: ") + (events[log.event] || _("Unknown state")) + ' · ' + formatTime(log.event_time || log.observed_at) : '') +
         _("; last read: ") + formatTime(log.checked_at);
@@ -96,7 +122,9 @@ function activityText(s) {
     const monitor = s.mode === 'monitor';
     if (f && f.stale) return _("Service monitor status is unavailable; awaiting verification");
     if (!monitor && s.schedule && s.schedule.active) return phases.scheduled;
-    if (f && !f.stale) {
+    if (!monitor && s.enforcement === 'blocked' && s.block_reasons?.includes('api'))
+        return _("API timed block is active");
+    if (f) {
         if (f.phase === 'log_wait' || (f.log_watch && f.log_watch.pending)) return _("Waiting for client startup and configured services to recover");
         if (f.phase === 'boot_wait') return _("Waiting for configured proxy services to start");
         if (f.phase === 'delay') return (monitor ? _("Monitoring only; checks resume in ") : _("Internet blocked; validation starts in ")) + f.wait_remaining + _(" seconds");
@@ -104,6 +132,7 @@ function activityText(s) {
             (monitor ? _("Monitoring only; confirming proxy recovery") : _("Validating the proxy before restoring access")) :
             (monitor ? _("Monitoring only; observing proxy stability: ") : _("Internet restored; enhanced monitoring: ")) + Math.min(f.stable_elapsed, f.stable_required) + '/' + f.stable_required + _(" seconds");
     }
+    if (s.probe_waiting === 'startup') return phases.starting;
     // Kernel permits can expire before the next worker/watch snapshot is published.
     // Completed check results stay historical; current access text follows enforcement.
     if (!monitor && s.enforcement === 'blocked' && ['healthy','suspect'].includes(s.phase))
@@ -131,25 +160,41 @@ const recoveryReasons = {heartbeat_monitor:_("Official HTTPS monitor heartbeat e
     execution_errors:_("Repeated plugin execution errors"),recovery_timeout:_("Previous restart did not complete"),configuration:_("Configuration requires attention")};
 function checkResultText(s) {
     if (s.check_mode === 'public') {
-        const h=s.heartbeat || {}, udp=s.udp_probe || {};
-        const failed=h.last_ok === false || s.exit_check && s.exit_check.ok === false || udp.enabled && udp.ok === false;
-        const passed=h.allowed === true && h.last_ok === true && (!udp.enabled || udp.ok === true);
-        return (!h.checked_at ? _("No completed checks yet") : (failed ? _("Failed") : passed ? _("Passed") : _("Awaiting verification")) + ' · ' + formatTime(h.checked_at)) + (h.stale ? _(" · No recent update from the monitor") : '');
+        const h=s.heartbeat || {};
+        return checkText(h.checked_at, h.connectivity_ok ?? h.last_ok, h.stale);
     }
-    if (!s.last_probe_at) return _("No completed checks yet");
-    return (s.last_probe_ok === false ? _("Failed") : s.last_probe_ok === true ? _("Passed") : _("Awaiting verification")) + ' · ' + formatTime(s.last_probe_at) + (s.stale ? _(" · No recent update from the monitor") : '');
+    return checkText(s.last_probe_at, s.last_connectivity_ok ?? s.last_probe_ok, s.stale);
 }
+
+function checkText(time, passed, stale) {
+    if (!time) return _("No completed checks yet");
+    const outcome=passed === true ? _("Passed") : passed === false ? _("Failed") : _("Awaiting verification");
+    return outcome + ' · ' + formatTime(time) + (stale ? _(" · No recent update from the monitor") : '');
+}
+function udpCheckText(probe) {
+    if (!probe || !probe.enabled) return _("UDP proxy path check is disabled");
+    if (probe.skipped && probe.code === 'http_failed') return _("UDP check skipped because HTTPS did not pass");
+    if (typeof probe.ok !== 'boolean') return _("No completed checks yet");
+    return (probe.ok ? _("Passed") : _("Failed")) + ' · ' + isolateLtr((probe.milliseconds || 0) + ' ms') +
+        (probe.checked_at ? ' · ' + formatTime(probe.checked_at) : '');
+}
+
 function recoveryText(s) {
     if (s.phase === 'disabled') return _("Protection is disabled; no recovery is pending");
     if (s.interface_waiting || s.phase === 'waiting_interface') return _("Waiting for LAN interface");
-    if (s.mode === 'monitor' || s.enforcement === 'off') return _("Monitoring only; no access restrictions");
+    if (s.mode === 'monitor' || s.enforcement === 'off') return _("No recovery is pending");
     if (['missing','unknown','unverified'].includes(s.enforcement)) return _("Resolve the reported error before protection can be confirmed");
-    if (s.schedule && s.schedule.active) return _("Waiting for the scheduled window to end") + ' · ' + s.schedule.finish + ' ' + (s.schedule.timezone || '');
+    if (s.schedule && s.schedule.active) {
+        const finish = s.schedule.finish + ' ' + (s.schedule.timezone || 'UTC+00:00');
+        return _("Waiting for the scheduled window to end") + ' · ' + isolateLtr(finish);
+    }
     const f=s.fast_watch || {};
     if (f.phase === 'delay') return _("Internet remains blocked during the waiting period; external checks have not started");
     if (f.phase === 'boot_wait' || f.phase === 'log_wait' || f.log_watch && f.log_watch.pending) return _("Waiting for client startup and configured services to recover");
+    if (s.enforcement === 'blocked' && s.block_reasons?.length === 1 && s.block_reasons[0] === 'api')
+        return _("Waiting for timed API blocks to expire or be canceled");
     if (f.phase === 'sensitive' && (f.holding || s.enforcement !== 'allowing')) return _("Waiting for proxy verification before restoring access");
-    if (f.phase === 'sensitive') return _("Access is allowed during enhanced monitoring; a failure blocks it again");
+    if (f.phase === 'sensitive') return _("Access is allowed during enhanced monitoring. A confirmed failure blocks access again.");
     return s.enforcement === 'blocked' ? _("Waiting for the required successful proxy checks") : _("No recovery is pending");
 }
 
@@ -175,8 +220,8 @@ function incidentText(e) {
         _("; wait resets: ") + (e.resets || 0) + _("; elapsed seconds: ") + Math.floor(e.elapsed || 0) +
         (e.superseded ? _("; superseded by a later recovery record") : e.completed_uptime != null ? _("; observation completed") : e.holding ? _("; waiting to restore access") : _("; access restored, monitoring"));
 }
-function readStatus() {
-    return statusCall().then(s => {
+function readStatus(overview = false) {
+    return statusCall(overview).then(s => {
         if (s.ok === false)
             throw new Error(pgI18n.runtime(s.error) || _("Cannot read plugin status or logs"));
         if (!Object.prototype.hasOwnProperty.call(phases, s.phase) ||
@@ -196,16 +241,6 @@ function readLogs() {
     });
 }
 
-function apiRequestsText(status) {
-    if (!status || status.stale || !status.api)
-        return _("Awaiting verification");
-    if (!status.api.enabled)
-        return _("Disabled");
-    const { count, remaining } = status.api;
-    const requests = _("Active timed block requests: %s").replace('%s', count);
-    return count > 0 ? requests + ' · ' + _("Up to %s seconds remaining").replace('%s', remaining) : requests;
-}
-
 return view.extend({
     load: function() {
         // A temporary status/log failure must not prevent rendering the page
@@ -221,41 +256,66 @@ return view.extend({
             (s.fast_watch && s.fast_watch.enabled && s.fast_watch.stale) ||
             (s.phase !== 'disabled' && s.supervision && s.supervision.enabled && s.supervision.stale) ||
             (log && log.enabled && (!log.available || log.clock_error));
-        const titles = {off: s.phase === 'disabled' ? _("Protection is turned off") : _("Monitoring only; Internet access allowed"),
+        const titles = {off: s.phase === 'disabled' ? _("Protection is turned off") : _("Monitoring only; no access restrictions"),
             allowing: _("Internet access allowed"), blocked: _("Internet access blocked")};
-        const row = (label, value) => E('div', { class: 'pg-status-row', style: 'display:flex;flex-wrap:wrap;gap:.3em 1em;margin:.5em 0;overflow-wrap:anywhere;' },
-            [E('strong', {style:'flex:0 0 15em;max-width:100%;'}, [label]), E('span', {style:'flex:1 1 16em;min-width:0;'}, [value])]);
-        this.statusBox.className = 'alert-message ' + (fault ? 'danger' : waiting || s.enforcement === 'blocked' ? 'warning' : 'notice');
+        const row = (key, label, value) => {
+            const existing = this.statusRows.get(key);
+            if (existing) {
+                setText(existing.value, value);
+                return existing.node;
+            }
+            const valueNode = E('span', {style:'flex:1 1 16em;min-width:0;'}, [value]);
+            const node = E('div', {class:'pg-status-row', style:'display:flex;flex-wrap:wrap;gap:.3em 1em;margin:.5em 0;overflow-wrap:anywhere;'},
+                [E('strong', {style:'flex:0 0 15em;max-width:100%;'}, [label]), valueNode]);
+            this.statusRows.set(key, {node, value:valueNode});
+            return node;
+        };
+        const statusClass = 'alert-message ' + (fault ? 'danger' : waiting || s.enforcement === 'blocked' ? 'warning' : 'notice');
+        if (this.statusBox.className !== statusClass) this.statusBox.className = statusClass;
         const failures=s.failure_progress;
+        const writes=[s.permit && s.permit.commit,s.heartbeat && s.heartbeat.lease_write,s.fast_watch && s.fast_watch.lease_write];
         const reasons=(s.block_reasons || []).map(code => Object.prototype.hasOwnProperty.call(blockLabels,code) ? blockLabels[code] : null).filter(Boolean);
-        this.statusBox.replaceChildren(
-            E('strong', {id:'pg-access-state'}, [fault ? _("Protection status needs verification") : waiting ? _("Waiting for LAN interface") : titles[s.enforcement] || _("Awaiting verification")]),
-            row(_("Internet access"), waiting ? _("Interface not ready; protection coverage is unverified") : enforcement[s.enforcement] || _("Awaiting verification")),
-            row(_("Latest connectivity check"), checkResultText(s)),
+        setText(this.statusHeading, fault ? _("Protection status needs verification") :
+            waiting ? _("Waiting for LAN interface") : titles[s.enforcement] || _("Awaiting verification"));
+        const rows = [
+            this.statusHeading,
+            row('access', _("Internet access"), waiting ? _("Interface not ready; protection coverage is unverified") : enforcement[s.enforcement] || _("Awaiting verification")),
+            row('latest-check', _("Latest connectivity check"), checkResultText(s)),
+            ...(s.permit && s.enabled && s.mode === 'guard' && writes.some(write => write && write.result === 'busy') ?
+                [row('firewall-update', _("Firewall update"), _("Firewall busy; retrying the permit update"))] : []),
+            ...(s.ipv6_scope && s.ipv6_scope.state === 'changed' ?
+                [row('ipv6-scope', _("IPv6 protection scope"), _("New IPv6 prefixes detected. Review the protected addresses."))] : []),
             ...(failures && failures.count > 0 && failures.threshold > 0 && !s.stale ? [
-                row(_("Consecutive failed checks"), failures.count + ' / ' + failures.threshold)
+                row('failed-checks', _("Consecutive failed checks"), failures.count + ' / ' + failures.threshold)
             ] : []),
-            ...(reasons.length && s.enforcement === 'blocked' ? [row(_("Active block reasons"), reasons.join(_("; ")))] : []),
-            row(_("Current protection reason"), pgI18n.runtime(s.firewall_error) || activityText(s)),
-            row(_("Access recovery"), recoveryText(s)),
-            row(_("Proxy client"), clientText(s.client)),
-            row(_("Proxy client services"), fastText(s.fast_watch) || _("Service monitoring is disabled")),
-            row(_("Proxy client runtime log"), passwallLogText(s.fast_watch)),
-            row(_("Schedule"), s.phase === 'disabled' ? _("Protection is disabled; schedules will not run") : scheduleText(s.schedule) +
-                (s.schedule && s.schedule.enabled ? (s.mode === 'monitor' ? _(" · Monitor only; no blocking") : s.schedule.active ? _(" · Within the scheduled window") : '') : '')),
-            row(_("Observed proxy exit"), exitResultText(s.exit_check, s.observed_exit4)),
-            row(_("Local control API"), apiRequestsText(s)),
-            ...(s.check_mode === 'public' ? [] : [row(_("HTTPS connectivity checks"), (s.probes || []).map(p => p.host + (p.via ? ' → ' + p.via : '') + _(": ") + (p.ok ? _("Success") : _("Failed")) + _(", ") + p.milliseconds + ' ms').join(_("; ")) || _("No completed checks yet"))]),
-            row(_("UDP proxy path check"), s.udp_probe && s.udp_probe.enabled ? (s.udp_probe.ok ? _("Passed") : _("Failed")) + ' · ' + (s.udp_probe.milliseconds || 0) + ' ms' : _("UDP proxy path check is disabled")),
-            row(_("Plugin self-check"), supervisionText(s.supervision)),
-            row(_("Plugin resource usage"), s.supervision && s.supervision.resources ?
+            ...(reasons.length && s.enforcement === 'blocked' ? [row('block-reasons', _("Active block reasons"), reasons.join(_("; ")))] : []),
+            row('protection-reason', _("Current protection reason"), pgI18n.runtime(s.firewall_error) || activityText(s)),
+            row('recovery', _("Access recovery"), recoveryText(s)),
+            row('client', _("Proxy client"), clientText(s.client)),
+            row('client-services', _("Proxy client services"), fastText(s.fast_watch) || _("Service monitoring is disabled")),
+            row('client-log', _("Proxy client runtime log"), passwallLogText(s.fast_watch)),
+            row('schedule', _("Schedule"), s.phase === 'disabled' ? _("Protection is disabled; schedules will not run") : scheduleText(s.schedule, s.mode)),
+            row('exit', _("Observed proxy exit"), exitResultText(s.exit_check, s.observed_exit4)),
+            ...(s.check_mode === 'public' ? [] : [row('https-checks', _("HTTPS connectivity checks"), (s.probes || []).map(p => p.host + (p.via ? ' → ' + p.via : '') + _(": ") + (p.ok ? _("Success") : _("Failed")) + _(", ") + isolateLtr(p.milliseconds + ' ms')).join(_("; ")) || _("No completed checks yet"))]),
+            row('udp-check', _("UDP proxy path check"), udpCheckText(s.udp_probe)),
+            row('self-check', _("Plugin self-check"), supervisionText(s.supervision)),
+            row('resources', _("Plugin resource usage"), s.supervision && s.supervision.resources ?
                 _("Memory (RSS)") + ': ' + s.supervision.resources.rss_kib + ' KiB · ' + _("CPU (total)") + ': ' + (s.supervision.resources.cpu_percent == null || s.supervision.resources.cpu_basis !== 'all_online_cpus' ? _("Sampling") : s.supervision.resources.cpu_percent + '%') +
                 ' · ' + _("Logical processors") + ': ' + (s.supervision.resources.cpu_cores || _("Unknown")) +
                 ' · ' + _("Process count") + ': ' + s.supervision.resources.process_count + ' · ' + _("Logs in RAM") + ': ' + s.supervision.resources.log_bytes + ' B' : _("Resource statistics are disabled or awaiting the first sample")),
-            row(_("Current recovery event"), incidentText(s.fast_watch && s.fast_watch.episode)),
-            row(_("Last completed check"), formatTime(s.check_mode === 'public' && s.heartbeat ? s.heartbeat.checked_at : s.last_probe_at) + (s.stale ? _(" · No recent update from the monitor") : '')),
-            E('small', {}, [_("Status refreshes automatically every second. Last update: ") + new Date().toLocaleTimeString()])
-        );
+            row('recovery-event', _("Current recovery event"), incidentText(s.fast_watch && s.fast_watch.episode)),
+            ...(!s.enabled && s.stale ? [this.statusMonitorNote] : [])
+        ];
+        const current = this.statusBox.childNodes;
+        if (current.length === rows.length && rows.every((node, index) => node === current[index])) return;
+
+        // Leave surrounding rows in place when a conditional row appears or disappears.
+        for (const node of Array.from(current)) {
+            if (!rows.includes(node)) this.statusBox.removeChild(node);
+        }
+        for (const [index, node] of rows.entries()) {
+            if (node !== current[index]) this.statusBox.insertBefore(node, current[index] || null);
+        }
     },
 
     updateLogs: function(logs) {
@@ -263,47 +323,82 @@ return view.extend({
         const stages={boot_wait:_("Waiting for startup"),boot_ready:_("Startup wait begins"),blocked:_("Interruption detected"),
             sensitive:_("Recovery checks begin"),log_ready:_("Startup log and services indicate recovery"),restored:_("Internet restored; observation begins"),
             schedule_sensitive:_("Scheduled window ended; observation begins"),normal:_("Enhanced monitoring completed")};
-        if (this.incidentBox) this.incidentBox.textContent = (logs.incidents || []).slice(-10).map(item =>
+        if (this.incidentBox) setText(this.incidentBox, (logs.incidents || []).slice(-10).map(item =>
             incidentText(item.summary) + '\n  ' + (item.steps || []).filter(step => Object.prototype.hasOwnProperty.call(stages,step.stage))
-                .map(step => '+' + Math.floor(step.elapsed || 0) + 's ' + stages[step.stage]).join(' → ')).join('\n\n') || _("No recovery event recorded");
+                .map(step => '+' + Math.floor(step.elapsed || 0) + 's ' + stages[step.stage]).join(' → ')).join('\n\n') || _("No recovery event recorded"));
         const format = entries => entries.map(e => formatTime(e.time) + ' [' + e.level + '] ' + pgI18n.runtime(e.message) +
             (apiUuidPattern.test(e.api_uuid || '') ? ' · UUID ' + e.api_uuid : '')).join('\n') || _("No log entries");
-        this.logBox.textContent = format(logs.entries);
-        this.checkLogBox.textContent = format(logs.details || []);
-        this.logWarning.textContent = logs.skipped ? _("Some damaged log entries were skipped: ") + logs.skipped : '';
+        setText(this.logBox, format(logs.entries));
+        setText(this.checkLogBox, format(logs.details || []));
+        let warning = logs.skipped ? _("Some damaged log entries were skipped: ") + logs.skipped : '';
+        if (Array.isArray(logs.warnings) && logs.warnings.length)
+            warning += (warning ? ' · ' : '') + _("Some plugin logs could not be written or cleared.") + ' (' +
+                logs.warnings.map(row => row.source).join(', ') + ')';
+        setText(this.logWarning, warning);
+    },
+
+    updateApiCredentials: function(uuid, message) {
+        const field = this.apiUuidField;
+        if (field.value !== uuid) field.value = uuid;
+        this.apiUuidReplace.disabled = !uuid;
+        setText(this.apiUuidHint, message);
     },
 
     refreshApiCredentials: function() {
-        const field = this.apiUuidField;
-        if (!field || this.apiCredentialsRequest) return this.apiCredentialsRequest;
-        const hint = this.apiUuidHint;
-        const unavailable = () => {
-            field.value = '';
-            hint.textContent = _("Cannot read the current API UUID");
-        };
-        this.apiCredentialsRequest = apiCredentialsCall().then(result => {
-            if (!result.ok) return unavailable();
-            field.value = apiUuidPattern.test(result.uuid || '') ? result.uuid : '';
-            hint.textContent = field.value ? '' : result.enabled ?
-                _("Waiting for the API UUID after settings are confirmed") : _("The API is disabled");
-        }).catch(unavailable).finally(() => { this.apiCredentialsRequest = null; });
-        return this.apiCredentialsRequest;
+        if (!this.apiUuidField || this.apiCredentialsRequest) return this.apiCredentialsRequest;
+        const request = apiCredentialsCall().then(result => {
+            if (this.apiCredentialsRequest !== request) return;
+            if (!result.ok) throw new Error();
+            const uuid = apiUuidPattern.test(result.uuid || '') ? result.uuid : '';
+            this.updateApiCredentials(uuid, uuid ? '' : result.enabled ?
+                _("Waiting for the API UUID after settings are confirmed") : _("The API is disabled"));
+        }).catch(() => {
+            if (this.apiCredentialsRequest === request)
+                this.updateApiCredentials('', _("Cannot read the current API UUID"));
+        }).finally(() => {
+            if (this.apiCredentialsRequest === request) this.apiCredentialsRequest = null;
+        });
+        this.apiCredentialsRequest = request;
+        return request;
+    },
+
+    replaceApiUuid: function() {
+        const previous = this.apiUuidField.value;
+        if (!apiUuidPattern.test(previous)) return;
+        this.updateApiCredentials('', _("Replacing API UUID…"));
+        // A read that started before rotation may return the old UUID.
+        const request = apiRotateUuidCall(previous).then(result => {
+            if (!result.ok || !apiUuidPattern.test(result.uuid || '') || result.uuid === previous)
+                throw new Error();
+            this.updateApiCredentials(result.uuid, _("API UUID replaced"));
+        }).catch(() => {
+            this.showActionError(new Error(_("Cannot replace the API UUID")));
+            this.apiCredentialsRequest = null;
+            return this.refreshApiCredentials();
+        }).finally(() => {
+            if (this.apiCredentialsRequest === request) this.apiCredentialsRequest = null;
+        });
+        this.apiCredentialsRequest = request;
+        return request;
     },
 
     refreshStatus: function() {
         // The poll callback remains runnable during slow RPCs. Only one
         // status request is in flight; stale success must not remain green.
-        if (performance.now() - this.statusUpdatedAt > 5000) {
-            this.statusBox.className = 'alert-message danger';
-            this.statusBox.textContent = _("Status updates are delayed; retrying automatically. Protection cannot be confirmed.");
+        if (performance.now() > this.statusWarningAt) {
+            const message = _("Status updates are delayed; retrying automatically. Protection cannot be confirmed.");
+            if (this.statusBox.textContent !== message) {
+                this.statusBox.className = 'alert-message danger';
+                this.statusBox.textContent = message;
+            }
         }
         if (this.statusRequest) return this.statusRequest;
-        this.statusRequest = readStatus().then(s => {
+        this.statusRequest = readStatus(true).then(s => {
             this.updateStatus(s);
-            this.statusUpdatedAt = performance.now();
+            this.statusWarningAt = performance.now() + statusWarningAfterMs;
         }).catch(err => {
             this.statusBox.className = 'alert-message danger';
-            this.statusBox.textContent = _("Cannot read status; protection cannot be confirmed: ") + pgI18n.runtime(err.message);
+            setText(this.statusBox, _("Cannot read status; protection cannot be confirmed: ") + pgI18n.runtime(err.message));
         }).finally(() => { this.statusRequest = null; });
         return this.statusRequest;
     },
@@ -315,10 +410,10 @@ return view.extend({
         }).catch(err => {
             if (this.logsRequest !== request) return;
             this.lastLogs = null;
-            this.logBox.textContent = _("Cannot read plugin logs: ") + pgI18n.runtime(err.message);
-            this.checkLogBox.textContent = '';
-            this.incidentBox.textContent = '';
-            this.logWarning.textContent = '';
+            setText(this.logBox, _("Cannot read plugin logs."));
+            setText(this.checkLogBox, '');
+            setText(this.incidentBox, '');
+            setText(this.logWarning, '');
         }).finally(() => {
             if (this.logsRequest === request) this.logsRequest = null;
         });
@@ -368,6 +463,20 @@ return view.extend({
         ));
     },
 
+    probeListenerLines: function(socks) {
+        if (!socks || !Number.isInteger(socks.port)) return [];
+        const endpoint = isolateLtr('127.0.0.1:' + socks.port);
+        const lines = [_("SOCKS port") + ' · ' + endpoint];
+        if (!socks.owner) {
+            lines.push(_("Listener owner could not be verified"));
+        } else {
+            const owner = socks.owner;
+            lines.push(_("Proxy process") + ' · ' + isolateLtr([owner.client, owner.core, 'PID ' + owner.pid].join(' · ')));
+            if (owner.config) lines.push(isolateLtr(owner.config));
+        }
+        return lines;
+    },
+
     testProxy: function() {
         if (this.testProxyRequest) return this.testProxyRequest;
         const draft = JSON.stringify(this.currentDraft());
@@ -391,9 +500,9 @@ return view.extend({
                 box.textContent=(errors[result.error] || _("The proxy test could not run")) + (result.detail ? ' · ' + pgI18n.runtime(result.detail) : '');
                 return;
             }
-            const lines=[(result.connectivity_ok ? _("Proxy connectivity passed") : _("Proxy connectivity failed")) + ' · ' + result.milliseconds + ' ms'];
+            const lines=[(result.connectivity_ok ? _("Proxy connectivity passed") : _("Proxy connectivity failed")) + ' · ' + isolateLtr(result.milliseconds + ' ms'), ...this.probeListenerLines(result.socks)];
             for (const check of result.checks || []) {
-                lines.push(check.host + ' · ' + (check.ok ? _("Passed") : _("Failed")) + ' · HTTP ' + check.http_code + ' · curl ' + check.curl_code + ' · ' + check.milliseconds + ' ms');
+                lines.push(check.host + ' · ' + (check.ok ? _("Passed") : _("Failed")) + ' · HTTP ' + check.http_code + ' · curl ' + check.curl_code + ' · ' + isolateLtr(check.milliseconds + ' ms'));
             }
             if (result.exit_check && result.exit_check.enabled || result.observed_exit4) {
                 lines.push(_("Observed proxy exit") + ' · ' + exitResultText(result.exit_check,result.observed_exit4));
@@ -430,12 +539,16 @@ return view.extend({
                 body_mismatch: _("Unexpected heartbeat response body"),
                 nonce_mismatch: _("Heartbeat verification token does not match")
             };
-            if (diagnostic.reason) lines.push(reason[diagnostic.reason] || diagnostic.reason);
+            if (diagnostic.curl_code === 28 && diagnostic.received_http_status >= 200)
+                lines.push(_("The HTTPS response began before the request timed out."));
+            else if (diagnostic.reason) lines.push(reason[diagnostic.reason] || diagnostic.reason);
             if (diagnostic.http_code) lines.push('HTTP ' + diagnostic.http_code);
-            if (Number.isFinite(diagnostic.milliseconds)) lines.push(diagnostic.milliseconds + ' ms');
+            if (Number.isFinite(diagnostic.milliseconds)) lines.push(isolateLtr(diagnostic.milliseconds + ' ms'));
             const headers = Array.isArray(diagnostic.headers) ? diagnostic.headers.map(header =>
                 header.name + ': ' + header.value + (header.encoding === 'base64' ? ' [Base64]' : '')) : [];
-            box.textContent = lines.join(' · ') + (headers.length ? '\n\n' + headers.join('\n') : '');
+            const listener = this.probeListenerLines(diagnostic.socks);
+            box.textContent = [lines.join(' · '), ...listener].join('\n') +
+                (headers.length ? '\n\n' + headers.join('\n') : '');
         }).catch(() => {
             box.textContent = _("The detailed diagnostic could not run");
         });
@@ -452,7 +565,12 @@ return view.extend({
                 ipv6_scope:_("IPv6 covers all sources on the selected devices"),schedule_clock:_("System clock"),
                 topology:_("Traffic bypassing this router cannot be protected; validate the actual topology")};
             const levels = {ok:_("Passed"),warning:_("Please verify"),error:_("Needs attention"),off:_("Disabled")};
-            box.textContent = (result.checks || []).map(row => (labels[row.code] || _("Unknown state")) + ': ' + (levels[row.level] || _("Unknown state")) + (row.detail ? ' · ' + pgI18n.runtime(row.detail) : '')).join('\n') +
+            box.textContent = (result.checks || []).map(row => {
+                const label=labels[row.code] || _("Unknown state");
+                const summary=row.code==='topology' && row.level==='warning' ? label :
+                    label + ': ' + (levels[row.level] || _("Unknown state"));
+                return summary + (row.detail ? ' · ' + pgI18n.runtime(row.detail) : '');
+            }).join('\n') +
                 (result.error ? '\n' + pgI18n.runtime(result.error) : '') + '\n' + _("Read-only check: settings have not been saved or applied, and proxy Internet connectivity has not been tested.");
         }).catch(err => { box.textContent = pgI18n.runtime(err.message) || _("Cannot complete self-check"); });
     },
@@ -463,11 +581,25 @@ return view.extend({
         const s=this.lastStatus || {}, watch=s.fast_watch || {}, heal=s.supervision || {}, resources=heal.resources || {};
         const number = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value < 1e12 ? Math.round(value * 10) / 10 : null;
         const pick = (object,keys) => Object.fromEntries(keys.map(key => [key,number(object[key])]));
+        const permit=s.permit || {}, lastWrite=permit.commit || {}, hb=s.heartbeat || {}, fastWrite=watch.lease_write || {};
+        const chains=['decision','reply_decision','schedule_gate'];
+        const allow=['services','official_https','api','permit','schedule','schedule_confirmation'];
+        const counters=Object.fromEntries(chains.map(chain => [chain,
+            ((permit.counters || {})[chain] || []).filter(row => allow.includes(row.reason))
+                .map(row => ({reason:row.reason,packets:number(row.packets),bytes:number(row.bytes)}))]));
         return {format:'proxy-guard-diagnostic-v1',version:typeof s.version === 'string' && /^\d+\.\d+\.\d+$/.test(s.version) ? s.version : null,
             phase:Object.prototype.hasOwnProperty.call(phases,s.phase) ? s.phase : null,
             enforcement:Object.prototype.hasOwnProperty.call(enforcement,s.enforcement) ? s.enforcement : null,
             stale:s.stale === true,services:{enabled:watch.enabled === true,available:watch.enabled === true && !watch.stale,tcp:watch.tcp === true,udp:watch.udp === true,dns:watch.dns === true},
             checks:pick(s,['successes','failures','lease_seconds','probe_budget','probe_cpu_ms']),
+            official:{...pick(hb,['curl_code','http_code','milliseconds','received_http_status']),
+                timings:pick(hb.timings || {},['proxy_tcp_ms','tls_ready_ms','first_http_byte_ms'])},
+            permit:{verified:permit.verified===true,remaining_seconds:number(permit.remaining_seconds),
+                commit:['busy','applied','failed','revoked','expired','cancelled','policy_changed','clock_changed','heartbeat_pending','api_pending'].includes(lastWrite.result) ? lastWrite.result : null,
+                lock_wait_ms:number(lastWrite.lock_wait_ms),attempt_ms:number(lastWrite.attempt_ms),counters,
+                fast:{remaining_seconds:number(watch.permit_remaining),
+                    commit:['busy','applied','failed','revoked','policy_changed'].includes(fastWrite.result) ? fastWrite.result : null,
+                    ...pick(fastWrite,['lock_wait_ms','attempt_ms'])}},
             resources:pick(resources,['rss_kib','cpu_percent','cpu_core_percent','cpu_cores','process_count','log_bytes']),
             recovery:Object.assign(pick(heal,['restart_count','restart_limit','retry_in','failures','main_threshold']), {state:['disabled','stopped','watching','starting','healthy','suspect','queued','cooldown','limited','config_error','control_error'].includes(heal.state) ? heal.state : null,reason:Object.prototype.hasOwnProperty.call(recoveryReasons,heal.last_reason) ? heal.last_reason : null,result:['queued','recovered'].includes(heal.last_restart_result) ? heal.last_restart_result : null}),
             udp:{enabled:s.udp_probe && s.udp_probe.enabled === true || false,ok:s.udp_probe && s.udp_probe.ok === true || false},
@@ -479,7 +611,14 @@ return view.extend({
             })};
     },
 
-    showDiagnostics: function() {
+    showDiagnostics: async function() {
+        try {
+            const state=await readStatus();
+            this.lastStatus=state;
+        } catch (e) {
+            this.showActionError(e);
+            return;
+        }
         const text = JSON.stringify(this.diagnosticData(),null,2);
         const download = () => {
             const url=URL.createObjectURL(new Blob([text+'\n'],{type:'application/json'}));
@@ -488,7 +627,7 @@ return view.extend({
         };
         this.showDiagnosticModal(_("Local diagnostic report"), [
             E('p',{},[_("This report contains only state names and measurements. It excludes IP addresses, URLs, configuration and raw logs. Review it before sharing. Nothing is uploaded.")]),
-            E('pre',{style:'max-height:50vh;overflow:auto;white-space:pre-wrap;'},[text]),
+            E('pre',{dir:'ltr',style:'max-height:50vh;overflow:auto;white-space:pre-wrap;text-align:left;'},[text]),
             E('button',{type:'button',class:'cbi-button cbi-button-action',click:download},[_("Download report")])
         ]);
     },
@@ -558,14 +697,14 @@ return view.extend({
         o.depends({ passwall_watch: '1', fast_wait_enabled: '1' });
         o.datatype = 'range(1,3600)'; o.default = '15'; o.rmempty = false; o.retain = true;
         o = s.taboption('fast', form.Flag, 'fast_stable_enabled', _("Enable enhanced monitoring after recovery"),
-            _("Restore Internet access after proxy validation. During enhanced monitoring, start each round one second after the previous round completes; request time is additional. Any failed round blocks access and restarts the delay. Disabling enhanced monitoring still requires recovery validation."));
+            _("Restore Internet access after proxy validation. Enhanced monitoring uses the configured shorter interval after each completed check. A confirmed failure blocks access and restarts the delay. When an official HTTPS timeout leaves the result uncertain, the current permit keeps its original expiry. Recovery still requires validation when enhanced monitoring is turned off."));
         o.depends('passwall_watch', '1'); o.default = '1'; o.rmempty = false; o.retain = true;
         o = s.taboption('fast', form.Value, 'fast_stable_seconds', _("Enhanced monitoring duration (seconds)"));
         o.depends({ passwall_watch: '1', fast_stable_enabled: '1' });
         o.datatype = 'range(1,3600)'; o.default = '60'; o.rmempty = false; o.retain = true;
 
         o = s.taboption('schedule', form.Flag, 'schedule_enabled', _("Enable scheduled protection"),
-            _("No schedule is prefilled. Set the time and repeat pattern before enabling scheduled protection. Blocking requires the main switch and protection mode. DNS, LAN and management remain available. With service protection enabled, the window ends into enhanced monitoring without an extra delay; otherwise recovery checks are required."));
+            _("Set the start time, end time and repeat pattern. Scheduled blocking applies when Internet protection is active. DNS, LAN and router administration remain available. Proxy Guard checks the proxy before the window ends. Access can resume at the scheduled end when a recent check has passed and all other block reasons have cleared."));
         o.default = '0'; o.rmempty = false;
         o = s.taboption('schedule', form.ListValue, 'schedule_utc_offset', _("Time zone"),
             _("Time and weekdays use the selected fixed UTC offset. Router time zone is unchanged; daylight saving time is not automatic. The default is UTC+00:00."));
@@ -586,7 +725,8 @@ return view.extend({
                 _("Repeat") + ': ' + _("Every day") + ' / ' + _("Weekly (choose days)");
         };
         o = s.taboption('schedule', form.MultiValue, 'schedule_weekdays', _("Days of the week"),
-            _("Choose any combination of days. An overnight window belongs to its start day: Monday 23:00–01:00 continues into Tuesday morning."));
+            _("Choose any combination of days. An overnight window belongs to its start day: Monday 23:00–01:00 continues into Tuesday morning.")
+                .replace("23:00–01:00", isolateLtr("23:00–01:00")));
         o.display_size = 7; o.dropdown_size = 7; o.rmempty = false;
         o.retain = true;
         weekdays.forEach((label, index) => o.value(String(index + 1), label));
@@ -610,7 +750,7 @@ return view.extend({
         const lists = [
             ['interfaces', _("Ingress devices"), _("For example, br-lan. Use existing, enabled layer-3 devices, not switch ports within a bridge. WireGuard and Docker are not included automatically."), null],
             ['sources4', _("Protected IPv4 addresses"), _("Use 192.0.2.100/32 for a single-device trial, or 192.0.2.0/24 for the subnet."), 'ip4addr'],
-            ['sources6', _("Protected IPv6 addresses"), _("For a single-device trial, specify its IPv6 addresses or prefixes separately. ::/0 matches all IPv6 sources routed through selected ingress devices. Use the IPv6 switch to exclude this family explicitly."), 'ip6addr'],
+            ['sources6', _("Protected IPv6 addresses"), _("For a single-device trial, specify its IPv6 addresses or prefixes separately. ::/0 matches all IPv6 sources routed through selected ingress devices. Use the IPv6 switch to exclude this family explicitly.").replace("::/0", isolateLtr("::/0")), 'ip6addr'],
             ['local4', _("Allowed LAN IPv4 networks"), _("These networks remain reachable during failures. Do not enter 0.0.0.0/0."), 'ip4addr'],
             ['local6', _("Allowed LAN IPv6 networks"), _("Link-local, multicast and the router's own management addresses remain accessible."), 'ip6addr'],
             ['proxy_ports', _("Local proxy ingress ports"), _("Block these local ports as well, preventing devices with explicit SOCKS settings from bypassing protection."), 'port'],
@@ -700,7 +840,8 @@ return view.extend({
             _("Disabled by default. Save and Apply enables the API and generates a UUID. Authenticated API requests show the UUID in the event log. Turning the API off and on generates a new UUID."));
         o.default='0';o.rmempty=false;
         o=s.taboption('api',form.DummyValue,'_api_uuid',_("API UUID"),
-            _("Send this UUID in the Authorization header. It grants access to the local API."));
+            _("Send this UUID in the Authorization header. It grants access to the local API.") + ' ' +
+            _("Replacing the UUID immediately revokes the current one."));
         o.depends('api_enabled','1');
         o.renderWidget = () => {
             const field = E('input', {id:'pg-api-uuid', type:'text', class:'cbi-input-text',
@@ -715,7 +856,10 @@ return view.extend({
                     if (navigator.clipboard) await navigator.clipboard.writeText(field.value);
                     else { field.focus(); field.select(); document.execCommand('copy'); }
                 })}, [_("Copy UUID")]);
-            return E('div', {}, [field, ' ', copy, hint]);
+            this.apiUuidReplace = E('button', {id:'pg-api-uuid-replace', type:'button',
+                class:'cbi-button cbi-button-neutral', disabled:'disabled',
+                click:() => this.replaceApiUuid()}, [_("Replace UUID")]);
+            return E('div', {}, [field, ' ', copy, ' ', this.apiUuidReplace, hint]);
         };
         o.parse = () => Promise.resolve();
         numbers('api', [
@@ -770,7 +914,7 @@ return view.extend({
         });
         o=s.taboption('health',form.Flag,'resource_monitor',_("Show plugin resource use"),
             _("Sample plugin resources every five seconds. CPU usage is a percentage of the combined capacity of all online logical processors; 100% means all of them are fully used. Memory is the sum of process RSS and may include shared pages more than once. Sampling stores no history on flash. Heartbeat monitoring continues when resource sampling is off."));
-        o.default='1';o.rmempty=false;
+        o.default='0';o.rmempty=false;
         numbers('health', [['log_kib', _("Maximum size per log file (KiB)"), '64', 16, 512]]);
         o = s.taboption('health', form.Flag, 'debug', _("Detailed check logs"), _("Changing only logging options does not restart checks or reset permits. Logs are stored in memory, cleared on reboot, and also sent to the system log."));
         o.rmempty = false;
@@ -778,18 +922,40 @@ return view.extend({
         this.map = m;
         this.formSection = s;
         this.statusBox = E('div', { id: 'proxy-guard-status', class: 'alert-message notice', role: 'status', 'aria-live': 'polite' }, [_("Awaiting verification")]);
+        this.statusHeading = E('strong', {id:'pg-access-state'});
+        this.statusMonitorNote = E('small', {}, [_(" · No recent update from the monitor")]);
+        this.statusRows = new Map();
         this.logBox = E('pre', { style: 'max-height:22em;overflow:auto;white-space:pre-wrap;' });
         this.checkLogBox = E('pre', { style: 'max-height:16em;overflow:auto;white-space:pre-wrap;' });
         this.logWarning = E('p', {role:'status'});
         this.incidentBox=E('pre',{id:'pg-incidents',style:'max-height:12em;overflow:auto;white-space:pre-wrap;'});
-        this.statusUpdatedAt = performance.now();
+        this.statusWarningAt = performance.now() + statusWarningAfterMs;
         // Keep the heading/status outside the rerendered form so Save does
         // not remove the status node. Editing fields has no service action.
         return m.render().then(node => {
-            this.refresh();
-            poll.add(() => { this.refreshStatus(); }, 1);
-            poll.add(() => { this.refreshLogs(); this.refreshApiCredentials(); }, 5);
-            setTimeout(() => this.refreshApiCredentials(), 0);
+            const pollStatus = () => {
+                if (!document.hidden) this.refreshStatus();
+            };
+            const pollDetails = () => {
+                if (document.hidden) return;
+                this.refreshLogs();
+                this.refreshApiCredentials();
+            };
+            pollStatus();
+            pollDetails();
+            poll.add(pollStatus, 1);
+            poll.add(pollDetails, 5);
+            document.addEventListener('visibilitychange', () => {
+                if (document.hidden) return;
+                const now = performance.now();
+                if (now > this.statusWarningAt) {
+                    // An intentional pause does not count as a stalled request.
+                    this.statusBox.className = 'alert-message notice';
+                    this.statusBox.textContent = _("Awaiting verification");
+                    this.statusWarningAt = now + statusWarningAfterMs;
+                }
+                this.refreshStatus();
+            });
             this.savedFormSnapshot = this.formSnapshot();
             this.updateDraftIndicator();
             setTimeout(()=>pgSetup.attach(this),0);
@@ -801,9 +967,12 @@ return view.extend({
                     '.pg-guard[dir=rtl] .cbi-value.hidden{display:none}' +
                     '.pg-guard[dir=rtl] .cbi-value-title{float:none;text-align:start;flex:0 0 12em}' +
                     '.pg-guard[dir=rtl] .cbi-value-field{margin:0;flex:1;min-width:min(14em,100%)}' +
+                    '.pg-guard[dir=rtl] .cbi-value-description{margin-left:0;margin-right:1.25em}' +
+                    '.pg-guard[dir=rtl] .cbi-value-description:not(:empty)::before{left:auto;right:-1.25em;margin-left:.25em;margin-right:0}' +
+                    '.pg-guard[dir=rtl] .cbi-map :is(input[type=text],input[type=number],input[type=url],textarea,.cbi-dynlist .item span){direction:ltr;text-align:left}' +
                     '.pg-guard .pg-status-row span{unicode-bidi:plaintext}' +
                     '.pg-guard[dir=rtl] .pg-status-row span{text-align:right}' +
-                    '.pg-guard [data-name="mode"] .cbi-value-field select,.pg-guard [data-tab="connection"] .cbi-value-field select,.pg-guard [data-tab="api"] .cbi-value-field select{width:auto;min-width:min(15em,100%);max-width:100%}' +
+                    '.pg-guard .cbi-map .cbi-value-field select{width:auto;min-width:min(15em,100%);max-width:100%}' +
                     '.pg-guard .pg-detection-heading{background:rgba(127,127,127,.12);border-radius:.35em;padding:.55em .8em;margin:.75em 0 .15em;font-size:1em}' +
                     '.pg-guard .pg-tools-row{display:flex;flex-wrap:nowrap;align-items:stretch;gap:.45em;max-width:100%;overflow-x:auto;padding:.2em .1em .4em}' +
                     '.pg-guard .pg-tools-row .cbi-button{flex:1 0 8em;min-width:0;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;margin:0;padding:.3em .55em;white-space:normal;word-break:normal;overflow-wrap:anywhere;text-align:center;line-height:1.3}' +
@@ -812,7 +981,8 @@ return view.extend({
                     '.pg-guard .pg-tools-row .cbi-button:focus-visible{outline:2px solid #125ab1;outline-offset:-3px}' +
                     '.pg-guard summary{cursor:pointer}' +
                     '.pg-guard .pg-log-actions{margin-block:.9em}' +
-                    '@media(max-width:600px){.pg-guard[dir=rtl] .cbi-value-title{flex-basis:100%}}'
+                    '@media(max-width:600px){.pg-guard[dir=rtl] .cbi-value-title{flex-basis:100%}' +
+                    '.pg-guard .pg-tools-row{flex-wrap:wrap}}'
                 ]),
                 E('h2', {}, [_("Proxy Guard")]), this.statusBox,
                 E('div', { class: 'cbi-map-descr' }, [
@@ -863,7 +1033,8 @@ return view.extend({
     showActionError: function(err) {
         // LuCI's button handler restores the button but does not display rejected
         // promises. Render the diagnostic as text, never as notification HTML.
-        ui.addNotification(null, E('p', {}, [_(pgI18n.runtime(err.message) || _("Apply failed"))]), 'error');
+        ui.addNotification(null, E('p', {dir:pgI18n.direction(),style:'text-align:start'},
+            [pgSetup.errorMessage(err.message) || _("Apply failed")]), 'error');
     },
 
     handleSave: function() {
@@ -885,7 +1056,7 @@ return view.extend({
                     const option=this.formSection.children.find(o=>o.option==='enabled');
                     option.getUIElement('main').setValue('0');uci.set('proxy_guard','main','enabled','0');this.updateDraftIndicator();
                 }
-                throw new Error(pgI18n.runtime(result.error) || _("Apply failed"));
+                throw new Error(result.error || _("Apply failed"));
             }
             pgSetup.begin(result);
             // Reload the indicator from rpcd: other pages may still have

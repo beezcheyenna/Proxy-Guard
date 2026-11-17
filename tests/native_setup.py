@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Actual OpenWrt RPC/UCI setup acceptance; only in a disposable offline VM."""
 from pathlib import Path
-import argparse,json,os,subprocess,time,traceback
+import argparse,concurrent.futures,fcntl,json,os,subprocess,time,traceback
 assert os.geteuid()==0 and Path('/etc/pgvm-fixture').is_file() and Path('/etc/openwrt_release').is_file(), 'isolated OpenWrt VM required'
-parser=argparse.ArgumentParser();parser.add_argument('--round',type=int,choices=(1,2),default=1);parser.add_argument('--output',default='/tmp/pg-native-setup.json');args=parser.parse_args()
+parser=argparse.ArgumentParser();parser.add_argument('--round',type=int,choices=(1,2),default=1);parser.add_argument('--output',default='/mnt/pg-evidence/native-setup.json');args=parser.parse_args()
 O=Path(args.output);checks=[];result={'round':args.round,'checks':checks,'ok':False}
 def record():
  O.write_text(json.dumps(result,indent=2))
@@ -40,8 +40,24 @@ def apply(values,owner=None):
 def confirming(owner=None):
  value=info(owner).get('transaction') or {}
  return value if value.get('phase')=='confirming' else None
+def transaction_rpc(method,payload):
+ deadline=time.monotonic()+12
+ while True:
+  try:
+   return call('proxy_guard',method,payload)
+  except AssertionError as error:
+   detail=error.args[0] if error.args else None
+   if not isinstance(detail,tuple) or len(detail)!=2 or detail[0]!=method or not isinstance(detail[1],dict):
+    raise
+   if detail[1].get('error')!='setup_transaction_busy':
+    raise
+   with O.with_suffix('.contention.jsonl').open('a') as log:
+    log.write(json.dumps({'method':method,'uptime':time.monotonic(),'response':detail[1]})+'\n')
+   if time.monotonic()>=deadline:
+    raise
+   time.sleep(.2)
 def finish(tx,method='setup_confirm',owner=None):
- return call('proxy_guard',method,{'ubus_rpc_session':owner or sid,'id':tx['id'],'token':tx['token']})
+ return transaction_rpc(method,{'ubus_rpc_session':owner or sid,'id':tx['id'],'token':tx['token']})
 def off():
  apply({'enabled':'0'})
  wait(lambda:not info().get('transaction'),'explicit off failed',30)
@@ -54,8 +70,23 @@ try:
  sid=login();other=login();good(sid!=other,'independent real rpcd sessions')
  good(not info().get('transaction'),'no pending transaction after normal installation')
  off();baseline=Path('/etc/config/proxy_guard').read_bytes()
- other_configs={str(p):p.read_bytes()for p in Path('/etc/config').iterdir()if p.is_file()and p.name not in ('proxy_guard','luci')}
  discovery=call('proxy_guard','setup_discover')
+ result['vendor_discovery']=discovery
+ if not any(row['device']=='br-lan' for row in discovery['interfaces']):
+  lan=call('network.interface.lan','status')
+  good(lan.get('device')=='br-lan' and not lan.get('up') and
+       not lan.get('ipv4-address') and not lan.get('ipv6-address'),
+       'vendor DHCP LAN without a lease is not reported as a configured network')
+  for option,value in [('proto','static'),('ipaddr','10.77.0.1'),('netmask','255.255.255.0')]:
+   run(['uci','set',f'network.lan.{option}={value}'])
+  run(['uci','add_list','network.lan.ip6addr=fd77:88::1/64'])
+  run(['uci','commit','network'])
+  run(['/etc/init.d/network','reload'])
+  def configured_lan():
+   current=call('proxy_guard','setup_discover')
+   return current if any(row['device']=='br-lan' and row['recommended'] for row in current['interfaces']) else None
+  discovery=wait(configured_lan,'private LAN was not registered in netifd',60)
+ other_configs={str(p):p.read_bytes()for p in Path('/etc/config').iterdir()if p.is_file()and p.name not in ('proxy_guard','luci')}
  good(discovery.get('read_only') and any(x['device']=='br-lan' and x['recommended'] for x in discovery['interfaces']),'discovery reads actual LAN interface and recommends it')
  good(Path('/etc/config/proxy_guard').read_bytes()==baseline,'discovery does not change committed protection configuration')
 
@@ -74,6 +105,7 @@ try:
  good(r.get('ok') is False and r.get('active_enabled') is False and not info().get('transaction'),'invalid enable fails before commit and clears only the enable draft')
  stage({'exit_check':'0','expected_exit4':''})
  tx=trial()
+ confirmation_observed=time.monotonic()
  good(0<tx['remaining']<=30,'countdown starts at 30 seconds after actual runtime self-check')
  alien=info(other)['transaction']
  good(not alien['owned'] and 'token'not in alien,'foreign session cannot read confirmation secret')
@@ -81,14 +113,50 @@ try:
  good(denied.get('ok') is False,'foreign session cannot confirm even with copied token')
  r=call('proxy_guard','apply',{'ubus_rpc_session':other,'confirm_flow':True},False)
  good(r.get('ok') is False,'second enabled apply cannot replace pending transaction')
- finish(tx)
+ elapsed=time.monotonic()-confirmation_observed
+ if elapsed>=max(0,tx['remaining']-12):
+  off()
+  tx=trial()
+  result['separate_confirmation_trial']={'scope':'positive confirmation and concurrent reads',
+                                         'previous_elapsed_seconds':round(elapsed,3),
+                                         'remaining_at_new_trial':tx['remaining']}
+ overlapping=[]
+ def observe_confirmation():
+  for _ in range(8):
+   sample=info()
+   overlapping.append({'at':time.monotonic(),'transaction':
+     {k:v for k,v in (sample.get('transaction') or {}).items() if k not in ('token',)},
+     'result':sample.get('last_result')})
+   last=sample.get('last_result') or {}
+   if last.get('id')==tx['id']:return
+   time.sleep(.15)
+ with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+  observations=pool.submit(observe_confirmation)
+  finished_at=time.monotonic()
+  finish(tx)
+  observations.result(timeout=40)
+ result['concurrent_confirmation']={'started_at':finished_at,'observations':overlapping}
+ good(bool(overlapping) and all(not (row['transaction'].get('id')==tx['id'] and
+     (row['result'] or {}).get('id')==tx['id']) for row in overlapping),
+      'concurrent live setup reads never report the same transaction as pending and completed')
  good(not info().get('transaction') and info()['last_result']['phase']=='confirmed','explicit confirmation accepts candidate')
  good(call('proxy_guard','status')['enforcement']=='off','monitor-only mode never installs blocking rules')
  previous=call('proxy_guard','setup_previous')
  good(previous['draft']['enabled']=='1' and previous['draft']['mode']=='monitor','restore entry loads latest confirmed configuration')
  off();baseline=Path('/etc/config/proxy_guard').read_bytes()
- tx=trial();finish(tx,'setup_cancel')
- good(Path('/etc/config/proxy_guard').read_bytes()==baseline and not info().get('transaction'),'cancel restores exact previous configuration')
+ tx=trial()
+ with open('/var/lock/proxy-guard.lock','a') as held:
+  fcntl.flock(held,fcntl.LOCK_EX)
+  try:
+   cancel=finish(tx,'setup_cancel')
+   good(cancel.get('queued') is True and cancel.get('phase')=='rollback_pending' and cancel.get('apply_busy') is True,
+        'authenticated cancellation is durably queued while the native worker lock is held')
+   good(info().get('transaction',{}).get('phase')=='rollback_pending',
+        'a queued cancellation stays pending until the restored runtime is verified')
+  finally:fcntl.flock(held,fcntl.LOCK_UN)
+ wait(lambda:not info().get('transaction'),'queued cancellation did not finish after lock release',45)
+ good(Path('/etc/config/proxy_guard').read_bytes()==baseline and info()['last_result']['reason']=='user_cancelled',
+      'cancel restores exact previous configuration and retains the user decision')
  good(call('proxy_guard','status')['enforcement']=='off','cancel restores effective disabled rule state')
  tx=trial();time.sleep(tx['remaining']+4)
  wait(lambda:not info().get('transaction'),'backend did not time out',15)
@@ -101,7 +169,7 @@ try:
  call('uci','commit',{'ubus_rpc_session':sid,'config':'proxy_guard'})
  unclaimed=wait(lambda:(info().get('transaction')or{}).get('claimable') and info()['transaction'],'global Apply was not observed')
  good('token'not in unclaimed,'external Apply does not expose unclaimed token')
- claimed=call('proxy_guard','setup_claim',{'ubus_rpc_session':sid})['transaction']
+ claimed=transaction_rpc('setup_claim',{'ubus_rpc_session':sid})['transaction']
  good(claimed['owned'] and claimed['remaining']<=120,'authenticated page claims global Apply without resetting timer')
  tx=wait(lambda:confirming(),'claimed runtime self-check failed');finish(tx)
  off();baseline=Path('/etc/config/proxy_guard').read_bytes()

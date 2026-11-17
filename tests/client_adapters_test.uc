@@ -1,6 +1,6 @@
 import { writefile, unlink } from 'fs';
 import { dnsmasq_port, native_metadata } from '../package/root/usr/lib/proxy-guard/clients.uc';
-import { tunnel_fdinfo } from '../package/root/usr/lib/proxy-guard/services.uc';
+import { tunnel_fdinfo, forwarding_dispatch, tun_route } from '../package/root/usr/lib/proxy-guard/services.uc';
 import { parse, consume } from '../package/root/usr/lib/proxy-guard/passwall-log.uc';
 import { step } from '../package/root/usr/lib/proxy-guard/fast-state.uc';
 let count=0;
@@ -63,6 +63,47 @@ check(tunnel_fdinfo('iff:\tpg.tun-0\n','pg.tun-0'),'literal interface punctuatio
 check(!tunnel_fdinfo('other_iff:\tnikki\n','nikki'),'unrelated fdinfo key cannot identify a TUN owner');
 check(!tunnel_fdinfo('iff:\tnikki-extra\n','nikki'),'TUN owner must match the whole interface name');
 check(!tunnel_fdinfo('iff:\tnikki\n','other'),'a different interface is not the selected TUN owner');
+let forwarding={client:'passwall',required:{tcp:true,udp:true},checks:{tcp:[{port:1041}],udp:[{port:1041}]}};
+function l4(value) { return {match:{op:'==',left:{meta:{key:'l4proto'}},right:value}}; };
+function table_rules(chain,expressions) { return {rule:{chain,expr:expressions}}; };
+let forward={nftables:[
+    {chain:{name:'mangle_prerouting',hook:'prerouting'}}, {chain:{name:'mangle_output',hook:'output'}},
+    table_rules('mangle_prerouting',[{jump:{target:'PSW_DIVERT'}}]),
+    table_rules('mangle_prerouting',[{jump:{target:'PSW_DNS'}}]),
+    table_rules('PSW_DIVERT',[{mangle:{key:{meta:{key:'mark'}},value:1347639089}},{accept:null}]),
+    table_rules('PSW_DNS',[{redirect:{port:11400}}]),
+    table_rules('mangle_output',[{jump:{target:'PSW_OUTPUT'}}]),
+    table_rules('PSW_OUTPUT',[{tproxy:{port:1041}}]),
+    table_rules('PSW_MANGLE',[l4('udp'),{tproxy:{port:1041}}]),
+    table_rules('PSW_MANGLE',[l4('tcp'),{tproxy:{port:1041}}])
+]};
+check(!forwarding_dispatch(forward,forwarding),'DNS, diversion and output actions cannot establish LAN forwarding');
+push(forward.nftables,table_rules('mangle_prerouting',[l4('tcp'),{jump:{target:'PSW_MANGLE'}}]));
+check(!forwarding_dispatch(forward,forwarding),'a TCP-only dispatch does not confirm the required UDP path');
+forwarding.required.udp=false;
+check(forwarding_dispatch(forward,forwarding),'a configured TCP-only client requires only its data rule');
+forwarding.required.udp=true;
+push(forward.nftables,table_rules('mangle_prerouting',[l4('udp'),{jump:{target:'PSW_MANGLE'}}]));
+check(forwarding_dispatch(forward,forwarding),'connected TCP and UDP actions match running listener ports');
+forwarding.checks.udp[0].port=1050;
+check(!forwarding_dispatch(forward,forwarding),'an obsolete TCP/UDP listener port cannot confirm recovery');
+let lan_nikki={nftables:[{chain:{name:'prerouting_lan',hook:'prerouting'}},
+    table_rules('prerouting_lan',[{vmap:{key:{meta:{key:'l4proto'}},data:{set:[
+        ['tcp',{jump:{target:'lan_tun'}}], ['udp',{jump:{target:'lan_tun'}}]
+    ]}}}]),
+    table_rules('lan_tun',[{mangle:{key:{meta:{key:'mark'}},value:{'|':[{'&':[{meta:{key:'mark'}},0xffff00ff]},3584]}}}])
+]};
+let nikki={client:'nikki',required:{tcp:true,udp:true},checks:{tcp:[{tun:'nikki'}],udp:[{tun:'nikki'}]}};
+let rules=[{fwmark:'0xe00',fwmask:'0xff00',table:'101'}];
+check(!forwarding_dispatch(lan_nikki,nikki,(mark,device)=>tun_route(mark,device,rules,[{table:'101',dev:'other',dst:'default'}])),
+    'a verdict map with the wrong tunnel route stays unverified');
+check(forwarding_dispatch(lan_nikki,nikki,(mark,device)=>tun_route(mark,device,rules,[{table:101,dev:'nikki',dst:'default'}])),
+    'the Nikki verdict map and live masked policy route confirm both protocols');
+check(!tun_route(3584,'nikki',rules,[{table:101,dev:'nikki',dst:'default',type:'blackhole'}]),
+    'a blackhole route cannot confirm tunnel service');
+lan_nikki.nftables[1].rule.expr[0].vmap.data='@foreign_dispatch';
+check(!forwarding_dispatch(lan_nikki,nikki,()=>true),
+    'an unverified named verdict map cannot establish the LAN path');
 let native_path='/tmp/pg-native-metadata-test.json';
 function native_profile() { return {required:{tcp:false,udp:false,dns:false},checks:{tcp:[],udp:[],dns:[]},proxy_ports:[],dns_ports:[]}; };
 function native_case(data,kind) {

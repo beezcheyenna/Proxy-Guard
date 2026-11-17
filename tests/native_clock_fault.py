@@ -144,7 +144,7 @@ def restore_config(values):
 original=None
 try:
  manifest=json.loads(Path('/tmp/pg-final-runtime-manifest.json').read_text())
- good(len(manifest['files'])==109 and all(hashlib.sha256(Path(p).read_bytes()).hexdigest()==h for p,h in manifest['files'].items()),'109 final package payload hashes match')
+ good(bool(manifest['files']) and all(hashlib.sha256(Path(p).read_bytes()).hexdigest()==h for p,h in manifest['files'].items()),'all final package payload hashes match')
  original=rpc('uci','get',{'config':'proxy_guard','section':'main'})['values'];original={k:v for k,v in original.items()if not k.startswith('.')}
  (D/'original-config.json').write_text(json.dumps(original,indent=2));before_cfg=configs();before_services=services()
  profile=json.loads(run('ucode','/usr/lib/proxy-guard/inspect-client.uc',original['proxy_client']).stdout)

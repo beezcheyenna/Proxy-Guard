@@ -11,29 +11,34 @@ function M.check(raw)
     local valid,c=pcall(core.load_config,draft)
     if not valid then return {ok=false,checks={{code='configuration',level='error'}},error=tostring(c):sub(1,500)} end
     add('configuration','ok')
-    local worker=require 'proxy-guard.worker'
-    local devices,why=pcall(worker.devices,c);add('interfaces',devices and 'ok' or 'error');if not devices then rows[#rows].detail=tostring(why):sub(1,500) end
-    local compatible,why,details=worker.compatibility(true)
-    if type(details)=='table' then for _,row in ipairs(details) do rows[#rows+1]=row end
-    else add('compatibility',compatible and 'ok' or 'error');rows[#rows].detail=why end
-    -- --check validates a transaction without installing rules or opening access.
-    -- The fixed, address-free program exercises the kernel expressions we use.
-    local feature_check=[[nft -c -f - >/dev/null 2>&1 <<'PG_FEATURES'
+    if c.mode=='guard' then
+        local worker=require 'proxy-guard.worker'
+        local devices,why=pcall(worker.devices,c)
+        add('interfaces',devices and 'ok' or 'error')
+        if not devices then rows[#rows].detail=tostring(why):sub(1,500) end
+        local compatible,reason,details=worker.compatibility(true)
+        if type(details)=='table' then for _,row in ipairs(details) do rows[#rows+1]=row end
+        else add('compatibility',compatible and 'ok' or 'error');rows[#rows].detail=reason end
+        local time_set=c.schedule_enabled and 'set times { typeof meta time; flags interval; }' or ''
+        local time_rule=c.schedule_enabled and 'meta time @times return' or ''
+        -- Validate only expressions installed by this draft.
+        local feature_check=string.format([[TZ=UTC0 nft -c -f - >/dev/null 2>&1 <<'PG_FEATURES'
  table inet __proxy_guard_preflight {
   set ifaces { type ifname; flags timeout; timeout 4s; }
-  set times { typeof meta time; flags interval; }
+  %s
   set nets6 { type ipv6_addr; flags interval; }
   chain expressions {
    iifname @ifaces return
-   meta time @times return
+   %s
    ip6 saddr @nets6 return
    meta l4proto { 6, 17 } ct direction reply ct status dnat ct original proto-dst 53 fib saddr type local th sport 53 return
   }
  }
 PG_FEATURES
-]]
-    add('kernel_features',os.execute(feature_check)==0 and 'ok' or 'error')
-    if rows[#rows].level=='error' then rows[#rows].detail='无法核验所需的 nftables 内核功能，请检查防火墙和内核模块' end
+]],time_set,time_rule)
+        add('kernel_features',os.execute(feature_check)==0 and 'ok' or 'error')
+        if rows[#rows].level=='error' then rows[#rows].detail='无法核验所需的 nftables 内核功能，请检查防火墙和内核模块' end
+    end
     local client_profile
     if c.passwall_watch then
         local clients=require 'proxy-guard.clients'
@@ -56,13 +61,15 @@ PG_FEATURES
         -- A stopped/restarting client is an outage to protect against, not a
         -- reason to reject a valid blocking policy. Gates remain closed until
         -- the adapter and configured services become verifiable.
-        add('client_mode',client_profile.available and 'ok' or 'warning')
-        rows[#rows].detail=client_profile.available and (tun and 'TUN' or 'Redirect / TPROXY') or client_profile.error
+        add('client_mode',client_profile.available and 'ok' or client_profile.listener_conflict and c.mode=='guard' and 'error' or 'warning')
+        rows[#rows].detail=client_profile.listener_conflict and
+            'DNS 与代理入口在合并自动端口后重叠：'..client_profile.listener_conflict or
+            client_profile.available and (tun and 'TUN' or 'Redirect / TPROXY') or client_profile.error
         if system_tun then
             local pipe=io.popen('/usr/bin/sing-box version 2>/dev/null','r');local text=pipe and pipe:read(4096) or '';if pipe then pipe:close() end
             local version=text:match('sing%-box version ([%w%.%-%+]+)')
             if version=='1.12.25' then
-                add('homeproxy_tun_ipv6_udp','error')
+                add('homeproxy_tun_ipv6_udp',c.mode=='guard' and 'error' or 'warning')
                 rows[#rows].detail='此 sing-box 版本已复现 TUN IPv6 UDP 故障；请选择已验证的转发模式或修复后的内核'
             end
         end
@@ -92,7 +99,7 @@ PG_FEATURES
     local broad=false;for _,net in ipairs(c.sources6) do if net=='::/0' then broad=true end end
     if broad then add('ipv6_scope','warning') end
     if #c.sources6==0 then add('ipv6_scope','warning');rows[#rows].detail='IPv6 不在本次保护范围内' end
-    if c.schedule_enabled then add('schedule_clock',core.schedule(c,os.time()).clock_valid and 'ok' or 'error') end
+    if c.mode=='guard' and c.schedule_enabled then add('schedule_clock',core.schedule(c,os.time()).clock_valid and 'ok' or 'error') end
     add('topology','warning')
     local ok=true;for _,row in ipairs(rows) do if row.level=='error' then ok=false end end
     return {ok=ok,checks=rows,read_only=true,udp_available=available}

@@ -20,8 +20,22 @@ case "${1:-}" in
         mkdir -p /var/run/proxy-guard
         printf '%s\n' "$$" > /var/run/proxy-guard/daemon.pid
         while [ ! -e /var/run/proxy-guard/removing ]; do
-            "$0" tick >/dev/null 2>&1 || true
-            if [ -e /var/run/proxy-guard/fast-poll ] || [ -e /var/run/proxy-guard/heartbeat-poll ]; then sleep 1; else sleep 5; fi
+            delay=5
+            if "$0" tick >/dev/null 2>&1 &&
+                IFS= read -r wake 2>/dev/null < /var/run/proxy-guard/probe-wake &&
+                IFS=' ' read -r tick_uptime ignored < /proc/uptime; then
+                case "$wake" in
+                    ''|*[!0-9]*) ;;
+                    *)
+                        remaining=$((wake - ${tick_uptime%%.*}))
+                        [ "$remaining" -ge 1 ] || remaining=1
+                        [ "$remaining" -ge "$delay" ] || delay=$remaining
+                        ;;
+                esac
+            fi
+            if [ -e /var/run/proxy-guard/fast-poll ] || [ -e /var/run/proxy-guard/heartbeat-poll ] ||
+                [ -e /var/run/proxy-guard/health-poll ] || [ -e /var/run/proxy-guard/schedule-poll ]; then delay=1; fi
+            sleep "$delay"
         done
         ;;
     heartbeat_watch)

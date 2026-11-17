@@ -1,5 +1,5 @@
 // Share fw4's lock so an old include cannot recreate a disabled policy.
-import { open, readfile, mkdir, chmod, rename, unlink } from 'fs';
+import { open, readfile, stat, mkdir, chmod, rename, unlink } from 'fs';
 let mode = ARGV[0];
 if (mode != 'install' && mode != 'persist' && mode != 'disable') exit(2);
 let run = '/var/run/proxy-guard';
@@ -29,7 +29,7 @@ function release_guard() {
     if (readfile(marker) != null && !unlink(marker)) return false;
     return true;
 }
-if (mode != 'persist' && !nft('-c', transaction)) exit(1);
+if (mode == 'install' && !nft('-c', transaction)) exit(1);
 // The main worker will capture the new signature after a successful change.
 // Invalidate it under fw4's lock first, so the fast writer cannot apply an
 // old snapshot in the interval between rule replacement and publication.
@@ -46,10 +46,30 @@ if (mode == 'install') {
 }
 
 if (mode == 'disable') {
-    if (!nft('', transaction)) exit(1);
-    unlink('/etc/proxy-guard/fw4-guard.nft');
-    unlink('/etc/proxy-guard/fw4-guard.nft.new');
-    if (!release_guard()) exit(1);
+    // Drop the persistent include before removing live hooks. Under fw4's
+    // lock this leaves no path for a later reload to recreate a disabled policy.
+    for (let path in ['/etc/proxy-guard/fw4-guard.nft','/etc/proxy-guard/fw4-guard.nft.new']) {
+        if (stat(path) && !unlink(path) || stat(path)) exit(1);
+    }
+    let verify=run+'/fw4-tables.json';
+    function tables() {
+        let rc=system(['sh','-c','nft -j list tables > "$1"','proxy-guard',verify]);
+        let raw=readfile(verify);unlink(verify);
+        if (rc!=0 || raw==null) return null;
+        try { let data=json(raw); return type(data.nftables)=='array' ? data.nftables : null; }
+        catch (e) { return null; }
+    }
+    function has(rows,name) {
+        for (let row in rows) if (row.table && row.table.family=='inet' && row.table.name==name) return true;
+        return false;
+    }
+    let before=tables();
+    if (before==null) exit(1);
+    if (has(before,'proxy_guard') && system(['nft','delete','table','inet','proxy_guard'])!=0) exit(1);
+    if (has(before,'proxy_guard_update') && system(['nft','delete','table','inet','proxy_guard_update'])!=0) exit(1);
+    let after=tables();
+    if (after==null || has(after,'proxy_guard') || has(after,'proxy_guard_update')) exit(1);
+    if (stat(marker) && !unlink(marker)) exit(1);
 }
 else {
     if (mode == 'install' && !nft('', transaction)) exit(1);

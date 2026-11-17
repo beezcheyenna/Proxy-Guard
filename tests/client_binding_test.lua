@@ -15,8 +15,17 @@ check(#manual.dns_ports==1 and manual.socks_port==1070,'manual ports remain unch
 check(not manual._socks_auth_file,'credentials are not attached to a different manual socket')
 manual.socks_port=1080;clients.bind(manual,profile)
 check(manual._socks_curl_file==profile.socks_curl_file,'matching manual listener can authenticate')
-local outage=base(true);clients.bind(outage,{available=false},c)
+local outage=base(true)
+local previous={name='nikki',requested='nikki',socks_port=1080,proxy_ports=c.proxy_ports,dns_ports=c.dns_ports}
+clients.bind(outage,{available=false,client='nikki',requested='nikki'},previous)
 check(outage.socks_port==1080 and outage.dns_ports[2]==1053,'last verified ports retain DNS access during client restart')
+local unrelated=base(true)
+clients.bind(unrelated,{available=false,client='passwall',requested='passwall'},previous)
+check(unrelated.socks_port==1070,'do not borrow the previous port across a client switch')
+local overlap=base(true);overlap.dns_ports={53,1080}
+local found={available=true,socks_port=1080,proxy_ports={1080},dns_ports={1053}}
+clients.bind(overlap,found)
+check(found.listener_conflict==1080 and #overlap.proxy_ports==1,'manual DNS and auto proxy port overlap is rejected before application')
 local duplicate=base(true);clients.bind(duplicate,profile);clients.bind(duplicate,profile)
 check(#duplicate.dns_ports==2,'automatic DNS bindings do not accumulate')
 local auth_only=base(true);auth_only.socks_port=1080

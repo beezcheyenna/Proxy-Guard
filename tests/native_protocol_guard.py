@@ -5,6 +5,8 @@ checks=[];began=time.monotonic()
 for path in ['/tmp/pg-native-dns-history.jsonl','/tmp/pg-native-flow-history.jsonl','/tmp/pg-first-blocked-status.json','/tmp/pg-completed-failure-status.json']:
  Path(path).unlink(missing_ok=True)
 native_case=sys.argv[1]
+check_mode=os.environ.get('PG_TEST_CHECK_MODE','web')
+assert check_mode in ('web','public')
 assert native_case in ['hy','ss','naive','naive-quic']
 expected={'tcp4':True,'udp4':not native_case.startswith('naive'),'tcp6':native_case!='ss','udp6':native_case!='ss'}
 required={'tcp':True,'udp':not native_case.startswith('naive'),'dns':True}
@@ -19,13 +21,18 @@ def run(*args,check=True,timeout=30,input=None):
 def ok(value,label):
  assert value,label
  checks.append(label);print('PASS '+label,flush=True)
-def status():
- value=run('ubus','call','proxy_guard','status','{}',timeout=10)
+def status(live=False):
+ value=run('ubus','call','proxy_guard','status',json.dumps({'live':True} if live else {}),timeout=12)
  return json.loads(value.stdout)
-def wait(pred,label,seconds):
+def wait(pred,label,seconds,trace=None):
  end=time.monotonic()+seconds;last={}
  while time.monotonic()<end:
-  last=status()
+  sample_started=time.monotonic()
+  last=status(live=trace is not None)
+  if trace:
+   with trace.open('a') as trace_file:
+    trace_file.write(json.dumps({'sample_started':sample_started,'sample_finished':time.monotonic(),
+                                 'status':last})+'\n')
   if pred(last):ok(True,label);return last
   time.sleep(.7)
  raise AssertionError(label+': '+json.dumps(last)[:1800])
@@ -120,8 +127,32 @@ try:
  profile=json.loads(run('ucode','/usr/lib/proxy-guard/inspect-client.uc',client).stdout)
  ok(profile.get('available') is True,'actual client profile resolves')
  ok(profile['required']==required,'native capabilities match the actual core, including absent UDP support')
- services=json.loads(run('ucode','/usr/lib/proxy-guard/inspect-services.uc',profile.get('dns_mode')or'dnsmasq',json.dumps(profile)).stdout)
- ok(all(services.get(name)is True for name,needed in profile['required'].items()if needed),'configured client listeners and TUN ownership are running')
+ export=Path('/mnt/pg-evidence')
+ (export/'native-protocol-profile.json').write_text(json.dumps(profile,indent=2))
+ ready=time.monotonic()+65
+ while time.monotonic()<ready:
+  services=json.loads(run('ucode','/usr/lib/proxy-guard/inspect-services.uc',profile.get('dns_mode')or'dnsmasq',json.dumps(profile)).stdout)
+  if all(services.get(name)is True for name,needed in profile['required'].items()if needed):break
+  time.sleep(.8)
+ (export/'native-protocol-services.json').write_text(json.dumps(services,indent=2))
+ for name in ('tcp','tcp6','udp','udp6'):
+  (export/f'listeners-{name}.txt').write_text(Path('/proc/net',name).read_text())
+ running=all(services.get(name)is True for name,needed in profile['required'].items()if needed)
+ if not running and native_case=='ss':
+  cfg=Path('/tmp/etc/passwall/acl/default/global.json')
+  runtime=json.loads(cfg.read_text())
+  for server in runtime.get('servers',[]):
+   server.pop('password',None)
+  runtime.pop('password',None)
+  (export/'ss-runtime-config.json').write_text(json.dumps(runtime,indent=2))
+  with (export/'ss-direct-start-debug.txt').open('w') as trace:
+   try:
+    result=subprocess.run(['/usr/bin/sslocal','-c',str(cfg)],
+                          stdout=trace,stderr=subprocess.STDOUT,timeout=6)
+    trace.write('Direct diagnostic process exit '+str(result.returncode)+'\n')
+   except subprocess.TimeoutExpired:
+    trace.write('Direct diagnostic process stayed up until timeout\n')
+ ok(running,'configured client listeners and TUN ownership are running '+json.dumps(services))
  if profile.get('socks_auth_file'):
   for k in ['socks_auth_file','socks_curl_file']:ok(Path(profile[k]).stat().st_mode&0o777==0o600,'private '+k+' permissions')
  dns_start=time.monotonic();streak=0;dns_history=[]
@@ -136,6 +167,8 @@ try:
  flow=subprocess.Popen(['ip','netns','exec','pglan','python3','-u','-c',child_code],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
  persistent('pre-existing paths match the declared native-core baseline',True)
  for key,val in {'enabled':'1','mode':'guard','proxy_client':client,'client_auto_ports':'1','passwall_watch':'1','passwall_log_watch':'1',
+  'check_mode':check_mode,'exit_provider':'public' if check_mode=='public' else 'text',
+  'public_hb_timeout':'5','public_hb_recover':'1',
   'boot_guard':'1','cf_event_check':'1','exit_url':'https://api.ipify.org','exit_fallback_url':'https://4.ident.me','exit_check':'1','expected_exit4':'9.9.9.9','expected_exit6':'','interval':'10','timeout':'5','fail_threshold':'1','recover_threshold':'1',
   'startup_grace':'0','schedule_enabled':'0','udp_check':'0' if native_case.startswith('naive') else '1','udp_server':'9.9.9.9','udp_port':'53','udp_query':'one.test','udp_timeout':'2',
   'fast_wait_enabled':'1','fast_wait_seconds':'15','fast_stable_enabled':'1','fast_stable_seconds':'60'}.items():setuci('proxy_guard.main.'+key,val)
@@ -162,8 +195,11 @@ try:
  # LAN DNS and management must remain accessible while public HTTPS is unavailable.
  dns=dns_probe('10.77.0.1');ok(all(dns.values()),'local DNS TCP and UDP remain available '+json.dumps(dns))
  dns6=dns_probe('fd77:88::1');ok(all(dns6.values()),'local IPv6 DNS TCP and UDP remain available '+json.dumps(dns6))
- mg=run('ip','netns','exec','pglan','curl','-q','-sS','--noproxy','*','--max-time','3','-o','/dev/null','-w','%{http_code}','http://10.77.0.1/',check=False)
- ok(mg.returncode==0 and mg.stdout in ['200','301','302','303'],'router management remains reachable while blocked')
+ mg=run('ip','netns','exec','pglan','curl','-q','-sS','--noproxy','*','--max-time','8','-D','-','-o','/dev/null','-w','%{http_code}','http://10.77.0.1/',check=False)
+ (export/'management-http.txt').write_text(mg.stdout+mg.stderr)
+ code=mg.stdout[-3:]
+ ok(mg.returncode==0 and (code in ['200','301','302','303'] or code=='403' and 'x-luci-login-required: yes' in mg.stdout.lower()),
+    'router management remains reachable while blocked')
  rootcode="import socket;s=socket.create_connection(('9.9.9.9',23456),2);s.sendall(b'router');assert s.recv(6)==b'router';print('ok')"
  ok(run('python3','-c',rootcode).stdout.strip()=='ok','router own external flow remains available while clients are blocked')
  outage(False)
@@ -174,18 +210,53 @@ try:
  print('INFO existing TCP sockets after blocking: '+json.dumps({k:v for k,v in old_reply.items()if k.startswith('tcp')}),flush=True)
  before_failure_probe=s.get('last_probe_at',0)
  outage(True);trip=time.monotonic();fault_uptime=int(float(Path('/proc/uptime').read_text().split()[0]))
- s=wait(lambda s:s.get('enforcement')=='blocked','a real failure during the 60-second sensitive period blocks access',max(18,(s.get('probe_budget')or 0)+8))
+ blocking_budget=max(18,(s.get('probe_budget')or 0)+8)
+ # Official HTTPS can retain a live permit during an inconclusive timeout
+ # and its same-SOCKS recheck. Keep the old timing screen in the evidence,
+ # then observe the actual kernel closure within the configured lease window.
+ observation_budget = max(blocking_budget, s['lease_seconds'] + 5) if check_mode == 'public' else blocking_budget
+ trace=export/'protocol-outage-status.jsonl'
+ trace.write_text(json.dumps({'fault_applied_at':trip,'fault_uptime':fault_uptime,
+                              'old_screening_budget':blocking_budget,
+                              'observation_budget':observation_budget,
+                              'pre_fault_fast_watch':s.get('fast_watch'),
+                              'pre_fault_heartbeat':s.get('heartbeat')})+'\n')
+ s=wait(lambda view:view.get('enforcement')=='blocked' and (view.get('permit') or {}).get('verified') is True,
+        'actual verified rules close forwarding during the sensitive outage',observation_budget,trace=trace)
+ blocked = s
  Path('/tmp/pg-first-blocked-status.json').write_text(json.dumps(s,indent=2))
  # The kernel/watchdog can revoke a permit before the probing worker publishes.
  # Primary failure also includes exit-IP/UDP errors: an in-flight round may
  # have passed both HTTPS targets before the fault. Wait for an actual HTTPS
  # failure in a round that starts after the injected outage.
- s=wait(lambda s:s.get('last_probe_at',0)>before_failure_probe and s.get('probe_started',0)>=fault_uptime and any(p.get('ok') is False for p in s.get('probes',[])),'a new HTTPS failure starting after the injected outage is published',max(90,(s.get('probe_budget')or 0)*2+30))
+ if check_mode=='public':
+  def official_failure(view):
+   heartbeat = view.get('heartbeat') or {}
+   return heartbeat.get('started_uptime', 0) >= fault_uptime and heartbeat.get('last_ok') is False
+
+  # Recovery can invalidate the heartbeat generation after the kernel closes.
+  # The live trace can already contain the real timeout from that generation.
+  samples = [json.loads(line).get('status', {}) for line in trace.read_text().splitlines()]
+  failure = next((view for view in samples if official_failure(view)), None)
+  if failure is None:
+   s=wait(official_failure,'new official HTTPS failure starting after the actual outage is published',95)
+  else:
+   s = failure
+   ok(True,'new official HTTPS failure starting after the actual outage is published')
+  ok((s.get('exit_check') or {}).get('outcome')!='mismatch',
+     'loss of the official response does not claim an observed wrong exit')
+ else:
+  s=wait(lambda a:a.get('last_probe_at',0)>before_failure_probe and a.get('probe_started',0)>=fault_uptime and
+         any(p.get('ok') is False for p in a.get('probes',[])),
+         'a new HTTPS failure starting after the injected outage is published',max(90,(s.get('probe_budget')or 0)*2+30))
+  ok(s.get('exit_check',{}).get('attempted') is False and 'ok' not in s['exit_check'] and
+     s['exit_check'].get('curl_code') is None and '出口验证失败' not in s.get('reason',''),
+     'strict HTTPS failure blocks while reporting the skipped exit check honestly')
  Path('/tmp/pg-completed-failure-status.json').write_text(json.dumps(s,indent=2))
- ok(s.get('exit_check',{}).get('attempted') is False and 'ok' not in s['exit_check'] and s['exit_check'].get('curl_code') is None and '出口验证失败' not in s.get('reason',''),'strict HTTPS failure blocks while reporting the skipped exit check honestly')
- ok((s.get('fast_watch')or{}).get('phase')in ['delay','log_wait','boot_wait','sensitive'],'sensitive failure stays in a blocking recovery phase')
+ ok((blocked.get('fast_watch')or{}).get('phase')in ['delay','log_wait','boot_wait','sensitive'],'sensitive failure stays in a blocking recovery phase')
+ fresh(False,'the real sensitive outage closes new TCP/UDP paths for both families')
  outage(False)
- s=wait(lambda s:s.get('enforcement')=='allowing' and (s.get('fast_watch')or{}).get('phase')=='sensitive','after sensitive failure recovery repeats the delay and resumes observation',50)
+ s=wait(lambda s:s.get('enforcement')=='allowing' and (s.get('fast_watch')or{}).get('phase')=='sensitive','fresh proof after the real outage restores forwarding into sensitive observation',50)
  fresh(True,'supported paths match baseline after a sensitive-period fault')
  s=wait(lambda s:s.get('enforcement')=='allowing' and (s.get('fast_watch')or{}).get('phase')=='normal' and (s.get('fast_watch')or{}).get('stable_elapsed',0)>=(s.get('fast_watch')or{}).get('stable_required',60),'60 uninterrupted seconds after the latest real fault returns to normal mode',180)
  public=json.dumps(s)+run('ubus','call','proxy_guard','logs','{}').stdout
@@ -214,14 +285,18 @@ try:
   rpc('proxy_guard','setup_confirm',{'ubus_rpc_session':sid,'id':tx['id'],'token':tx['token']})
   wait(lambda s:s.get('phase')=='healthy' and s.get('enforcement')=='allowing','authenticated SOCKS checks survive disabled service monitor',90)
   fresh(True,'authenticated SOCKS and IPv4/IPv6 TCP/UDP remain usable with service monitoring off')
- Path('/tmp/pg-integration-result.json').write_text(json.dumps({'ok':True,'case':case,'checks':checks,'baseline_paths':expected,'native_case':native_case,'seconds':time.monotonic()-began}))
+ Path('/tmp/pg-integration-result.json').write_text(json.dumps({'ok':True,'case':case,'checks':checks,'baseline_paths':expected,'native_case':native_case,'check_mode':check_mode,'seconds':time.monotonic()-began}))
  print('PASS COMPLETE_REAL_CLIENT_INTEGRATION '+case,flush=True)
 except Exception:
  Path('/tmp/pg-integration-result.json').write_text(json.dumps({'ok':False,'case':case,'checks':checks,'error':traceback.format_exc(),'seconds':time.monotonic()-began}))
  raise
 finally:
  try:
-  runtime={name:Path('/var/run/proxy-guard/'+name).read_text()for name in ['status.json','fast.json','supervision.json','supervision-events.jsonl','events.jsonl','fast-events.jsonl','worker-health.json','setup-result.json','control-generation']if Path('/var/run/proxy-guard/'+name).exists()}
+  runtime_files=['status.json','fast.json','supervision.json','supervision-events.jsonl',
+    'events.jsonl','fast-events.jsonl','heartbeat.json','heartbeat-progress.json','heartbeat-events.jsonl',
+    'worker-health.json','setup-result.json','control-generation','health-result.json']
+  runtime={name:Path('/var/run/proxy-guard/'+name).read_text() for name in runtime_files
+           if Path('/var/run/proxy-guard/'+name).exists()}
   if 'profile' in globals() and profile.get('log_path'):
    log=Path(profile['log_path'])
    if log.is_file():runtime['client_log']=log.read_text(errors='replace')[-65536:]

@@ -90,7 +90,11 @@ class DocumentationChecks(unittest.TestCase):
             self.write(rel, "# Version 1.0.0\n\nIPK `1.0.0-8`, APK `1.0.0-r8`.\n")
         for rel in docs.CHANGELOGS:
             lang = docs.LOCALIZED_CHANGELOGS.get(rel)
-            links = f"[Home](README.{lang}.md) · [Guide](USER-GUIDE.{lang}.md)\n\n" if lang else ""
+            if lang:
+                home, guide = Path(docs.HOMEPAGES[lang]).name, Path(docs.USER_GUIDES[lang]).name
+                links = f"[Home]({home}) · [Guide]({guide})\n\n"
+            else:
+                links = ""
             self.write(rel, f"# Changelog\n\n{links}## 1.0.0\n\n- Example release.\n")
         return {
             "tag_name": "v1.0.0", "draft": False, "prerelease": False,
@@ -118,6 +122,32 @@ class DocumentationChecks(unittest.TestCase):
         errors = docs.check_versions(self.root)
         self.assertTrue(any("docs/CHANGELOG.ru.md: changelog navigation" in error for error in errors))
         self.assertTrue(any("docs/CHANGELOG.ru.md: release entries" in error for error in errors))
+
+    def test_current_release_notes_use_each_pages_language(self):
+        self.standalone_release()
+        notes = {
+            "en": ("unreleased", "Refresh pauses while the page is hidden."),
+            "zh-CN": ("待发布", "页面切到后台后暂停刷新。"),
+            "ja": ("未公開", "ページを隠すと更新を一時停止します。"),
+            "ru": ("готовится к выпуску", "В фоновой вкладке обновление приостанавливается."),
+            "fa": ("در انتظار انتشار", "تازه‌سازی در زبانهٔ پس‌زمینه متوقف می‌شود."),
+        }
+        files = {}
+        for rel in docs.CHANGELOGS:
+            lang = docs.LOCALIZED_CHANGELOGS.get(rel, "en")
+            folder = Path(rel).parent
+            home = docs.relpath(docs.HOMEPAGES[lang], folder)
+            guide = docs.relpath(docs.USER_GUIDES[lang], folder)
+            menu = docs.language_menu(rel, docs.CHANGELOG_PAGES)
+            stage, note = notes[lang]
+            files[lang] = self.write(
+                rel, f"# Changelog\n\n{menu}\n\n[Home]({home}) · [Guide]({guide})\n\n"
+                f"## 1.0.0 ({stage})\n\n### r8\n\n- {note}\n",
+            )
+        self.assertEqual(docs.check_versions(self.root), [])
+        russian = files["ru"]
+        russian.write_text(russian.read_text().replace(notes["ru"][1], notes["en"][1]))
+        self.assertIn("docs/CHANGELOG.ru.md: body does not contain enough ru prose", docs.check_versions(self.root))
 
     def test_tagged_release_checks_the_path_and_anchor_at_the_tag(self):
         release = self.standalone_release()

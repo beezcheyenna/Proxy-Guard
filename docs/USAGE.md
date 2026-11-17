@@ -13,8 +13,8 @@
 请选择实际下载的文件名。第一行选择 IPK。使用 APK 时，将变量改为下一行注释中的文件名。
 
 ```sh
-PG_PACKAGE=luci-app-proxy-guard_1.0.0-8_all.ipk
-# PG_PACKAGE=luci-app-proxy-guard-1.0.0-r8.apk
+PG_PACKAGE=luci-app-proxy-guard_1.0.0-15_all.ipk
+# PG_PACKAGE=luci-app-proxy-guard-1.0.0-r15.apk
 awk -v f="$PG_PACKAGE" '$2 == f { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.selected &&
 sha256sum -c SHA256SUMS.selected
 ```
@@ -23,21 +23,31 @@ sha256sum -c SHA256SUMS.selected
 
 SHA256 用于核对文件与清单是否一致。发布者身份需另行确认，安装包和清单应来自同一个可信发行。若在 apk 固件离线安装，先备齐匹配的依赖。
 
+使用 APK 时，从同一次发行下载 `proxy-guard-local.pem`，并将它的 SHA-256 摘要与 `SHA256SUMS` 中对应条目核对。安装时，apk 会用这份公钥核验安装包签名。
+
 <a id="installation"></a>
 
 ## 安装与卸载
 
-根据固件选择对应的安装和卸载命令。下方 APK 安装示例使用 `--no-network`，需要依赖已安装或可从本地软件源获取。要从匹配当前固件的已配置软件源在线安装缺少的依赖，去掉 `--no-network`。测试保护前，保留一条独立的管理通路。
+按固件的包管理器选择命令。使用 APK 时，把已核对的公钥和安装包上传到 `/tmp`，先导入公钥再安装。依赖已备齐时，可以用 `apk --no-network add` 离线安装。测试保护前，请保留一条独立的管理通路。
 
 ```sh
-opkg install /tmp/luci-app-proxy-guard_1.0.0-8_all.ipk
-apk --no-network --allow-untrusted add /tmp/luci-app-proxy-guard-1.0.0-r8.apk
+opkg install /tmp/luci-app-proxy-guard_1.0.0-15_all.ipk
+```
+
+```sh
+mkdir -p /etc/apk/keys &&
+cp /tmp/proxy-guard-local.pem /etc/apk/keys/proxy-guard-local.pem &&
+chmod 0644 /etc/apk/keys/proxy-guard-local.pem &&
+apk add /tmp/luci-app-proxy-guard-1.0.0-r15.apk
 ```
 
 ```sh
 opkg remove luci-app-proxy-guard
 apk --no-network del luci-app-proxy-guard
 ```
+
+从旧的 1.0 安装包升级时，先备份配置，再安装与固件匹配的新包。升级后回到 LuCI，核对保存的设置和保护范围。
 
 <a id="from-0-3"></a>
 
@@ -66,7 +76,7 @@ apk --no-network del luci-app-proxy-guard
 
 默认通过本机 SOCKS 请求固定的官方 HTTPS 地址。第三方 HTTPS 可单独选择，间隔与阈值独立。出口 IPv4 校验初始关闭，开启后默认读取官方响应里的地址。使用第三方 IP 服务时，主地址超时才尝试备用地址。
 
-官方 HTTPS 默认在检测完成后等待 3 秒，单次请求超时 2 秒。第三方 HTTPS 默认在每轮结束后等待 10 秒，每个目标超时 4 秒。默认检测 gstatic 和 Ubuntu，常规轮至少需要一个站点成功。启用保护且处于常规检测时，官方模式默认连续失败 2 次确认故障，第三方模式默认连续失败 3 轮确认故障。两种模式默认连续成功 2 次或 2 轮确认恢复。敏感检测期间，一次失败就可能触发阻断。
+官方 HTTPS 默认在检测完成后等待 3 秒，单次请求超时 2 秒。第三方 HTTPS 默认在每轮结束后等待 10 秒，每个目标超时 4 秒。默认检测 gstatic 和 Ubuntu，常规轮至少需要一个站点成功。启用保护且处于常规检测时，官方模式默认连续失败 2 次确认故障，第三方模式默认连续失败 3 轮确认故障。两种模式默认连续成功 2 次或 2 轮确认恢复。敏感观察期间，确认新的故障会重新阻断。官方 HTTPS 单次超时时，如果已有放行许可仍有效，路由器可经同一个本机 SOCKS 复核一次。复核也超时时，整轮记为一次失败，按连续失败阈值处理。现有许可最迟在原定时间到期。
 
 第三方文本 IP 的主、备用地址都超时，且连通性仍正常、没有待解除的出口地址不匹配时，本次出口校验不会单独触发阻断。默认主地址 `https://api.ipify.org/` 超时后使用 `https://4.ident.me/`。自定义主地址且未设备用地址时，主地址超时会记为「无法校验」，并按当前模式和故障阈值处理。若此前已确认出口地址不符，仍需取得匹配的 IPv4 才能恢复。
 
@@ -91,6 +101,10 @@ apk --no-network del luci-app-proxy-guard
 ## 内网 API
 
 在 LuCI 的「内网控制 API」启用接口，点「保存并应用」，如有提示再确认保留设置。同一页会显示可复制的 **API UUID**。每次请求都要带 `Authorization: Bearer YOUR_UUID`。
+
+点击「复制 UUID」旁的「替换 UUID」即可生成新凭据。旧 UUID 立即失效，请更新调用程序中的凭据。已有的限时断网保持原到期时间，可用新 UUID 撤回。
+
+<a href="images/luci-api-uuid.png"><img src="images/luci-api-uuid.png" alt="LuCI 内网控制 API 整页，包含复制 UUID 和替换 UUID，凭据值已遮盖" width="640"></a>
 
 **UUID 是访问凭据。** 关闭接口后重新启用，或在 API 启用时重启路由器，都会生成新 UUID。调用程序需要更新凭据。调用程序只需提供 API UUID。通过认证和来源检查的请求，响应会带上 UUID，管理员也可在 LuCI 事件日志查看。分享响应或日志前请遮盖 UUID。
 
@@ -235,7 +249,7 @@ HTTP 200
 
 ### 撤回限时断网
 
-`POST /cancel` 需要提供待撤回的请求 ID。归属按通过认证的 UUID 和请求 ID 匹配。使用同一 UUID 的设备或程序共享身份。有效的 ID 已过期或没有对应请求时，接口仍可返回 `cancelled: true`。`effective` 和 `remaining` 描述仍生效的 API 断网。定时保护和检测故障仍可继续阻断。
+`POST /cancel` 需要提供待撤回的请求 ID。当前 UUID 可以按请求 ID 撤回该 API 发起的断网请求。替换 UUID 后，可以用新 UUID 撤回仍生效的请求。有效的 ID 已过期或没有对应请求时，接口仍可返回 `cancelled: true`。`effective` 和 `remaining` 描述仍生效的 API 断网。定时保护和检测故障仍可继续阻断。
 
 ```sh
 curl -H 'Authorization: Bearer YOUR_UUID' \

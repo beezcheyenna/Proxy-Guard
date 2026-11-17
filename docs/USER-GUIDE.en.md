@@ -38,6 +38,8 @@ Only traffic that actually crosses the router can be protected. Verify your sele
 
 The service and log monitor can detect a client restart and start recovery checks. The watchdog supervises Proxy Guard itself. Enable the optional UDP path check if you need a separate UDP health signal.
 
+To see resource statistics, choose **Show plugin resource use** under **Plugin health, logs and recovery**. This setting is off on new installs and after restoring defaults.
+
 <a id="advanced-settings"></a>
 
 ## Test current proxy
@@ -70,9 +72,13 @@ An ordinary third-party round needs at least one successful target by default. S
 
 The interval, timeout and consecutive failure count jointly determine how quickly a fault is confirmed. More tolerance can reduce unwanted blocks during a brief disruption and delay some fault confirmations.
 
-When client monitoring is enabled, the configured service or a recognized interruption in its log can trigger blocking independently of HTTPS. Recovery checks start after the configured conditions are met. Once access returns, enhanced monitoring can continue at a shorter interval. A new failure can block access again during that period.
+When client monitoring is enabled, the configured service or a recognized interruption in its log can trigger blocking independently of HTTPS. Recovery checks start after the configured conditions are met. Once access returns, enhanced monitoring can continue at a shorter interval. Access stays open during enhanced monitoring. A newly confirmed failure blocks access again.
+
+Changing only the check interval updates the running monitor. Existing access permits keep their expiry. Changing the local SOCKS connection, expected exit IPv4, or protected scope triggers fresh verification.
 
 A schedule requires the main switch and protection mode. If a scheduled block, an API block and a failed health check overlap, access resumes after all active reasons have cleared.
+
+Before a scheduled block ends, the router checks the proxy through local SOCKS. If that result is still valid and all other block reasons have cleared, access can resume at the scheduled end.
 
 ## Blocking and recovery
 

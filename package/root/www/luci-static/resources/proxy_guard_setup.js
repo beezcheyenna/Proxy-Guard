@@ -10,9 +10,29 @@ const infoCall=rpc.declare({object:'proxy_guard',method:'setup_info',expect:{'':
 const discoverCall=rpc.declare({object:'proxy_guard',method:'setup_discover',params:['proxy_client'],expect:{'':{}},reject:true});
 const claimCall=rpc.declare({object:'proxy_guard',method:'setup_claim',expect:{'':{}},reject:true});
 const previousCall=rpc.declare({object:'proxy_guard',method:'setup_previous',expect:{'':{}},reject:true});
-const confirmCall=rpc.declare({object:'proxy_guard',method:'setup_confirm',params:['id','token'],expect:{'':{}},reject:true});
-const cancelCall=rpc.declare({object:'proxy_guard',method:'setup_cancel',params:['id','token'],expect:{'':{}},reject:true});
-const errorText=e=>pgI18n.runtime(e && (e.message||e.error)) || _('Unable to complete setup');
+const confirmCall=rpc.declare({object:'proxy_guard',method:'setup_confirm',params:['id','token'],expect:{'':{}},reject:true,nobatch:true});
+const cancelCall=rpc.declare({object:'proxy_guard',method:'setup_cancel',params:['id','token'],expect:{'':{}},reject:true,nobatch:true});
+const errorCode=value=>typeof value==='string' ? value.match(/[a-z_]+$/)?.[0] : undefined;
+function errorMessage(value) {
+ const labels={
+  setup_transaction_busy:_('Another settings operation is still in progress.'),
+  setup_no_pending_transaction:_('This settings operation has ended.'),
+  setup_transaction_mismatch:_('This settings operation has ended.'),
+  setup_transaction_owner_mismatch:_('Another session is checking configuration'),
+  setup_confirmation_expired:_('The confirmation period expired.'),
+  confirmation_timeout:_('The confirmation period expired.'),
+  self_check_timeout:_('The router could not verify the applied settings in time.'),
+  configuration_changed:_('Configuration changed elsewhere. Reload it before saving.'),
+  restart_before_confirmation:_('The router restarted before confirmation.'),
+  interrupted_commit:_('Applying the settings was interrupted.'),
+  package_install_interrupted:_('The package operation was interrupted.'),
+  service_stopped:_('The plugin service stopped before confirmation.'),
+  runtime_self_check_failed:_('The applied protection settings could not be verified.')
+ };
+ const code=errorCode(value);
+ return Object.prototype.hasOwnProperty.call(labels,code) ? labels[code] : pgI18n.runtime(value);
+}
+const errorText=e=>errorMessage(e && (e.message||e.error)) || _('Unable to complete setup');
 const list=value=>Array.isArray(value)?value:value?[value]:[];
 const lines=value=>Array.from(new Set(String(value||'').split(/[\s,]+/).filter(Boolean)));
 const assertResult=r=>{if(!r||r.ok!==true)throw new Error(r&&r.error||_('Invalid setup response'));return r;};
@@ -42,9 +62,14 @@ const wizardStyles = [
  '.pg-setup-wizard .pg-setup-toggle input{flex:none}',
  '.pg-setup-wizard .pg-setup-footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5em;margin-block-start:1em}',
  '.pg-setup-wizard .pg-setup-footer>button{margin:0;max-width:100%;white-space:normal}',
+ '.pg-setup-wizard .pg-setup-review{width:100%;border-collapse:collapse;margin:.8em 0}',
+ '.pg-setup-wizard .pg-setup-review th,.pg-setup-wizard .pg-setup-review td{padding:.28em .55em;text-align:start;vertical-align:top;overflow-wrap:anywhere}',
+ '.pg-setup-wizard .pg-setup-review th{width:53%;font-weight:600}',
+ '.pg-setup-wizard .pg-setup-review tr+tr{border-block-start:1px solid rgba(127,127,127,.25)}',
  '@media(max-width:560px){.pg-setup-wizard .pg-setup-field{grid-template-columns:minmax(0,1fr)}}'
 ].join('');
 return baseclass.extend({
+ errorMessage,
  attach:function(view,options){
   this.view=view;this.rawView=options&&options.raw===true;
   const requested=performance.now();
@@ -61,17 +86,30 @@ return baseclass.extend({
    else if(!this.rawView&&!info.wizard_complete&&!this.shown){this.shown=true;setTimeout(()=>this.open(false),0);}
   }).catch(e=>view.showActionError(e));
  },
- reloadForm:function(){
+ reloadForm:async function(){
   const view=this.view;
-  if(this.rawView)return view.reloadRaw().then(()=>Promise.all([view.refresh(),ui.changes.init()]));
-  view.extraDraft={};uci.unload('proxy_guard');
-  return view.map.load().then(()=>view.map.reset()).then(()=>{
-   view.savedFormSnapshot=view.formSnapshot();view.updateDraftIndicator();
+  if(this.rawView){
+   await view.reloadRaw();
    return Promise.all([view.refresh(),ui.changes.init()]);
-  });
+  }
+  view.extraDraft={};
+  const reload=async()=>{
+   uci.unload('proxy_guard');
+   await view.map.load();
+   // A missing section would make LuCI replace the whole form with an empty tab group.
+   if(!uci.get('proxy_guard','main'))throw new Error(_("Cannot read this session's plugin configuration"));
+   await view.map.reset();
+  };
+  try{await reload();}
+  catch{
+   // The transaction is already settled. Retry only the read and render.
+   await reload();
+  }
+  view.savedFormSnapshot=view.formSnapshot();view.updateDraftIndicator();
+  return Promise.all([view.refresh(),view.refreshApiCredentials(),ui.changes.init()]);
  },
  pollTransaction:function(){
-  if(this.request||this.finishing)return Promise.resolve();
+  if(this.request)return Promise.resolve();
   if(!this.active&&performance.now()-(this.lastInfoAt||0)<5000)return Promise.resolve();
   const requested=this.lastInfoAt=performance.now();const epoch=this.epoch||0;
   this.request=infoCall().then(assertResult).then(async info=>{
@@ -88,14 +126,23 @@ return baseclass.extend({
       if(epoch!==(this.epoch||0))return;
       info.transaction=claimed.transaction;
      }
-     this.epoch=(this.epoch||0)+1;this.setTransaction(info.transaction,since);this.showTransaction();return;
+     this.epoch=(this.epoch||0)+1;this.cancelTarget=null;this.setTransaction(info.transaction,since);this.showTransaction();return;
     }
     this.setTransaction(info.transaction,requested);this.renderTransaction();
+    if(!this.finishing&&this.cancelTarget===this.active.id&&this.active.owned&&['checking','confirming'].includes(this.active.phase))
+     return this.finish(true);
    }else if(this.active){
-    const old=this.active;this.active=null;clearTimeout(this.transactionTimer);this.epoch=(this.epoch||0)+1;ui.hideModal();
+    const old=this.active,cancelledByPage=this.cancelTarget===old.id;
+    this.active=null;this.cancelTarget=null;clearTimeout(this.transactionTimer);this.epoch=(this.epoch||0)+1;ui.hideModal();
     const result=info.last_result;
-    await this.reloadForm();
-    if(result&&result.id===old.id&&result.phase!=='confirmed')this.view.showActionError(new Error(_('Settings were restored: ')+(result.reason||result.phase)));
+    await this.reloadForm().catch(e=>this.view.showActionError(e));
+    if(!result||result.id!==old.id)return;
+    if(result.phase==='confirmed'){
+     if(cancelledByPage)this.view.showActionError(new Error(_('These settings were already confirmed.')));
+    }else if(result.phase==='rolled_back'){
+     if(!cancelledByPage&&result.reason!=='user_cancelled')
+      this.view.showActionError(new Error(_('Settings were restored: ')+(errorMessage(result.reason)||_('Unable to complete setup'))));
+    }else this.view.showActionError(new Error(errorMessage(result.reason)||_('Unable to complete setup')));
    }
   }).catch(()=>{
    if(epoch===(this.epoch||0)&&this.active){
@@ -118,7 +165,7 @@ return baseclass.extend({
   this.verificationUntil=performance.now()+3500;
  },
  begin:function(result){
-  assertResult(result);this.epoch=(this.epoch||0)+1;
+  assertResult(result);this.epoch=(this.epoch||0)+1;this.cancelTarget=null;
   if(result.confirmation_required){this.setTransaction(Object.assign({owned:true},result.transaction),performance.now());this.showTransaction();}
  },
  showTransaction:function(){
@@ -142,30 +189,49 @@ return baseclass.extend({
   };
   const verified=fresh&&Object.prototype.hasOwnProperty.call(labels,t.verification);
   if(t.owned!==true)this.transactionMessage.textContent=_('Another session is checking configuration');
+  else if(t.phase==='rollback_pending'||this.cancelTarget===t.id)this.transactionMessage.textContent=_('Restoring the previous configuration…');
   else if(t.phase==='confirming'){
    const message=verified?labels[t.verification]:_('Protection status needs verification. You can keep these settings once the check passes.');
-   this.transactionMessage.textContent=message+' '+_('Seconds remaining to confirm: %s').replace('%s',remaining);
+   const warning=t.api_scope_changed?' '+_('Active timed API blocks apply to the updated protection scope until their original expiry.'):'';
+   this.transactionMessage.textContent=message+warning+' '+_('Seconds remaining to confirm: %s').replace('%s',remaining);
    if(remaining>0){
     const nextTick=deadline-(remaining-1)*1000-now;
     this.transactionTimer=setTimeout(()=>this.renderTransaction(),Math.max(20,verified?Math.min(nextTick,this.verificationUntil-now):nextTick));
    }
   }
-  else if(t.phase==='rollback_pending')this.transactionMessage.textContent=_('Restoring the previous configuration…');
   else this.transactionMessage.textContent=_('Checking the applied configuration and protection rules...');
-  this.confirmButton.disabled=this.finishing||t.owned!==true||t.phase!=='confirming'||!verified||!remaining||!t.token;
-  this.cancelButton.disabled=this.finishing||t.owned!==true||t.phase==='rollback_pending'||!t.token;
+  this.confirmButton.disabled=this.finishing||this.cancelTarget===t.id||t.owned!==true||t.phase!=='confirming'||!verified||!remaining||!t.token;
+  this.cancelButton.disabled=this.finishing||t.owned!==true||!['checking','confirming'].includes(t.phase)||!t.token;
  },
  finish:function(cancel){
   if(!this.active||this.finishing)return;
   this.renderTransaction();
   if((cancel?this.cancelButton:this.confirmButton).disabled)return;
-  this.finishing=true;this.epoch=(this.epoch||0)+1;this.confirmButton.disabled=true;this.cancelButton.disabled=true;
+  this.finishing=true;
+  const epoch=this.epoch=(this.epoch||0)+1;
+  this.confirmButton.disabled=true;this.cancelButton.disabled=true;
   const t=this.active;
-  return (cancel?cancelCall:confirmCall)(t.id,t.token).then(assertResult).then(()=>{
-   this.active=null;clearTimeout(this.transactionTimer);ui.hideModal();return this.reloadForm();
+  if(cancel)this.cancelTarget=t.id;
+  return (cancel?cancelCall:confirmCall)(t.id,t.token).then(response=>{
+   // A read can observe the durable outcome before the mutation's RPC reply.
+   // Ignore late responses once the UI follows a newer transaction or result.
+   if(epoch!==this.epoch||this.active?.id!==t.id)return;
+   assertResult(response);
+   if(cancel&&response.phase==='rollback_pending'){
+    this.setTransaction(Object.assign({},t,{phase:'rollback_pending'}),performance.now());
+    return;
+   }
+   this.active=null;this.cancelTarget=null;this.epoch++;clearTimeout(this.transactionTimer);ui.hideModal();
+   if(cancel&&response.phase==='confirmed')this.view.showActionError(new Error(_('These settings were already confirmed.')));
+   return this.reloadForm().catch(e=>this.view.showActionError(e));
   }).catch(e=>{
-   if(this.active)this.active.verification='unverified';
-   this.view.showActionError(e);
+   if(epoch!==this.epoch||this.active?.id!==t.id)return;
+   this.active.verification='unverified';
+   // A racing automatic rollback can hold the lock or finish before this
+   // request. Poll the owning transaction and retry only if it is still open.
+   if(cancel&&['setup_transaction_busy','setup_no_pending_transaction','setup_confirmation_expired','setup_transaction_mismatch'].includes(errorCode(e.message)))return;
+   this.cancelTarget=null;
+   this.view.showActionError(new Error(errorText(e)));
   }).finally(()=>{this.finishing=false;this.renderTransaction();});
  },
  fill:function(draft){
@@ -238,7 +304,10 @@ return baseclass.extend({
    const choice=this.ipv6Mode.value;
    if(validate!==false&&!choice)throw new Error(_('Choose an IPv6 protection scope explicitly.'));
    if(validate!==false&&!this.ipv6Acknowledge.checked)throw new Error(_('Confirm the IPv6 scope independently of IPv4.'));
-   if (choice) this.draft.ipv6_protect=choice==='none'?'0':'1';
+   if (choice) {
+    this.draft.ipv6_protect=choice==='none'?'0':'1';
+    this.draft.ipv6_scope_mode=choice==='detected'?'detected':'manual';
+   }
    if (choice==='none') this.draft.sources6=[];
    else if (validate!==false&&!this.draft.sources6.length) throw new Error(_('Enter IPv6 addresses or prefixes, or explicitly choose no IPv6 matching.'));
    if (choice==='custom') this.ipv6CustomSources=this.inputs.sources6.value;
@@ -284,7 +353,12 @@ return baseclass.extend({
    body.push(field(_('Preset'),this.mode),toggle(_('Enable after Save & Apply'),this.enable),
     field(_('Proxy client'),this.client),field(_('Local SOCKS port'),this.socks),
     toggle(_('Monitor client services and lifecycle logs'),this.watch),toggle(_('Keep scheduled protection enabled'),this.schedule));
-   if(!profile.available)body.push(E('p',{},[_('Automatic client detection is ambiguous or unavailable. Select the client and verify the listener ports.')]));
+   if(!profile.available){
+    const errors={no_supported_client_installed:_('No supported proxy client found'),
+     selected_client_not_installed:_('Selected proxy client is not installed'),
+     multiple_clients_select_one:_('Multiple clients found; select one')};
+    body.push(E('p',{},[errors[profile.error]||_('Automatic client detection is ambiguous or unavailable. Select the client and verify the listener ports.')]));
+   }
   }else if(this.step===2){
    const scopeFields=[
     ['sources4',_('Protected IPv4 addresses')],['sources6',_('Protected IPv6 addresses')],
@@ -300,7 +374,7 @@ return baseclass.extend({
    const existing=this.info && this.info.wizard_complete && !this.reset;
    const prefixes=list(this.draft.sources6);
    const existingScope=this.draft.ipv6_protect==='0' || !prefixes.length ? 'none' :
-     prefixes.length===1 && prefixes[0]==='::/0' ? 'all' : 'custom';
+     this.draft.ipv6_scope_mode==='detected' ? 'detected' : prefixes.length===1 && prefixes[0]==='::/0' ? 'all' : 'custom';
    const scope=this.ipv6Choice ?? (existing ? existingScope : '');
    this.ipv6Mode=select('pg-setup-ipv6-scope',[
     ['',_('Choose IPv6 scope')],['detected',_('IPv6 prefixes reported by selected interfaces')],
@@ -349,15 +423,18 @@ return baseclass.extend({
     [_('IPv6 protection scope'),ipv6Scope],
     [_('Allowed LAN IPv4 networks'),list(this.draft.local4).join(', ')],
     [_('Allowed LAN IPv6 networks'),list(this.draft.local6).join(', ')],
-    [_('Proxy client'),this.draft.proxy_client],[_('Local SOCKS port'),this.draft.socks_port],
+    [_('Proxy client'),this.draft.proxy_client==='auto'?_('Automatic detection'):this.draft.proxy_client],
+    [_('Local SOCKS port'),this.draft.socks_port],
     [_('Local proxy ingress ports'),list(this.draft.proxy_ports).join(', ')],
     [_('DNS redirect destination ports'),list(this.draft.dns_ports).join(', ')],
     [_('Monitor client services and lifecycle logs'),yes(this.draft.passwall_watch)],
     [_('Block during startup and proxy failures'),yes(this.draft.boot_guard)],
-    [_('Scheduled protection'),yes(this.draft.schedule_enabled)+(this.draft.schedule_enabled==='1'?' · '+this.draft.schedule_start+'–'+this.draft.schedule_end+' UTC'+this.draft.schedule_utc_offset:'')],
+    [_('Scheduled protection'),yes(this.draft.schedule_enabled)+(this.draft.schedule_enabled==='1' ?
+        ' · \u2066'+this.draft.schedule_start+'–'+this.draft.schedule_end+' UTC'+this.draft.schedule_utc_offset+'\u2069' : '')],
     [_('Verify proxy exit IPv4'),yes(this.draft.exit_check)+(this.draft.exit_check==='1'?' · '+this.draft.expected_exit4:'')]
    ];
-   body.push(E('table',{class:'table','aria-label':_('Review settings')},summary.map(row=>E('tr',{},[E('th',{scope:'row'},[row[0]]),E('td',{style:'overflow-wrap:anywhere;',dir:'auto'},[row[1]||'—'])]))));
+   body.push(E('table',{class:'pg-setup-review','aria-label':_('Review settings')},
+    summary.map(row=>E('tr',{},[E('th',{scope:'row'},[row[0]]),E('td',{dir:'auto'},[row[1]||'—'])]))));
    body.push(E('p',{},[_('Self-check validates configuration and real rule state. A proxy outage keeps protection blocked; it does not disable protection.')]));
   }
   this.wizardError=E('p',{class:'error',role:'alert'});body.push(this.wizardError);
@@ -384,8 +461,8 @@ return baseclass.extend({
   body.push(E('div',{class:'pg-setup-footer'},[
    E('button',{type:'button',class:'cbi-button cbi-button-neutral',click:later},[_('Set up later')]),
    ...(this.step ? [E('button',{type:'button',class:'cbi-button cbi-button-neutral',
-    click:()=>{try{this.capture(false);this.step--;this.renderWizard();}catch(e){this.wizardError.textContent=errorText(e);}}},[_('Back')])] : []),
-   this.nextButton=E('button',{type:'button',class:'cbi-button cbi-button-action',disabled:this.step===0&&!this.discovery.interfaces.length?true:null,click:this.step===3?apply:next},[this.step===3?_('Save & Apply'):_('Next')])
+    click:()=>{try{this.capture(false);this.step--;this.renderWizard();}catch(e){this.wizardError.textContent=errorText(e);}}},[_('Previous step')])] : []),
+   this.nextButton=E('button',{type:'button',class:'cbi-button cbi-button-action',disabled:this.step===0&&!this.discovery.interfaces.length?true:null,click:this.step===3?apply:next},[this.step===3?_('Save & Apply'):_('Next step')])
   ]));
   pgI18n.modal(ui,title,[E('div',{class:'pg-setup-wizard'},[E('style',{},[wizardStyles]),...body])]);
  }

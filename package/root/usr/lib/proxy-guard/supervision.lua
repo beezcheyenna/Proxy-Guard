@@ -3,6 +3,7 @@ local core=require 'proxy-guard.core'
 local json=require 'luci.jsonc'
 local machine=require 'proxy-guard.supervision-state'
 local metrics=require 'proxy-guard.resource-metrics'
+local fs=require 'nixio.fs'
 local M={}
 local run='/var/run/proxy-guard'
 local function read(path) local f=io.open(path,'r');if not f then return nil end;local s=f:read('*a');f:close();return s end
@@ -11,10 +12,11 @@ local function write(path,value) local f=assert(io.open(path..'.new','w'));asser
 local function up() return tonumber((read('/proc/uptime') or ''):match('^[%d%.]+')) or 0 end
 local function control() return (read(run..'/control-generation') or 'initial'):match('^([%w%-]+)') end
 local function configuration()
-    local raw=require('uci').cursor():get_all('proxy_guard','main')
+    local raw=require('proxy-guard.settings').proxy()
     local c=core.load_config(raw)
     if raw.enabled=='0' then
-        c.resource_monitor=raw.resource_monitor~='0';c.self_heal=raw.self_heal~='0'
+        c.resource_monitor=raw.resource_monitor=='1' or raw.resource_monitor==true
+        c.self_heal=raw.self_heal~='0'
         for key,bounds in pairs({self_heal_window={60,3600},self_heal_cooldown={30,3600},self_heal_limit={1,10},self_heal_stale={15,600}}) do
             local value=tonumber(raw[key]);if value and value%1==0 and value>=bounds[1] and value<=bounds[2] then c[key]=value end
         end
@@ -32,21 +34,20 @@ local function proc(pid)
 end
 local function resources(previous,now)
     local seen,roots,children={},{},{};local rss,ticks,count=0,0,0
-    -- OpenWrt commonly omits CONFIG_CHECKPOINT_RESTORE and task/children.
-    -- A fixed glob lists stat paths; only proc metadata is read, never commands.
-    local paths=io.popen("printf '%s\\n' /proc/[0-9]*/stat",'r')
+    -- task/children is optional on OpenWrt. Read the proc metadata
+    -- directly using the same stat-path glob.
+    local paths=fs.glob('/proc/[0-9]*/stat')
     if paths then
-        for path in paths:lines() do
+        for path in paths do
             local pid=path:match('^/proc/(%d+)/stat$')
             local tail=pid and (read(path) or ''):match('^%d+ %(.+%) (.*)$')
             local parent=tail and tail:match('^%S+%s+(%d+)')
             if parent then children[parent]=children[parent] or {};children[parent][#children[parent]+1]=pid end
         end
-        paths:close()
     end
-    local function walk(pid)
+    local function walk(pid,sample)
         if seen[pid] or count>=32 then return end;seen[pid]=true
-        local p=proc(pid);if not p then return end
+        local p=sample or proc(pid);if not p then return end
         rss=rss+p.rss;ticks=ticks+p.ticks;count=count+1
         for _,child in ipairs(children[pid] or {}) do walk(child) end
     end
@@ -56,12 +57,13 @@ local function resources(previous,now)
         local argv={};for word in (command or ''):gmatch('[^%z]+') do argv[#argv+1]=word end
         local owned=role=='fast_watch' and argv[2]=='/usr/lib/proxy-guard/fast-watch.uc' or
             role~='fast_watch' and argv[2]=='/usr/libexec/proxy-guard' and argv[3]==role
-        if pid and owned then local p=proc(pid);if p then roots[#roots+1]=p.identity;walk(pid) end end
+        if pid and owned then local p=proc(pid);if p then roots[#roots+1]=p.identity;walk(pid,p) end end
     end
     table.sort(roots);local identity=table.concat(roots,',')
     local sizes=0
     for _,name in ipairs({'events.jsonl','events.jsonl.1','checks.jsonl','checks.jsonl.1','fast-events.jsonl','fast-events.jsonl.1','supervision-events.jsonl','supervision-events.jsonl.1','heartbeat-events.jsonl','heartbeat-events.jsonl.1','api-events.jsonl','api-events.jsonl.1','diagnostic-events.jsonl','diagnostic-events.jsonl.1'}) do
-        local f=io.open(run..'/'..name,'r');if f then sizes=sizes+(f:seek('end') or 0);f:close() end
+        local info=fs.lstat(run..'/'..name)
+        if info and info.type=='reg' then sizes=sizes+info.size end
     end
     local system_ticks,cores=metrics.cpu_snapshot(read('/proc/stat'))
     local sample={sample_uptime=now,rss_kib=rss,process_count=count,log_bytes=sizes,
@@ -70,9 +72,9 @@ local function resources(previous,now)
     return sample
 end
 local function event(c,s,message)
-    local path=run..'/supervision-events.jsonl';local f=io.open(path,'r');local size=f and f:seek('end') or 0;if f then f:close() end
-    if size>c.log_kib*1024 then assert(os.rename(path,path..'.1')) end
-    f=assert(io.open(path,'a'));assert(f:write(json.stringify({time=os.time(),level=(s.state=='queued' or s.state=='limited') and 'error' or 'info',event='self_heal_'..s.state,message=message})..'\n'));f:close()
+    require('proxy-guard.journal').append('supervision-events',c.log_kib,
+        {time=os.time(),level=(s.state=='queued' or s.state=='limited') and 'error' or 'info',
+         event='self_heal_'..s.state,message=message})
 end
 function M.check(generation)
     if type(generation)~='string' or #generation>64 or not generation:match('^[%w%-]+$') then return false end
@@ -109,6 +111,12 @@ function M.tick()
         started=start,stopped=read(run..'/stopped')~=nil,main_updated=health.updated_uptime,
         fast_updated=fast.updated_uptime,heartbeat_updated=heartbeat_health.updated_uptime,heartbeat_errors=heartbeat_health.errors,runtime_errors=health.errors,probe_budget=c.probe_budget,lease_seconds=c.lease_seconds})
     s.first_seen=start
+    local observation=decoded(run..'/heartbeat.json') or {}
+    s.probe_progress={
+        main={waiting=status.probe_waiting,running=status.probe_running,last_attempt=status.last_attempt_at,
+            last_success=status.last_success_at,waiting_since=status.probe_waiting_since},
+        heartbeat={waiting=heartbeat_health.waiting,last_attempt=observation.checked_at,last_success=observation.last_success_at}
+    }
     if c.resource_monitor then s.resources=resources(previous and previous.resources,now) else s.resources=nil end
     if s.action=='restart' then
         local generation=control()

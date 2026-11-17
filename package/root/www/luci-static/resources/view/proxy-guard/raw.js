@@ -18,7 +18,7 @@ function diagnostic(error){
  if(code.includes('raw_configuration_changed')||code.includes('raw_staged_configuration_changed'))return _('Configuration changed elsewhere. Reload it before saving.');
  if(code.includes('raw_snapshot_expired'))return _('Configuration snapshot expired. Reload the configuration.');
  if(code.includes('raw_'))return _('Invalid UCI syntax or configuration values.');
- return pgI18n.runtime(code)||code||_('Apply failed');
+ return pgSetup.errorMessage(code)||code||_('Apply failed');
 }
 return view.extend({
  load:function(){return infoCall().then(result).catch(e=>({error:diagnostic(e)}));},
@@ -28,7 +28,7 @@ return view.extend({
   this.editor=E('textarea',{id:'pg-raw-editor','aria-label':_('Raw UCI configuration'),class:'cbi-input-textarea',rows:28,spellcheck:'false',autocomplete:'off',autocapitalize:'off',wrap:'off',dir:'ltr',style:'box-sizing:border-box;width:100%;min-height:28em;resize:vertical;direction:ltr;text-align:left;unicode-bidi:plaintext;font-family:monospace;',input:()=>{if(this.feedback)this.feedback.textContent='';if(this.validationFeedback)this.validationFeedback.replaceChildren();this.updateDraftIndicator();}},[info.text]);
   this.feedback=E('p',{role:'status','aria-live':'polite'},[]);
   this.validationFeedback=E('div',{role:'status','aria-live':'polite'},[]);this.showValidation(info.validation);
-  const template=()=>ui.showModal(_('Default template'),[
+  const template=()=>pgI18n.modal(ui,_('Default template'),[
    E('p',{},[_('Replace the editor draft with the default template? Changes take effect after Save & Apply.')]),
    E('div',{class:'right'},[E('button',{type:'button',class:'cbi-button',click:ui.hideModal},[_('Cancel')]),' ',E('button',{type:'button',class:'cbi-button cbi-button-action',click:()=>{this.editor.value=this.info.template;this.feedback.textContent='';this.validationFeedback.replaceChildren();this.updateDraftIndicator();ui.hideModal();}},[_('Use template')])])]);
   const download=()=>{const url=URL.createObjectURL(new Blob([this.editor.value],{type:'text/plain;charset=utf-8'}));const link=E('a',{href:url,download:name+'.uci'});document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
@@ -59,7 +59,9 @@ return view.extend({
  updateDraftIndicator:function(){
   if(this.editor.value!==this.savedText)ui.showIndicator('pg-raw-draft',_('Unsaved changes'));else ui.hideIndicator('pg-raw-draft');
  },
- showActionError:function(error){ui.addNotification(null,E('p',{},[diagnostic(error)]),'error');},
+ showActionError:function(error){
+  ui.addNotification(null,E('p',{dir:pgI18n.direction(),style:'text-align:start'},[diagnostic(error)]),'error');
+ },
  validate:function(){
   // Prior validation belongs to the previous draft, not this request.
   this.validationFeedback.replaceChildren();
@@ -84,7 +86,7 @@ return view.extend({
     const old=uci.get(name,id)||{};
     for(const key of Object.keys(old))if(key[0]!=='.'&&!Object.prototype.hasOwnProperty.call(section.options,key))uci.unset(name,id,key);
     for(const [key,value]of Object.entries(section.options)){
-     if(value===this.info.secret_marker)continue;
+     if(value===this.info.secret_marker||JSON.stringify(old[key])===JSON.stringify(value))continue;
      uci.set(name,id,key,value);
     }
    }

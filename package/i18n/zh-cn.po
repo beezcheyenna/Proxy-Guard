@@ -89,6 +89,9 @@ msgstr "代理客户端的必需服务中断或重启，已触发快速保护"
 msgid "API UUID"
 msgstr "API UUID"
 
+msgid "API UUID replaced"
+msgstr "API UUID 已替换"
+
 msgid "API block cancellation request"
 msgstr "API 撤回断网请求"
 
@@ -125,8 +128,8 @@ msgstr "Access 客户端 ID"
 msgid "Access Client Secret"
 msgstr "Access 客户端密钥"
 
-msgid "Access is allowed during enhanced monitoring; a failure blocks it again"
-msgstr "敏感观察期间允许联网；再次失败会重新阻断"
+msgid "Access is allowed during enhanced monitoring. A confirmed failure blocks access again."
+msgstr "敏感观察期间允许联网。确认故障后重新阻断。"
 
 msgid "Access permit expired; Internet access is blocked pending proxy revalidation"
 msgstr "健康许可已过期，外网已阻断，重新确认代理状态"
@@ -148,6 +151,9 @@ msgstr "生效的断网请求数："
 
 msgid "Active kernel flowtables"
 msgstr "内核中生效的流量卸载"
+
+msgid "Active timed API blocks apply to the updated protection scope until their original expiry."
+msgstr "生效中的 API 限时阻断适用于更新后的保护范围，并保留原到期时间。"
 
 msgid "Active timed block requests: %s"
 msgstr "生效的限时断网请求：%s"
@@ -203,6 +209,9 @@ msgstr "另一次配置确认尚未结束"
 msgid "Another session is checking configuration"
 msgstr "其他登录会话正在检查配置"
 
+msgid "Another settings operation is still in progress."
+msgstr "另一项配置操作尚未结束。"
+
 msgid "Any interruption during sensitive recovery restarts the wait and stability timer. Disabling this option still requires the original consecutive recovery checks."
 msgstr "敏感恢复期间任何中断都会重新开始等待及稳定计时。关闭此项仍须满足原有连续恢复轮数。"
 
@@ -211,6 +220,9 @@ msgstr "任意一项停止或重启"
 
 msgid "Apply failed"
 msgstr "提交失败"
+
+msgid "Applying the settings was interrupted."
+msgstr "应用设置时发生中断。"
 
 msgid "At boot or activation, block Internet access for protected devices while waiting for TCP, UDP and DNS to start, then keep blocking for the configured delay without external probes. Validate the proxy before restoring access and starting enhanced monitoring. This replaces the fixed startup grace period. Router-originated traffic, LAN and DNS remain available."
 msgstr "开机或启用保护时即阻断受保护设备的外网，等待 TCP、UDP、DNS 全部运行，再执行设定的阻断等待；此期间不做外网验证。随后验证代理，通过后放行并加强监测。不叠加固定开机等待；路由器本机、局域网和 DNS 通信保留。"
@@ -259,9 +271,6 @@ msgstr "检测进程无响应时自动重启插件"
 
 msgid "Awaiting verification"
 msgstr "等待核验"
-
-msgid "Back"
-msgstr "上一步"
 
 msgid "Backup HTTPS URL for exit verification"
 msgstr "出口验证备用 HTTPS 地址"
@@ -320,11 +329,17 @@ msgstr "取消"
 msgid "Cannot calculate the schedule window"
 msgstr "无法计算定时窗口"
 
+msgid "Cannot clear the plugin logs"
+msgstr "日志清空失败"
+
 msgid "Cannot commit this session's plugin configuration; check the session and write permissions"
 msgstr "无法提交当前会话中的插件配置，请检查会话和写入权限"
 
 msgid "Cannot complete self-check"
 msgstr "无法完成自检"
+
+msgid "Cannot identify the installed firewall policy"
+msgstr "无法标记防火墙规则代次"
 
 msgid "Cannot open self-check journal lock"
 msgstr "无法打开自检日志锁"
@@ -344,8 +359,8 @@ msgstr "无法读取客户端日志，继续检查服务和代理"
 msgid "Cannot read firewall rules"
 msgstr "无法读取防火墙规则"
 
-msgid "Cannot read plugin logs:"
-msgstr "无法读取插件日志："
+msgid "Cannot read plugin logs."
+msgstr "无法读取插件日志。"
 
 msgid "Cannot read plugin status"
 msgstr "无法读取插件状态"
@@ -356,6 +371,9 @@ msgstr "无法读取插件状态或日志"
 msgid "Cannot read status; protection cannot be confirmed:"
 msgstr "无法读取状态，不能据此判断网络已受保护："
 
+msgid "Cannot read the committed firewall configuration"
+msgstr "无法读取已提交的防火墙配置"
+
 msgid "Cannot read the current API UUID"
 msgstr "无法读取当前 API UUID"
 
@@ -364,6 +382,9 @@ msgstr "无法读取当前会话中的插件配置"
 
 msgid "Cannot remove plugin firewall rules"
 msgstr "无法删除插件防火墙规则"
+
+msgid "Cannot replace the API UUID"
+msgstr "无法替换 API UUID"
 
 msgid "Cannot synchronize system firewall protection rules"
 msgstr "无法同步系统防火墙保护规则"
@@ -425,6 +446,9 @@ msgstr "每秒按所选客户端已配置的 TCP、UDP、DNS 能力检查，未�
 msgid "Checking the applied configuration and protection rules..."
 msgstr "正在自检已应用的配置和保护规则……"
 
+msgid "Checking the proxy before the scheduled window ends"
+msgstr "正在提前检查定时窗口结束后的代理可用性"
+
 msgid "Checking unsaved settings without saving or probing the Internet..."
 msgstr "正在检查未保存的配置，不保存设置，也不发起外网检测……"
 
@@ -475,6 +499,12 @@ msgstr "代理客户端日志显示服务或规则正在变更，已阻断并等
 
 msgid "Client listener configuration could not be verified"
 msgstr "无法确认客户端监听配置"
+
+msgid "Client log has a gap. Local services, listeners and forwarding rules verified; checking proxy connectivity."
+msgstr "代理日志存在缺口，已核验本机服务、监听和转发规则，开始联网复核"
+
+msgid "Client log has a gap; waiting for a new completion entry"
+msgstr "日志记录存在缺口，正在等待新的运行完成记录"
 
 msgid "Client log monitoring is off"
 msgstr "客户端日志监视未开启"
@@ -644,6 +674,9 @@ msgstr "当前保护原因"
 msgid "Current recovery event"
 msgstr "当前恢复事件"
 
+msgid "DNS and proxy ports overlap after automatic detection:"
+msgstr "DNS 与代理入口在合并自动端口后重叠："
+
 msgid "DNS redirect destination ports"
 msgstr "DNS 重定向目标端口"
 
@@ -757,6 +790,9 @@ msgstr "敏感检测发现中断，重新等待并确认稳定状态"
 
 msgid "Enhanced monitoring after recovery"
 msgstr "恢复后敏感观察"
+
+msgid "Enhanced monitoring began immediately after the scheduled window."
+msgstr "定时保护结束，直接进入敏感观察"
 
 msgid "Enhanced monitoring completed"
 msgstr "稳定观察结束"
@@ -872,8 +908,17 @@ msgstr "快速检查尚未就绪，保持外网阻断"
 msgid "Fast checks cannot renew the firewall permit"
 msgstr "快速检查无法更新防火墙许可"
 
+msgid "Firewall busy; retrying the permit update"
+msgstr "防火墙正忙，正在重试更新许可"
+
 msgid "Firewall compatibility"
 msgstr "防火墙兼容性"
+
+msgid "Firewall rules"
+msgstr "防火墙规则"
+
+msgid "Firewall update"
+msgstr "防火墙更新"
 
 msgid "Firewall update failed"
 msgstr "防火墙更新失败"
@@ -907,6 +952,9 @@ msgstr "HTTPS 检测目标"
 
 msgid "HTTPS connectivity checks"
 msgstr "HTTPS 连通性检测"
+
+msgid "Health permit remaining"
+msgstr "健康许可剩余时间"
 
 msgid "Heartbeat"
 msgstr "心跳检测结果"
@@ -1067,6 +1115,9 @@ msgstr "敏感期检测间隔（秒）"
 msgid "Invalid HTTPS URL"
 msgstr "HTTPS 地址无效"
 
+msgid "Invalid IPv6 scope source"
+msgstr "IPv6 范围来源无效"
+
 msgid "Invalid UCI syntax or configuration values."
 msgstr "UCI 语法或配置值无效。"
 
@@ -1169,8 +1220,14 @@ msgstr "最后检测："
 msgid "Last completed check"
 msgstr "上次检查完成时间"
 
+msgid "Last probe attempt"
+msgstr "最近一次发起探测"
+
 msgid "Last startup or recovery verification"
 msgstr "最近一次开机或恢复核验"
+
+msgid "Last successful check"
+msgstr "最近一次成功检测"
 
 msgid "Latest connectivity check"
 msgstr "最近一次连通性检测"
@@ -1180,6 +1237,9 @@ msgstr "留空时使用公共心跳同一站点的 /f。完整响应使用每次
 
 msgid "Link-local, multicast and the router's own management addresses remain accessible."
 msgstr "链路本地地址、多播和路由器本机管理地址始终保留。"
+
+msgid "Listener owner could not be verified"
+msgstr "无法核实监听端口所属进程"
 
 msgid "Load default template"
 msgstr "载入默认模板"
@@ -1319,7 +1379,10 @@ msgstr "需要处理（状态）"
 msgid "Network check status expired; waiting and confirming stability again"
 msgstr "网络检测状态已过期，重新等待并确认稳定状态"
 
-msgid "Next"
+msgid "New IPv6 prefixes detected. Review the protected addresses."
+msgstr "检测到新的 IPv6 前缀，请核对保护范围"
+
+msgid "Next step"
 msgstr "下一步"
 
 msgid "No Cloudflare event check yet"
@@ -1337,6 +1400,9 @@ msgstr "未找到可用的局域网入口。请先配置现有网络；引导不
 msgid "No exit IP address in the response"
 msgstr "响应中未提供出口 IP 地址"
 
+msgid "No exit IPv4 yet. The existing permit keeps its original expiry."
+msgstr "出口 IPv4 暂未取得，保留原许可到期时间"
+
 msgid "No log entries"
 msgstr "暂无日志"
 
@@ -1345,9 +1411,6 @@ msgstr "暂无恢复事件"
 
 msgid "No recovery is pending"
 msgstr "当前无需等待恢复"
-
-msgid "No schedule is prefilled. Set the time and repeat pattern before enabling scheduled protection. Blocking requires the main switch and protection mode. DNS, LAN and management remain available. With service protection enabled, the window ends into enhanced monitoring without an extra delay; otherwise recovery checks are required."
-msgstr "默认不预填定时计划。启用定时保护前，请设置时间和重复方式。阻断需要开启总开关并选择保护模式。DNS、局域网与管理访问继续保留。启用服务监视时，定时结束直接进入敏感监测，不额外等待；否则仍需恢复验证。"
 
 msgid "No startup or recovery verification yet"
 msgstr "尚无开机或恢复核验记录"
@@ -1396,6 +1459,9 @@ msgstr "官方 HTTPS 检测进程心跳已超时"
 
 msgid "Official HTTPS recovery is pending"
 msgstr "官方 HTTPS 检测尚未确认恢复"
+
+msgid "Official HTTPS request timed out before a result was available"
+msgstr "官方 HTTPS 请求超时，尚未取得结果"
 
 msgid "Official HTTPS settings"
 msgstr "官方 HTTPS 设置"
@@ -1472,6 +1538,9 @@ msgstr "特征匹配置信度"
 msgid "Per-target timeout"
 msgstr "单目标超时"
 
+msgid "Persistent firewall rules have not been cleared"
+msgstr "持久防火墙规则尚未清理"
+
 msgid "Plain-text or trace response"
 msgstr "纯文本或 trace 响应"
 
@@ -1532,8 +1601,17 @@ msgstr "此前出口不匹配；日常验证现已重新通过"
 msgid "Previous restart did not complete"
 msgstr "上一次插件重启未完成"
 
+msgid "Previous step"
+msgstr "上一步"
+
+msgid "Probe activity"
+msgstr "探测进度"
+
 msgid "Probe observation"
 msgstr "探测行为观察"
+
+msgid "Probe result expired after configuration or service changes"
+msgstr "配置或服务变化后，原探测结果已失效"
 
 msgid "Process count"
 msgstr "进程数"
@@ -1631,6 +1709,9 @@ msgstr "Proxy Guard Radar"
 msgid "Proxy check failed"
 msgstr "代理检测失败"
 
+msgid "Proxy check in progress"
+msgstr "正在检测代理"
+
 msgid "Proxy check passed"
 msgstr "代理检测正常"
 
@@ -1658,11 +1739,17 @@ msgstr "代理出口验证失败：出口不符或验证服务不可达"
 msgid "Proxy failure (monitor only)"
 msgstr "代理故障（仅监测）"
 
+msgid "Proxy forwarding rules could not be verified"
+msgstr "代理转发规则尚未核验"
+
 msgid "Proxy healthy"
 msgstr "代理正常"
 
 msgid "Proxy probes passed; waiting for service protection to confirm access"
 msgstr "代理探测已通过，等待快速保护确认放行"
+
+msgid "Proxy process"
+msgstr "代理进程"
 
 msgid "Proxy programs stopped"
 msgstr "代理程序已停止"
@@ -1675,6 +1762,9 @@ msgstr "代理规则已删除"
 
 msgid "Proxy startup failed"
 msgstr "代理启动失败"
+
+msgid "Proxy verification passed. Enhanced monitoring has started."
+msgstr "代理验证通过，进入敏感观察"
 
 msgid "Proxy verification passed; access restored with enhanced monitoring"
 msgstr "代理验证通过，已放行并进入敏感观察"
@@ -1772,8 +1862,17 @@ msgstr "短时间内多次连接尝试"
 msgid "Repeated plugin execution errors"
 msgstr "插件连续发生执行异常"
 
+msgid "Replace UUID"
+msgstr "替换 UUID"
+
 msgid "Replace the editor draft with the default template? Changes take effect after Save & Apply."
 msgstr "将编辑区草稿替换为默认模板？更改需要保存并应用才会生效。"
+
+msgid "Replacing API UUID…"
+msgstr "正在替换 API UUID…"
+
+msgid "Replacing the UUID immediately revokes the current one."
+msgstr "替换后旧 UUID 立即失效。"
 
 msgid "Replayed control request rejected"
 msgstr "已拒绝重放的控制请求"
@@ -1811,8 +1910,8 @@ msgstr "正在重启"
 msgid "Restarting this plugin"
 msgstr "正在重启本插件"
 
-msgid "Restore Internet access after proxy validation. During enhanced monitoring, start each round one second after the previous round completes; request time is additional. Any failed round blocks access and restarts the delay. Disabling enhanced monitoring still requires recovery validation."
-msgstr "代理验证通过后恢复联网。加强监测期间，每轮检测完成后等待一秒再开始下一轮，请求耗时另计；任意一轮失败即阻断并重新执行等待。关闭加强监测仍须通过恢复验证。"
+msgid "Restore Internet access after proxy validation. Enhanced monitoring uses the configured shorter interval after each completed check. A confirmed failure blocks access and restarts the delay. When an official HTTPS timeout leaves the result uncertain, the current permit keeps its original expiry. Recovery still requires validation when enhanced monitoring is turned off."
+msgstr "代理验证通过后恢复联网。加强监测按配置的较短间隔，在上一轮完成后开始下一轮检测。确认故障后阻断并重新等待。官方 HTTPS 超时且结果未确认时，现有许可仍按原期限到期。关闭加强监测后，恢复联网仍须通过代理验证。"
 
 msgid "Restore defaults and set up again"
 msgstr "恢复默认并重新引导"
@@ -1934,6 +2033,12 @@ msgstr "定时保护窗口 "
 msgid "Scheduled window ended"
 msgstr "定时保护结束"
 
+msgid "Scheduled window ended. The verified proxy is under enhanced monitoring."
+msgstr "定时保护结束，使用已验证的代理状态并进入敏感观察"
+
+msgid "Scheduled window ended. Waiting for a fresh successful check."
+msgstr "定时窗口已结束，等待新探测通过"
+
 msgid "Scheduled window ended; observation begins"
 msgstr "定时结束，开始观察"
 
@@ -2042,6 +2147,9 @@ msgstr "服务不可用"
 msgid "Services"
 msgstr "服务规则"
 
+msgid "Set the start time, end time and repeat pattern. Scheduled blocking applies when Internet protection is active. DNS, LAN and router administration remain available. Proxy Guard checks the proxy before the window ends. Access can resume at the scheduled end when a recent check has passed and all other block reasons have cleared."
+msgstr "设置起止时间和重复方式。启用外网保护后，定时阻断仍保留 DNS、局域网和路由器管理访问。Proxy Guard 会在窗口结束前检查代理。如果近期检测已通过，且其他阻断原因都已解除，外网可在定时结束时恢复。"
+
 msgid "Set up later"
 msgstr "稍后设置"
 
@@ -2059,6 +2167,9 @@ msgstr "权限已更新，请退出 LuCI 后重新登录。"
 
 msgid "Some damaged log entries were skipped:"
 msgstr "已跳过部分损坏的日志记录："
+
+msgid "Some plugin logs could not be written or cleared."
+msgstr "部分插件日志无法写入或清空"
 
 msgid "Specify IPv6 addresses or prefixes"
 msgstr "指定 IPv6 地址或前缀"
@@ -2095,6 +2206,9 @@ msgstr "开始开机等待"
 
 msgid "Status refreshes automatically every second. Last update:"
 msgstr "状态每秒自动刷新，上次更新："
+
+msgid "Status sampled at"
+msgstr "状态采样时间"
 
 msgid "Status updates are delayed; retrying automatically. Protection cannot be confirmed."
 msgstr "状态更新延迟，正在自动重试，暂时无法确认保护状态。"
@@ -2144,14 +2258,23 @@ msgstr "通过 SOCKS 测试当前表单中的连接设置。要更改保护，�
 msgid "The API is disabled"
 msgstr "API 已关闭"
 
+msgid "The HTTPS response began before the request timed out."
+msgstr "已收到 HTTPS 响应头，请求随后超时"
+
 msgid "The Worker did not confirm this update."
 msgstr "Worker 未确认本次更新。"
 
 msgid "The Worker observed the proxy exit. Configure a direct connection before synchronizing."
 msgstr "Worker 识别到了代理出口，请配置直连后再同步。"
 
+msgid "The applied protection settings could not be verified."
+msgstr "无法核验已应用的保护设置。"
+
 msgid "The basic endpoint does not require a nonce. Full verification sends a fresh nonce to the diagnostics endpoint and checks its echo."
 msgstr "基础接口无需 nonce。完整核验向诊断接口发送新的 nonce，并校验响应中的回显。"
+
+msgid "The confirmation period expired."
+msgstr "确认时限已过。"
 
 msgid "The detailed diagnostic could not run"
 msgstr "无法运行详细诊断"
@@ -2171,6 +2294,12 @@ msgstr "官方 HTTPS 请求使用了 TLS 1.2，建议使用 TLS 1.3。"
 msgid "The original 06:00 maintenance window is prefilled. Blocking requires the main switch and protection mode. DNS, LAN and management remain available. After the window, consecutive successful checks are required again."
 msgstr "已预填原六点维护窗口。仅在总开关开启且为保护模式时阻断受保护外网；DNS、局域网和管理访问继续保留。窗口结束后重新满足连续恢复轮数才放行。"
 
+msgid "The package operation was interrupted."
+msgstr "软件包操作中断。"
+
+msgid "The plugin service stopped before confirmation."
+msgstr "插件服务在确认前停止。"
+
 msgid "The previous settings are loaded into the form. Review them and use Save & Apply to activate them."
 msgstr "之前的配置已载入表单。请核对后点击“保存并应用”使其生效。"
 
@@ -2179,6 +2308,12 @@ msgstr "代理已连续稳定，恢复放行并逐步降低检测频率"
 
 msgid "The proxy test could not run"
 msgstr "无法运行代理测试"
+
+msgid "The router could not verify the applied settings in time."
+msgstr "路由器未能在时限内核验已应用的设置。"
+
+msgid "The router restarted before confirmation."
+msgstr "路由器在确认前重启。"
 
 msgid "The router restores the previous configuration if you do not confirm. Closing this page does not stop the rollback timer."
 msgstr "未按时确认将自动恢复之前的配置；关闭网页不会停止回退计时。"
@@ -2194,6 +2329,9 @@ msgstr "以下旧选项不生效： "
 
 msgid "These networks remain reachable during failures. Do not enter 0.0.0.0/0."
 msgstr "故障时仍可访问这些网段；不要填写 0.0.0.0/0。"
+
+msgid "These settings were already confirmed."
+msgstr "这组设置已经确认。"
 
 msgid "Third-party HTTPS"
 msgstr "第三方 HTTPS"
@@ -2212,6 +2350,9 @@ msgstr "报告仅包含状态名称和测量值，不含 IP、URL、配置和原
 
 msgid "This request must bypass the proxy. The plugin does not change PassWall or routing settings. A detected proxy exit is rejected."
 msgstr "请求必须绕过代理。本插件不会修改 PassWall 或路由设置；检测到代理出口时将拒绝同步。"
+
+msgid "This settings operation has ended."
+msgstr "这项配置操作已经结束。"
 
 msgid "This sing-box version has a confirmed TUN IPv6 UDP fault; use a verified forwarding mode or a fixed core"
 msgstr "此 sing-box 版本已复现 TUN IPv6 UDP 故障；请选择已验证的转发模式或修复后的内核"
@@ -2251,6 +2392,9 @@ msgstr "UCI 语法有效，但启用参数缺失或无效。请检查必填项�
 
 msgid "UDP check port"
 msgstr "UDP 检查端口"
+
+msgid "UDP check skipped because HTTPS did not pass"
+msgstr "HTTPS 未通过，本轮跳过 UDP 检测"
 
 msgid "UDP check support library"
 msgstr "UDP 检测扩展库"
@@ -2387,6 +2531,12 @@ msgstr "校验配置"
 msgid "Validating the proxy before restoring access"
 msgstr "正在验证代理，验证通过后恢复联网"
 
+msgid "Verified"
+msgstr "已核验"
+
+msgid "Verified after the log gap"
+msgstr "日志缺口后的独立核验已通过"
+
 msgid "Verify UDP through the proxy"
 msgstr "通过代理验证 UDP"
 
@@ -2401,6 +2551,9 @@ msgstr "校验代理出口 IPv4"
 
 msgid "Verify with Cloudflare after startup or an interruption"
 msgstr "启动或中断恢复后使用 Cloudflare 核验"
+
+msgid "Verifying proxy services and reachability after a log gap"
+msgstr "日志存在缺口，正在复核代理服务和连通性"
 
 msgid "View sanitized diagnostic report"
 msgstr "查看脱敏诊断报告"
@@ -2453,6 +2606,9 @@ msgstr "等待开机服务"
 msgid "Waiting for the API UUID after settings are confirmed"
 msgstr "确认设置后将显示 API UUID"
 
+msgid "Waiting for the next probe"
+msgstr "等待下次探测"
+
 msgid "Waiting for the required successful proxy checks"
 msgstr "等待代理检测达到恢复条件"
 
@@ -2464,6 +2620,15 @@ msgstr "等待 PassWall 本轮运行完成及 TCP、UDP、DNS 恢复"
 
 msgid "Waiting for this restart to finish"
 msgstr "等待本轮重启结束"
+
+msgid "Waiting for timed API blocks to expire or be canceled"
+msgstr "等待 API 限时阻断到期或取消"
+
+msgid "Waiting for valid system time"
+msgstr "等待有效的系统时间"
+
+msgid "Waiting for verified firewall rules"
+msgstr "等待防火墙规则核验"
 
 msgid "Waiting to verify after proxy recovery"
 msgstr "等待代理恢复后验证"

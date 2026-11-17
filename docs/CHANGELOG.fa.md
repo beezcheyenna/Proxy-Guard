@@ -1,37 +1,20 @@
-# Changelog
+# تغییرات
 
-[صفحهٔ پروژه](README.fa.md) · [راهنمای کاربر](USER-GUIDE.fa.md)
+[English](CHANGELOG.md) · [简体中文](CHANGELOG.zh-CN.md) · [日本語](CHANGELOG.ja.md) · [Русский](CHANGELOG.ru.md) · [فارسی](CHANGELOG.fa.md)
 
-متن تاریخچهٔ تغییرات به انگلیسی نگهداری می‌شود. [تاریخچهٔ اصلی تغییرات](CHANGELOG.md)
+[صفحهٔ اصلی](README.fa.md) · [راهنمای کاربر](USER-GUIDE.fa.md)
 
-## 1.0.0
+## 1.0.0 (در انتظار انتشار)
 
-### r8 local API
+### r15
 
-- Authenticate direct HTTPS requests with a UUID generated in LuCI. Turning the API off and on rotates the UUID.
-- Return status, diagnostics and timed-block results in one request. Show authenticated request UUIDs in the administrator event log.
+- نمای کلی، وضعیت دسترسی و دلیل حفاظت فعلی را نشان می‌دهد. تا وقتی زبانه دیده می‌شود، وضعیت روتر هر ثانیه خوانده می‌شود. تازه‌سازی در پس‌زمینه متوقف می‌شود و با بازگشت به صفحه بلافاصله انجام می‌گیرد. نمایش مصرف منابع در نصب تازه و پس از بازگردانی پیش‌فرض‌ها خاموش است.
+- کنار «کپی UUID» در زبانهٔ API محلی، «جایگزینی UUID» را بزنید. UUID پیشین فوراً نامعتبر می‌شود. مسدودی‌های مدت‌دار فعال تا موعد قبلی برقرار می‌مانند و با UUID جدید می‌توان آن‌ها را لغو کرد.
+- اگر بررسی HTTPS رسمی هنگام اعتبار مجوز دسترسی به پایان مهلت برسد، می‌توان آن را از همان پراکسی محلی تکرار کرد. خرابی تأییدشده یا ناسازگاری IPv4 خروجی همچنان محافظت را فعال می‌کند.
+- پیش از پایان بازهٔ مسدودی، اتصال بررسی می‌شود. اگر نتیجهٔ موفق تازه باشد و دیگر دلایل مسدودی رفع شده باشند، دسترسی می‌تواند در زمان پایان بازه بازگردد.
+- تغییر فقط فاصلهٔ بررسی در همان پایش فعال اعمال می‌شود. با تغییر اتصال SOCKS، خروجی مورد انتظار یا محدودهٔ محافظت، بررسی تازه انجام می‌گیرد.
+- خطای نوشتن در گزارش رویدادها هشدار جداگانه دارد. اگر گزارش پراکسی ثبت پایان راه‌اندازی را نداشته باشد، بازیابی به آماده بودن سرویس‌ها و موفقیت یک بررسی تازه وابسته است.
+- اگر دیوارهٔ آتش برای مدت کوتاهی مشغول باشد، می‌توان پیش از بررسی بعدی دوباره اعمال مجوز را امتحان کرد. تمدیدهای عادی تغییرات قواعد زمان‌بندی را کمتر می‌کنند. مجوزی که با تأخیر اعمال می‌شود از مهلت همان نتیجهٔ بررسی استفاده می‌کند.
+- بازیابی تنظیمات پس از قطع فرایند تأیید یا تغییر بسته قابل‌اعتمادتر شده است. با تغییر پیشوند IPv6 که خودکار شناسایی شده، صفحهٔ وضعیت از شما می‌خواهد محدودهٔ محافظت را بازبینی کنید.
 
-### r7 fixes
-
-- Retry brief firewall4 lock contention during permission renewal to avoid unnecessary interruptions. If the four-second service permit still expires, protected traffic is blocked.
-- Recheck live enforcement in the 30-second confirmation dialog. Keep is disabled while rules need verification. The original deadline still applies and unconfirmed settings roll back.
-
-### 1.0 changes
-
-- Provide one LuCI application with an optional authenticated local API.
-- Default to the fixed official HTTPS endpoint, with no URL to enter. Third-party website checks remain selectable.
-- Require TLS 1.2 or newer for HTTPS checks. Official requests try TLS 1.3 first and log a recommendation if they use TLS 1.2 after a handshake compatibility failure.
-- Use the official endpoint for optional exit IPv4 verification by default. Report lookup timeouts separately from address mismatches.
-- Use the selected HTTPS mode during startup and recovery. Authorized API clients can request an on-demand diagnostic refresh.
-- Let the local API refresh the standard heartbeat or the detailed endpoint. Add a one-shot LuCI diagnostic and return the original `X-PGHB-*` response headers.
-- Place the configuration and diagnostic tools on one row, show results in LuCI dialogs and keep live API status in the main status panel.
-- Add status, timed block requests and withdrawal of the caller's own requests to the optional LAN API.
-- Correct firewall status when a kernel permit has expired while the firewall lock is busy.
-- Display failed-check progress and overlapping blocking reasons from the active policy.
-- Distinguish missing, malformed and IPv6-only responses during IPv4 verification.
-- Preserve active firewall permits and timed API blocks when changing diagnostic settings.
-- Test the current LuCI draft through local SOCKS, with results kept separate from live enforcement.
-- Group connection settings by check method and exit IPv4 verification. Move setup and troubleshooting tools below the settings.
-- Show active timed block requests in the local API tab and group detailed diagnostic settings under Advanced diagnostics.
-- Validate whole-second API and diagnostic settings in LuCI, including the relationship between the default and maximum block duration.
-- Clear event logs, recent check details and recovery history together. An older refresh can no longer restore cleared entries on screen.
+[تغییرات پیشین به انگلیسی](CHANGELOG.md#release-history)

@@ -19,6 +19,11 @@ check(not parser.verify(0,200,parser.body..' ',headers()),'trailing space reject
 check(not parser.verify(0,200,'ネットは広大だ&#x308F;',headers()),'HTML entity is not literal UTF-8')
 check(not parser.verify(0,200,'\239\187\191'..parser.body,headers()),'BOM rejected')
 check(not parser.verify(28,200,parser.body,headers()),'transport timeout fails even with partial good body')
+local timed_out,timeout_reason,_,_,timeout_headers,received_status=parser.verify(28,0,'',headers(),nil,nil,true)
+check(not timed_out and timeout_reason=='transport_error' and timeout_headers==nil and received_status==200,
+ 'complete HTTP headers can explain a timeout without providing an accepted response or full diagnostic')
+local _,_,_,_,_,absent_status=parser.verify(28,0,'',nil)
+check(absent_status==nil,'an absent HTTP response does not invent a phase')
 check(not parser.verify(0,403,parser.body,headers()),'error HTTP status cannot be hidden by metadata')
 check(not parser.verify(0,200,parser.body,headers():gsub('HTTP/2 200','HTTP/2 302')),'final header status must agree')
 check(not parser.verify(0,200,parser.body,headers(),'nonce-one'),'full diagnostic requires its nonce')
@@ -101,7 +106,7 @@ for _,case in ipairs({
  local verdict,value,reason=core.exit_outcome(c,{rc=0,code=200,public=true,ok=true,observed=case.observed,ip_reason=case.ip_reason})
  check(verdict=='unavailable' and value==nil and reason==case.reason,'unavailable IPv4 reason: '..case.reason)
 end
-public_ip({rc=28,code=200,public=true},'unavailable')
+public_ip({rc=28,code=200,public=true},'timeout')
 public_ip(nil,'skipped')
 c=core.config({enabled='1',check_mode='web',exit_check='1',expected_exit4='198.51.100.10'})
 check(c.exit_url==c.public_hb_url and #c.targets==2 and not c.exit_fallback_url,'web IP lookup does not enable the official detector')

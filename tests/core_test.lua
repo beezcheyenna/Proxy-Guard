@@ -4,6 +4,9 @@ local n=0
 local function check(ok,name) assert(ok,name); n=n+1 end
 local function invalid(raw) return not pcall(core.config,raw) end
 check(not core.config().enabled,'disabled by default')
+check(core.config().resource_monitor==false,'resource sampling is disabled by default')
+check(core.config({resource_monitor='1'}).resource_monitor and core.config({resource_monitor=true}).resource_monitor,
+    'an explicit opt-in enables resource sampling')
 check(core.config({exit_check='1',expected_exit4='203.0.113.7',exit_provider='text',exit_url='https://api.ipify.org'}).exit_host=='api.ipify.org','bare HTTPS origin is a valid exit URL')
 check(core.config({exit_check='1',expected_exit4='203.0.113.7',exit_provider='text',exit_fallback_url='https://4.ident.me'}).exit_fallback_host=='4.ident.me','bare HTTPS origin is a valid fallback URL')
 check(core.config({check_mode='web',targets={'https://one.test?health=1|204','https://two.test#health|204'}}).targets[1].host=='one.test','HTTPS origin query and fragment do not become part of the authority')
@@ -17,6 +20,14 @@ check(invalid({enabled='1',mode='guard',exit_check='1',expected_exit4=''}),'enab
 check(not core.config({expected_exit4='203.0.113.7'}).exit_check,'expected IPv4 alone cannot enable verification')
 check(not core.config({exit_check='0',expected_exit4='203.0.113.7'}).exit_check,'explicit off wins over retained expected address')
 check(core.config().mode=='monitor','monitor default')
+local quick=core.config({public_hb_interval='4',public_hb_timeout='1'})
+check(quick.heartbeat_commit_reserve>=6 and quick.heartbeat_lease>=quick.public_hb_interval+
+    quick.public_hb_timeout+quick.heartbeat_recheck_budget+quick.heartbeat_commit_reserve+1,
+    'official lease budgets detection and retry without consuming time reserved for commit')
+check(quick.heartbeat_recheck_budget==1 and
+    core.config({public_hb_timeout='3'}).heartbeat_recheck_budget==3 and
+    core.config({public_hb_timeout='15'}).heartbeat_recheck_budget==3,
+    'one quick SOCKS recheck honors a lower configured request timeout and stays bounded')
 check(not core.config().schedule_enabled,'fresh installation leaves scheduled blocking off')
 check(core.config().schedule_utc_offset=='+00:00' and core.config().schedule_offset_seconds==0,'fresh schedules default to UTC zero')
 check(core.config({schedule_utc_offset='+08:00'}).schedule_offset_seconds==28800,'explicit saved UTC plus eight remains unchanged')
@@ -122,9 +133,19 @@ local command=core.probe_command(c,c.targets[1])
 check(command:find('socks5h://127.0.0.1:1070',1,true)~=nil,'remote DNS via SOCKS')
 check(command:find('--noproxy',1,true)~=nil and not command:find('--insecure',1,true),'proxy/TLS mandatory')
 check(command:find(' --tlsv1.2 ',1,true) and not command:find('--tls-max',1,true),'ordinary probes allow TLS 1.2 or newer')
-check(core.probe_command(c,{url=c.public_hb_url},nil,'1.3'):find('--tlsv1.3 --tls-max 1.3',1,true),'official first attempt requires TLS 1.3')
-check(core.probe_command(c,c.targets[1],nil,'1.2'):find('--tlsv1.2 --tls-max 1.2',1,true),'official fallback permits only TLS 1.2')
+check(core.probe_command(c,{url=c.public_hb_url},nil,true):find('--tlsv1.2 --tls-max 1.3',1,true),'official HTTPS negotiates the highest common TLS 1.2 through 1.3')
+local short={timeout=1,socks_port=1070}
+local bounded=core.probe_command(short,c.targets[1])
+check(bounded:find('/curl-deadline.uc 1000 curl',1,true) and bounded:find('--max-time 2',1,true),
+    'one-second setting budgets the process without a synchronous resolver short-timeout error')
+
 check(c.lease_seconds>=c.interval+c.timeout*#c.targets+15,'lease covers full probe budget')
+local delayed={applied_expires=150,next_probe=150-c.probe_budget-7,last_probe_ok=true}
+check(core.probe_wake(c,delayed,100)==delayed.next_probe-1,'a late web round wakes with a full budget and commit reserve')
+delayed.next_probe=101
+check(core.probe_wake(c,delayed,100)==101,'normal cadence remains earlier than the deadline')
+delayed.last_probe_ok=false;delayed.next_probe=145
+check(core.probe_wake(c,delayed,100)==145,'failed result keeps the normal cadence')
 check(c.schedule_enabled and c.schedule_start=='05:59:55' and c.schedule_end=='06:01:00','explicitly enabled maintenance timing')
 check(c.schedule_duration==65,'imported window lasts 65 seconds')
 for _,value in ipairs({'24:00:00','05:60:00','05:59:60','5:59:55','05:59','05:59:55;id'}) do
@@ -143,6 +164,15 @@ check(core.schedule(c,finish).next_start==first+86400,'next window is next day')
 check(not core.schedule(c,100).clock_valid,'invalid system clock flagged')
 local permit,allowed=core.lease(c,true,first-3)
 check(allowed and permit:find(string.format('%.0f-%.0f',first-3,first),1,true),'permit cannot span next window')
+local slot={first=first-3,last=first}
+local renewal,renewed=core.lease(c,true,first-2,{slot=slot,seconds=12})
+check(renewed and not renewal:find('healthy_times',1,true),'steady renewal leaves the active realtime interval intact')
+check(renewal:find('timeout 12s',1,true)~=nil,'kernel receives the remaining original proof lifetime')
+local early,early_allowed,early_slot=core.lease(c,true,finish-2,{prearm=true,seconds=15})
+check(early_allowed and early_slot.first==finish and early_slot.last==first+86400,
+    'verified preflight cannot open before the calendar window ends')
+check(core.covers_network('2001:db8:1::/64','2001:db8:0001:0::7/64',6),'scope matching normalizes IPv6 subnet host bits')
+check(not core.covers_network('2001:db8:1::/64','2001:db8:2::/64',6),'a renumbered IPv6 prefix is reported')
 local closed,allowed_in_window=core.lease(c,true,first)
 check(not allowed_in_window and not closed:find('add element',1,true),'no permit during window')
 local invalid_clock,allowed_without_clock=core.lease(c,true,100)

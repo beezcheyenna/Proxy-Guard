@@ -174,7 +174,7 @@ export function consume(s, text, wall, up, baseline, reset, client, interval_sta
             // Cancelling a queued updater restart cannot undo a concurrent
             // rule deletion or stop which has already begun.
             if (e.kind == 'cancelled' && s.pending && s.cancellable != true) continue;
-            s.pending = false;
+            s.pending = false;s.gap_since=null;
             s.pending_time = null; s.cancellable = false;
         }
         else {
@@ -184,6 +184,7 @@ export function consume(s, text, wall, up, baseline, reset, client, interval_sta
                 s.pending_time = null; s.cancellable = e.kind == 'restart';
             }
             if (e.kind != 'restart') s.cancellable = false;
+            if (s.gap_since!=null && (e.kind=='stopped' || e.kind=='start_failed')) s.gap_since=up;
             if (e.time != null && e.time <= wall + 2)
                 s.pending_time = max(s.pending_time || 0, e.time);
             s.pending = true;
@@ -200,6 +201,15 @@ export function consume(s, text, wall, up, baseline, reset, client, interval_sta
     s.recent = slice(s.recent, -32);
     return s;
 };
+
+function note_gap(s,wall,up) {
+    if (!s.pending) {
+        s.pending=true; s.trip=(s.trip || 0)+1;
+        s.trigger_kind='gap'; s.trigger_time=null;
+        s.kind='gap'; s.observed_at=wall; s.event_time=null;
+    }
+    if (s.gap_since==null) s.gap_since=up;
+}
 
 export function poll(old, wall, up, boot_id, path, client) {
     path = path || '/tmp/log/passwall.log';
@@ -233,9 +243,17 @@ export function poll(old, wall, up, boot_id, path, client) {
     let meta = lstat(path);
     s.checked_at = wall; s.checked_uptime = up;
     // Reject special files before opening: a FIFO must not stall protection.
-    if (!meta || meta.type != 'file') { s.available = false; return s; }
+    if (!meta || meta.type != 'file') {
+        if (s.offset!=null && s.available==true) note_gap(s,wall,up);
+        s.available=false;
+        return s;
+    }
     let f = open(path, 're');
-    if (!f) { s.available = false; return s; }
+    if (!f) {
+        if (s.offset!=null && s.available==true) note_gap(s,wall,up);
+        s.available=false;
+        return s;
+    }
     let info = stat('/proc/self/fd/' + f.fileno());
     if (!info || info.type != 'file') { f.close(); s.available = false; return s; }
     let device = sprintf('%d:%d', info.dev.major, info.dev.minor);
@@ -249,11 +267,7 @@ export function poll(old, wall, up, boot_id, path, client) {
     let gap = info.size - at > 65536;
     if (gap) at = info.size - 65536;
     if (baseline || reset || gap) { partial = ''; s.overlong = false; }
-    if (gap && !baseline && !s.pending) {
-        s.pending = true; s.trip = (s.trip || 0) + 1;
-        s.trigger_kind = 'gap'; s.trigger_time = null;
-        s.kind = 'gap'; s.observed_at = wall; s.event_time = null;
-    }
+    if ((reset || gap) && !baseline) note_gap(s,wall,up);
     f.seek(at, 0);
     let chunk = info.size == at ? '' : f.read(min(65536, info.size - at));
     if (chunk == null) { f.close(); s.available = false; return s; }

@@ -36,8 +36,15 @@ def wait(pred,label,seconds):
   if pred(last):return observe(label,last)
   time.sleep(.7)
  observe('FAILED '+label,last);raise AssertionError(label)
-def apply(values):
+def config_values():
+ values=rpc('uci','get',{'config':'proxy_guard','section':'main'})['values']
+ return {key:value for key,value in values.items() if not key.startswith('.')}
+
+def apply(values,replace=False):
  sid=rpc('session','login',{'username':'root','password':''})['ubus_rpc_session']
+ if replace:
+  for option in config_values().keys()-values.keys():
+   rpc('uci','delete',{'ubus_rpc_session':sid,'config':'proxy_guard','section':'main','option':option})
  rpc('uci','set',{'ubus_rpc_session':sid,'config':'proxy_guard','section':'main','values':values})
  a=rpc('proxy_guard','apply',{'ubus_rpc_session':sid,'confirm_flow':True})
  if a.get('confirmation_required'):
@@ -122,8 +129,7 @@ original=None;restored=False
 try:
  manifest=json.loads(Path('/tmp/pg-final-runtime-manifest.json').read_text())
  good(all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in manifest['files'].items()),'installed final candidate runtime hashes match')
- original=rpc('uci','get',{'config':'proxy_guard','section':'main'})['values']
- original={k:v for k,v in original.items()if not k.startswith('.')}
+ original=config_values()
  (D/'original-config.json').write_text(json.dumps(original))
  before_cfg=configs();before_services=services()
  outage(False)
@@ -188,7 +194,16 @@ try:
  wait(lambda s:s.get('enforcement')=='allowing'and supervision().get('state')=='healthy','manual process recovery still requires successful probes',70)
  good(configs()==before_cfg,'recovery never edits network, firewall, DNS or proxy client configuration')
  good(services()==before_services,'recovery does not restart network, DNS or the active proxy client')
- apply(original);restored=True;wait(lambda s:s.get('enforcement')=='allowing','original confirmed settings restored',150)
+ apply(original,replace=True)
+ final_values=config_values()
+ (D/'restored-config.json').write_text(json.dumps(final_values,indent=2))
+ good(final_values==original,'the confirmed UCI settings exactly match the original settings')
+ restored=True
+ original_guard=original.get('enabled')=='1' and original.get('mode')=='guard'
+ expected='allowing' if original_guard else 'off'
+ settled=wait(lambda s:s.get('enforcement')==expected,'original confirmed enforcement restored',150)
+ good(original_guard or settled.get('firewall_present') is False,
+      'restoring the original disabled fixture removes the owned firewall policy')
  flows(True,'restored confirmed configuration remains usable')
  result['ok']=True
 except Exception:
@@ -196,7 +211,9 @@ except Exception:
 finally:
  thaw();outage(False)
  if original is not None and not restored:
-  try:apply(original)
+  try:
+   apply(original,replace=True)
+   assert config_values()==original,'lifecycle cleanup did not restore the original configuration'
   except Exception:result['cleanup_error']=traceback.format_exc();result['ok']=False
  for name in ['supervision.json','supervision-events.jsonl','worker-health.json','status.json','fast.json']:
   path=Path('/var/run/proxy-guard')/name

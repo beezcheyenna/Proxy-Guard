@@ -67,7 +67,7 @@ proxy_guard_apply_running() {
         pg_apply_rc=$?
     fi
     [ "$pg_apply_rc" -eq 75 ] || return "$pg_apply_rc"
-    [ "$(uci -q get proxy_guard.main.enabled)" = 0 ] || return 0
+    [ "$(lua /usr/lib/proxy-guard/config-query.lua enabled)" = 0 ] || return 0
     # Tell procd this is an intentional stop before killing busy workers.
     # Otherwise repeated explicit disables consume its crash-loop budget and
     # a later real process failure may no longer respawn. Keep the existing

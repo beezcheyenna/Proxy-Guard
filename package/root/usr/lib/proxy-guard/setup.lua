@@ -18,7 +18,7 @@ local function pending()
  local recovery=p.phase=='rollback_pending'
  assert(p.package_install==nil or type(p.package_install)=='boolean','setup_state_invalid')
  if p.package_install then assert(type(p.installer_pid)=='string' and p.installer_pid:match('^%d+$') and type(p.installer_started)=='string' and p.installer_started:match('^%d+$'),'setup_state_invalid') end
- assert(p.phase=='checking' or p.phase=='confirming' or recovery,'setup_state_invalid')
+ assert(p.phase=='checking' or p.phase=='confirming' or p.phase=='committing' or recovery,'setup_state_invalid')
  assert(type(p.previous)=='string' and #p.previous>0 and #p.previous<=65536,'setup_state_invalid')
  assert(p.candidate==nil and p.phase=='checking' or type(p.candidate)=='string' and #p.candidate<=65536,'setup_state_invalid')
  assert(type(p.id)=='string' and (#p.id==36 or recovery and p.id=='recovery'),'setup_state_invalid')
@@ -42,7 +42,9 @@ local function run(command,limit)
  local f=io.popen(command,'r');local out=f and f:read((limit or 32768)+1) or '';local ok=f and f:close();assert(#out<=(limit or 32768),'setup_response_too_large');return out,ok
 end
 local function cursor_raw(path)
- local c=uci.cursor();assert(c:load(path or config_path),'setup_configuration_unreadable');local r=c:get_all('proxy_guard','main');assert(type(r)=='table','setup_configuration_unreadable');return r
+ local raw=require('proxy-guard.settings').proxy(path)
+ assert(type(raw)=='table','setup_configuration_unreadable')
+ return raw
 end
 local function init()
  assert(os.execute('umask 077; mkdir -p '..dir..' /var/run/proxy-guard /var/lock; chmod 700 '..dir..' /var/run/proxy-guard')==0,'setup_directory_unavailable')
@@ -60,39 +62,71 @@ local function request_apply(generation)
  -- children must never inherit the transaction lock and stall confirmations.
  write('/var/run/proxy-guard/setup-apply-request',generation..'\n')
 end
-local function complete(p,phase,reason)
- save(result_path,{ok=phase=='confirmed',phase=phase,reason=reason,at=os.time(),id=p.id})
- assert(os.execute('/bin/sync')==0,'setup_sync_failed')
- os.remove(pending_path)
- os.remove(dir..'/trial-previous')
+local function sync()
  assert(os.execute('/bin/sync')==0,'setup_sync_failed')
 end
+local function remove(path)
+ local ok,why,code=os.remove(path)
+ assert(ok or code==2,why)
+end
+local function complete(p,phase,reason)
+ save(result_path,{ok=phase=='confirmed',phase=phase,reason=reason,at=os.time(),id=p.id})
+ sync()
+ remove(dir..'/trial-expected')
+ remove(dir..'/trial-previous')
+ remove(pending_path)
+ sync()
+end
+local function conflict(p)
+ complete(p,'conflict','configuration_changed')
+ return {ok=false,phase='conflict',error='configuration_changed'}
+end
 local function restore(p,reason)
- -- Never overwrite a newer CLI edit, another transaction, or a replacement file.
  local current=read(config_path)
- if current~=p.candidate then complete(p,'conflict','configuration_changed');return {ok=false,phase='conflict'} end
- -- A delayed kernel recovery must not rewrite the same flash config on every tick.
- if current~=p.previous then write(config_path,p.previous) end
- api_auth.sync(api_auth.enabled())
- -- Restore effective rules before reporting completion. A probe holding the
- -- main lock cannot delay rollback indefinitely or renew a stale permit.
- local applied=os.execute('/usr/libexec/proxy-guard try_apply >/dev/null 2>&1')==0
- if not applied then
-  os.execute('ucode /usr/lib/proxy-guard/quiesce.uc >/dev/null 2>&1')
-  for _=1,20 do
-   if os.execute('/usr/libexec/proxy-guard try_apply >/dev/null 2>&1')==0 then applied=true;break end
-   os.execute("ucode -e 'sleep(100)'")
-  end
+ if current~=p.candidate and not (p.phase=='rollback_pending' and current==p.previous) then
+  return conflict(p)
  end
- if not applied then
-  if p.phase~='rollback_pending' then
-   p.phase='rollback_pending';p.rollback_reason=reason;p.candidate=p.previous;save(pending_path,p)
-  end
-  return {ok=false,phase='rollback_pending',reason=reason}
+ -- Persist the decision before replacing UCI. A reboot between the two
+ -- writes can safely resume from either the trial or the restored contents.
+ if p.phase~='rollback_pending' or not p.rollback_reason then
+  p.phase='rollback_pending'
+  p.rollback_reason=reason
+  save(pending_path,p)
+  sync()
+ end
+ if current~=p.previous then write(config_path,p.previous);sync() end
+ api_auth.sync(api_auth.enabled())
+ local rc=require('proxy-guard.worker').command('/usr/libexec/proxy-guard try_apply')
+ if rc~=0 then
+  -- A busy lock, missing ingress or failed nft transaction are all retryable
+  -- here. The independent supervisor owns decisions about hung processes.
+  return {ok=false,phase='rollback_pending',reason=reason,apply_busy=rc==75}
  end
  if reason~='service_stopped' then request_apply(current_generation()) end
  complete(p,'rolled_back',reason)
  return {ok=true,phase='rolled_back',reason=reason}
+end
+local function finish_confirmation(p)
+ if read(config_path)~=p.candidate then return conflict(p) end
+ api_auth.sync(api_auth.enabled())
+ write(dir..'/previous',p.previous)
+ write(dir..'/confirmed',p.candidate)
+ complete(p,'confirmed','user_confirmed')
+ return {ok=true,phase='confirmed'}
+end
+local function same_trial(a,b)
+ if type(a)~='table' or type(b)~='table' then return false end
+ for k,v in pairs(a) do
+  if k:sub(1,1)~='.' then
+   local w=b[k]
+   if type(v)=='table' and type(w)=='table' then
+    if #v~=#w then return false end
+    for i,item in ipairs(v) do if item~=w[i] then return false end end
+   elseif v~=w then return false end
+  end
+ end
+ for k in pairs(b) do if k:sub(1,1)~='.' and a[k]==nil then return false end end
+ return true
 end
 local function installer_active(p)
  if not p or not p.package_install or p.boot~=boot() then return false end
@@ -118,7 +152,9 @@ local function verification(p,c)
   return 'unverified'
  end
  if c.mode=='monitor' and s.enforcement=='off' and s.firewall_present==false then return 'monitor' end
- if c.mode=='guard' and (s.enforcement=='allowing' or s.enforcement=='blocked') then return s.enforcement end
+ if c.mode=='guard' and (s.enforcement=='allowing' or s.enforcement=='blocked') then
+  return s.enforcement,s.api and s.api.scope_changed==true
+ end
  return 'unverified'
 end
 function M.info(owner)
@@ -132,8 +168,9 @@ function M.info(owner)
   if t.owned then
    t.token=p.token
    if p.phase=='confirming' and up()<p.deadline then
-    local ok,value=pcall(function()return verification(p,core.load_config(raw))end)
+    local ok,value,changed=pcall(function()return verification(p,core.load_config(raw))end)
     t.verification=ok and value or 'unverified'
+    t.api_scope_changed=ok and changed==true
    end
   end
   t.remaining_ms=math.max(0,math.floor(((p.deadline or 0)-up())*1000))
@@ -141,6 +178,9 @@ function M.info(owner)
   result.transaction=t
  end
  result.last_result=decoded(result_path)
+ -- Completion publishes its result before removing the pending record.
+ -- The live verification above can also span that completion.
+ if p and result.last_result and result.last_result.id==p.id then result.transaction=nil end
  return result
 end
 function M.apply(request)
@@ -178,21 +218,30 @@ function M.apply(request)
  local generation=current_generation()
  local p={id=uuid(),token=uuid(),owner=sid or 'local',previous=before,boot=boot(),phase='checking',deadline=up()+120,generation=generation}
  if c.enabled then
-  write(dir..'/trial-previous',before);save(pending_path,p);assert(os.execute('/bin/sync')==0,'setup_sync_failed')
+  p.requested=raw
+  if not sid then p.candidate=current end
+  write(dir..'/trial-previous',before)
+  if p.candidate then write(dir..'/trial-expected',p.candidate) end
+  save(pending_path,p)
+  sync()
  end
  if sid then
   local payload=json.stringify({ubus_rpc_session=sid,config='proxy_guard'})
   if os.execute('ubus -t 5 call uci commit '..core.quote(payload)..' >/dev/null 2>&1')~=0 then
-   if c.enabled then os.remove(pending_path) end
+   -- Leave the durable trial for recovery if a commit completed but its
+   -- response or the caller was interrupted.
    error('setup_commit_failed')
   end
  end
  p.candidate=assert(read(config_path),'setup_configuration_unreadable')
  if not api_auth.enabled() then api_auth.sync(false) end
  if c.enabled then
+  if not same_trial(raw,cursor_raw()) then return conflict(p) end
+  write(dir..'/trial-expected',p.candidate)
+  p.requested=nil
   save(pending_path,p)
+  sync()
  else
-  os.remove(pending_path)
   api_auth.sync(api_auth.enabled())
   write(dir..'/previous',before);write(dir..'/confirmed',p.candidate)
   complete(p,'confirmed','explicit_off')
@@ -205,8 +254,10 @@ function M.tick(on_boot)
  local valid,p=pcall(pending)
  if not valid then
   local previous=read(dir..'/trial-previous') or read(dir..'/confirmed')
-  assert(previous,'setup_recovery_unavailable')
-  return restore({id='recovery',candidate=read(config_path),previous=previous,owner='local',boot=boot(),generation=current_generation()},'transaction_state_invalid')
+  local expected=read(dir..'/trial-expected')
+  assert(previous and expected,'setup_recovery_unavailable')
+  return restore({id='recovery',phase='rollback_pending',candidate=expected,previous=previous,
+    owner='local',boot=boot(),generation=current_generation()},'transaction_state_invalid')
  end
  if installer_active(p) and os.getenv('PG_SETUP_PREINSTALL')~='1' then return {ok=true,phase='package_updating'} end
  if not p then
@@ -216,8 +267,19 @@ function M.tick(on_boot)
   end
   return {ok=true,phase='idle'}
  end
+ if p.phase=='committing' then return finish_confirmation(p) end
  if p.candidate==nil then
-  p.candidate=read(config_path)
+  local current=read(config_path)
+  if p.requested and not same_trial(p.requested,cursor_raw()) then
+   if current==p.previous then
+    complete(p,'rolled_back','interrupted_commit')
+    return {ok=true,phase='rolled_back',reason='interrupted_commit'}
+   end
+   return conflict(p)
+  end
+  -- Old journals and interrupted package upgrades do not have a draft
+  -- identity. Keep their existing rollback contract.
+  p.candidate=assert(current,'setup_configuration_unreadable')
   return restore(p,p.package_install and 'package_install_interrupted' or current_generation()~=p.generation and 'service_stopped' or 'interrupted_commit')
  end
  if p.phase=='rollback_pending' then return restore(p,p.rollback_reason or 'runtime_self_check_failed') end
@@ -237,8 +299,21 @@ function M.confirm(request,cancel)
  init();local p=assert(pending(),'setup_no_pending_transaction')
  assert(request.token==p.token and request.id==p.id,'setup_transaction_mismatch')
  local owner=request.ubus_rpc_session or 'local';assert(owner==p.owner,'setup_transaction_owner_mismatch')
- if p.boot~=boot() or up()>=(p.deadline or 0) then restore(p,'confirmation_timeout');error('setup_confirmation_expired') end
- if cancel then return restore(p,'user_cancelled') end
+ if p.phase=='committing' then return finish_confirmation(p) end
+ if cancel and p.phase=='rollback_pending' then
+  return {ok=true,queued=true,phase=p.phase,reason=p.rollback_reason}
+ end
+ local expired=p.boot~=boot() or up()>=(p.deadline or 0)
+ if cancel then
+  local reason=expired and (p.phase=='confirming' and 'confirmation_timeout' or 'self_check_timeout') or 'user_cancelled'
+  local result=restore(p,reason)
+  if result.phase=='rollback_pending' then
+   -- The cancellation is durable even if applying the restored config must wait.
+   result.ok=true;result.queued=true
+  end
+  return result
+ end
+ if expired then restore(p,'confirmation_timeout');error('setup_confirmation_expired') end
  assert(p.phase=='confirming','setup_self_check_pending')
  assert(read(config_path)==p.candidate,'setup_configuration_changed')
  local c=core.load_config(cursor_raw())
@@ -248,10 +323,10 @@ function M.confirm(request,cancel)
  if up()>=p.deadline then restore(p,'confirmation_timeout');error('setup_confirmation_expired') end
  assert(read(config_path)==p.candidate,'setup_configuration_changed')
  assert(current_generation()==p.generation,'setup_control_invalid')
- api_auth.sync(api_auth.enabled())
- write(dir..'/previous',p.previous);write(dir..'/confirmed',p.candidate)
- complete(p,'confirmed','user_confirmed')
- return {ok=true,phase='confirmed'}
+ p.phase='committing'
+ save(pending_path,p)
+ sync()
+ return finish_confirmation(p)
 end
 function M.previous()
  init();local text=assert(read(dir..'/confirmed'),'setup_no_previous_configuration')
@@ -265,17 +340,27 @@ function M.discover(request)
  assert(type(choice)=='string' and ({auto=true,passwall=true,passwall2=true,openclash=true,nikki=true,homeproxy=true})[choice],'setup_client_invalid')
  local text=run('ubus -t 5 call network.interface dump 2>/dev/null',65536)
  local data=json.parse(text);assert(type(data)=='table' and type(data.interface)=='table','setup_network_unavailable')
- local configured=uci.cursor();configured:load('/etc/config/network')
+ local settings=require 'proxy-guard.settings'
+ local configured=settings.cursor('network')
  local lan_networks,wan_networks={},{}
- local firewall=uci.cursor()
- if firewall:load('/etc/config/firewall') then
+ local firewall=settings.cursor('firewall')
+ if firewall then
   firewall:foreach('firewall','zone',function(zone)
    local nets=type(zone.network)=='table' and zone.network or {zone.network}
    for _,name in ipairs(nets) do
     if zone.name=='lan' then lan_networks[name]=true end
-    if zone.name=='wan' or zone.masq=='1' and zone.name~='lan' and name~='lan' then wan_networks[name]=true end
+    if zone.name=='wan' or (zone.masq=='1' or zone.masq6=='1') and zone.name~='lan' and name~='lan' then
+     wan_networks[name]=true
+    end
    end
   end)
+ end
+ local function default_route(item)
+  for _,route in ipairs(item.route or {}) do
+   if (route.target=='0.0.0.0' or route.target=='::') and tonumber(route.mask)==0 and
+      (route.type==nil or route.type=='unicast') then return true end
+  end
+  return false
  end
  local function network4(address,mask)
   if not core.cidr(address..'/'..mask,4) then return nil end
@@ -284,30 +369,47 @@ function M.discover(request)
   local parts={};for i=4,1,-1 do parts[i]=tostring(number%256);number=math.floor(number/256) end
   return table.concat(parts,'.')..'/'..mask
  end
- local candidates={};local seen={}
+ local by_device={}
+ local function add_network(row,cidr,family)
+  if not core.cidr(cidr,family) then return end
+  local list=row['sources'..family]
+  for _,saved in ipairs(list) do
+   if core.covers_network(saved,cidr,family) and core.covers_network(cidr,saved,family) then return end
+  end
+  list[#list+1]=cidr;row['local'..family][#list]=cidr
+ end
  for _,item in ipairs(data.interface) do
   local name=item.interface;local device=item.l3_device or item.device
-  local proto=type(name)=='string' and configured:get('network',name,'proto') or nil
+  local proto=type(name)=='string' and configured and configured:get('network',name,'proto') or item.proto
   local trusted=name=='lan' or lan_networks[name]==true
-  if not wan_networks[name] and (trusted or proto~='dhcp' and proto~='dhcpv6' and proto~='pppoe') and type(device)=='string' and #device<=15 and device:match('^[%w_%.%-]+$') and device~='lo' and not seen[device] and proto~='wireguard' and proto~='none' then
-   local row={name=name,device=device,up=item.up==true,recommended=trusted,sources4={},sources6={},local4={},local6={}}
+  if type(name)=='string' and not wan_networks[name] and
+      (trusted or proto~='dhcp' and proto~='dhcpv6' and proto~='pppoe' and not default_route(item)) and
+      type(device)=='string' and #device<=15 and device:match('^[%w_%.%-]+$') and device~='lo' and
+      proto~='wireguard' and proto~='none' and not read('/sys/class/net/'..device..'/brport/port_no',64) then
+   local row=by_device[device] or {name=name,device=device,up=false,recommended=false,sources4={},sources6={},local4={},local6={}}
+   if name=='lan' or row.name~='lan' and trusted and not row.recommended then row.name=name end
+   row.up=row.up or item.up==true;row.recommended=row.recommended or trusted
    for _,a in ipairs(item['ipv4-address'] or {}) do
     local m=tonumber(a.mask);if type(a.address)=='string' and m and m>=1 and m<=32 and a.address~='127.0.0.1' then
-     local cidr=network4(a.address,m);if cidr then row.sources4[#row.sources4+1]=cidr;row.local4[#row.local4+1]=cidr end
+     add_network(row,network4(a.address,m),4)
     end
    end
    for _,a in ipairs(item['ipv6-address'] or {}) do
-    local m=tonumber(a.mask);if type(a.address)=='string' and m and m>=1 and m<=128 and not a.address:lower():match('^fe[89ab]') then
-     local cidr=a.address..'/'..m;row.sources6[#row.sources6+1]=cidr;row.local6[#row.local6+1]=cidr
+    local m=tonumber(a.mask);if type(a.address)=='string' and m and m>=1 and m<=128 and not core.covers_network('fe80::/10',a.address,6) then
+     add_network(row,a.address..'/'..m,6)
     end
    end
    for _,a in ipairs(item['ipv6-prefix-assignment'] or {}) do
     local m=tonumber(a.mask);if type(a.address)=='string' and m and m>=1 and m<=128 then
-     local cidr=a.address..'/'..m;row.sources6[#row.sources6+1]=cidr;row.local6[#row.local6+1]=cidr
+     add_network(row,a.address..'/'..m,6)
     end
    end
-   if #row.sources4+#row.sources6>0 then candidates[#candidates+1]=row;seen[device]=true end
+   by_device[device]=row
   end
+ end
+ local candidates={}
+ for _,row in pairs(by_device) do
+  if #row.sources4+#row.sources6>0 then candidates[#candidates+1]=row end
  end
  table.sort(candidates,function(a,b)return a.device<b.device end)
  local profile=require('proxy-guard.clients').resolve(choice)

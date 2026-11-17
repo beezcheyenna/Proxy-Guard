@@ -259,7 +259,7 @@ PassWall 的 TCP、UDP、DNS 均未运行，已触发快速保护	PassWall TCP, 
 检测到服务或代理中断，重新等待并确认稳定状态	Service or proxy interruption detected; waiting and confirming stability again	サービスまたはプロキシの中断を検出したため、待機して安定性を再確認します
 状态每秒自动刷新，上次更新：	Status refreshes automatically every second. Last update: 	状態は毎秒自動更新されます。最終更新：
 状态更新延迟，正在自动重试，暂时无法确认保护状态。	Status updates are delayed; retrying automatically. Protection cannot be confirmed.	状態の更新が遅れています。自動再試行中のため、保護状態を確認できません。
-无法读取插件日志：	Cannot read plugin logs: 	プラグインのログを読み取れません：
+无法读取插件日志。	Cannot read plugin logs.	プラグインのログを読み取れません。
  · 开机保护	 · Boot protection	 · 起動時保護
  · 等待三项服务全部运行后开始计时	 · Waiting for all three services before starting the delay	 · 3 項目すべての稼働を待ってから待機時間を計測します
 开机快速保护	Boot service protection	起動時のサービス障害時保護
@@ -278,7 +278,7 @@ TCP、UDP、DNS 已全部运行，开始开机保护等待	TCP, UDP and DNS are 
 定时保护结束，已放行并进入敏感观察，不执行故障等待	Scheduled protection ended; access restored with enhanced monitoring and no failure delay	定時保護が終了し、障害待機を行わず通信を許可して重点監視に入りました
 代理探测已通过，等待快速保护确认放行	Proxy probes passed; waiting for service protection to confirm access	プロキシ検証に成功し、サービス障害時保護の通信再開確認を待っています
 正在敏感检测，等待代理验证通过	Enhanced checks are running; waiting for proxy verification	重点チェック中です。プロキシ検証の成功を待っています
-默认不预填定时计划。启用定时保护前，请设置时间和重复方式。阻断需要开启总开关并选择保护模式。DNS、局域网与管理访问继续保留。启用服务监视时，定时结束直接进入敏感监测，不额外等待；否则仍需恢复验证。	No schedule is prefilled. Set the time and repeat pattern before enabling scheduled protection. Blocking requires the main switch and protection mode. DNS, LAN and management remain available. With service protection enabled, the window ends into enhanced monitoring without an extra delay; otherwise recovery checks are required.	スケジュールは初期設定されていません。有効にする前に時刻と繰り返しを設定してください。遮断にはメインスイッチと保護モードの有効化が必要です。DNS、LAN、管理アクセスは維持されます。サービス監視が有効な場合、終了後は追加の待機なしで強化監視に移行します。それ以外の場合は復旧確認が必要です。
+设置起止时间和重复方式。启用外网保护后，定时阻断仍保留 DNS、局域网和路由器管理访问。Proxy Guard 会在窗口结束前检查代理。如果近期检测已通过，且其他阻断原因都已解除，外网可在定时结束时恢复。	Set the start time, end time and repeat pattern. Scheduled blocking applies when Internet protection is active. DNS, LAN and router administration remain available. Proxy Guard checks the proxy before the window ends. Access can resume at the scheduled end when a recent check has passed and all other block reasons have cleared.	開始時刻、終了時刻、繰り返しを設定してください。インターネット保護が有効な場合に、設定した時間帯の通信を遮断します。DNS、LAN、ルーターの管理画面には引き続きアクセスできます。Proxy Guard は時間帯の終了前にプロキシを確認します。直近の確認に成功し、ほかの遮断理由もすべて解消していれば、終了時刻に通信を再開できます。
 连接检测	Connection checks	接続チェック
 故障保护与恢复	Failure protection and recovery	障害時の保護と復旧
 监测 PassWall 服务状态	Monitor PassWall service status	PassWall の稼働状態を監視
@@ -288,7 +288,7 @@ TCP、UDP、DNS 已全部运行，开始开机保护等待	TCP, UDP and DNS are 
 阻断等待时间（秒）	Blocking delay (seconds)	遮断待機時間（秒）
 恢复联网后加强监测	Enable enhanced monitoring after recovery	通信再開後に重点監視
 加强监测时间（秒）	Enhanced monitoring duration (seconds)	重点監視時間（秒）
-代理验证通过后恢复联网。加强监测期间，每轮检测完成后等待一秒再开始下一轮，请求耗时另计；任意一轮失败即阻断并重新执行等待。关闭加强监测仍须通过恢复验证。	Restore Internet access after proxy validation. During enhanced monitoring, start each round one second after the previous round completes; request time is additional. Any failed round blocks access and restarts the delay. Disabling enhanced monitoring still requires recovery validation.	プロキシの検証に成功すると通信を再開します。重点監視中は前のチェック完了から1秒後に次のチェックを開始するため、リクエスト時間は別途かかります。1回でも失敗したら遮断し、待機をやり直します。重点監視を無効にしても復旧確認は必要です。
+代理验证通过后恢复联网。加强监测按配置的较短间隔，在上一轮完成后开始下一轮检测。确认故障后阻断并重新等待。官方 HTTPS 超时且结果未确认时，现有许可仍按原期限到期。关闭加强监测后，恢复联网仍须通过代理验证。	Restore Internet access after proxy validation. Enhanced monitoring uses the configured shorter interval after each completed check. A confirmed failure blocks access and restarts the delay. When an official HTTPS timeout leaves the result uncertain, the current permit keeps its original expiry. Recovery still requires validation when enhanced monitoring is turned off.	プロキシの確認後にインターネット接続を再開します。重点監視中は、各チェックの完了から設定された短い間隔を空けて次のチェックを開始します。障害を確認すると通信を遮断し、待機時間を最初から数えます。公式 HTTPS がタイムアウトして結果が未確定の場合、既存の許可は元の有効期限まで維持されます。重点監視を無効にした場合も、復旧確認は必要です。
 启用前请填写实际的代理出口 IPv4。出口不符或验证服务不可达都会算作失败。	Enter your actual proxy exit IPv4 before enabling. A different exit or an unreachable verification service is treated as a failure.	有効化前に実際のプロキシ出口 IPv4 を入力してください。出口の不一致や検証サービスへの接続失敗は障害として扱います。
 保护功能已关闭	Protection is turned off	保護機能は無効です
 仅监测，不限制联网	Monitoring only; Internet access allowed	監視のみ・通信制限なし
@@ -563,7 +563,7 @@ VPS 健康状态不可用	VPS health status is unavailable	VPS の正常性情�
 本地代理服务保护等待中	Waiting for local proxy service protection	ローカルプロキシの保護待機中
 ；最近重启原因：	; last restart: 	；前回の再起動理由：
 ；重启后检测进程已恢复	; monitors recovered after restart	；再起動後に監視プロセスが復旧しました
-敏感观察期间允许联网；再次失败会重新阻断	Access is allowed during enhanced monitoring; a failure blocks it again	安定性の確認中は通信を許可し、再び異常があれば遮断します
+敏感观察期间允许联网。确认故障后重新阻断。	Access is allowed during enhanced monitoring. A confirmed failure blocks access again.	重点監視中は通信を許可します。障害が確認されたら再び遮断します。
 恢复联网条件	Access recovery	通信再開の条件
 内核中生效的流量卸载	Active kernel flowtables	カーネルで有効なフローオフロード
 桥接过滤	Bridge filtering	ブリッジフィルタリング
@@ -599,7 +599,7 @@ HomeProxy TUN 的 IPv6 UDP 兼容性	HomeProxy TUN IPv6 UDP compatibility	HomePr
 另一次配置确认尚未结束	Another configuration transaction is active	別の設定確認が進行中です
 其他登录会话正在检查配置	Another session is checking configuration	別のログインセッションで設定を確認しています
 无法唯一识别代理客户端，请选择客户端并核对监听端口。	Automatic client detection is ambiguous or unavailable. Select the client and verify the listener ports.	プロキシクライアントを一意に識別できません。クライアントを選択し、待受ポートを確認してください。
-上一步	Back	戻る
+上一步	Previous step	戻る
 代理故障时阻断外网	Block Internet access on proxy failure	プロキシ障害時にインターネット接続を遮断
 开机及代理故障时阻断外网	Block during startup and proxy failures	起動時およびプロキシ障害時に接続を遮断
 正在自检已应用的配置和保护规则……	Checking the applied configuration and protection rules...	適用した設定と保護ルールを確認しています…
@@ -617,7 +617,7 @@ HomeProxy TUN 的 IPv6 UDP 兼容性	HomeProxy TUN IPv6 UDP compatibility	HomePr
 载入上次确认的配置	Load previous confirmed settings	前回確認済みの設定を読み込む
 监视客户端服务及启停日志	Monitor client services and lifecycle logs	クライアントのサービスと起動・停止ログを監視
 仅监测	Monitor only	監視のみ
-下一步	Next	次へ
+下一步	Next step	次へ
 未找到可用的局域网入口。请先配置现有网络；引导不会创建接口。	No eligible LAN device was found. Configure the existing network first; this wizard does not create interfaces.	利用できる LAN 入口がありません。先に既存のネットワークを設定してください。ウィザードはインターフェースを作成しません。
 仅保护实际经过本机的流量。配置须点击“保存并应用”才会生效。	Only traffic passing through this router can be protected. Settings take effect only after Save & Apply.	本機を実際に通過する通信だけが保護対象です。「保存して適用」を押すまで設定は反映されません。
 可选。关闭后继续检测连通性，无需填写或比较预期出口地址。	Optional. When off, connectivity checks continue without requiring or comparing an expected exit address.	任意です。無効時も疎通確認は続けますが、想定出口アドレスの入力や照合は行いません。
@@ -836,6 +836,11 @@ HTTP 状态码不符合预期	Unexpected HTTP status	想定外の HTTP ステー
 API UUID	API UUID	API UUID
 在 Authorization 请求头中发送此 UUID。持有者可以调用内网 API。	Send this UUID in the Authorization header. It grants access to the local API.	この UUID を Authorization ヘッダーで送信します。UUID を持つクライアントはローカル API を呼び出せます。
 复制 UUID	Copy UUID	UUID をコピー
+替换 UUID	Replace UUID	UUID を再発行
+替换后旧 UUID 立即失效。	Replacing the UUID immediately revokes the current one.	UUID を再発行すると、現在の UUID はすぐに無効になります。
+正在替换 API UUID…	Replacing API UUID…	API UUID を再発行中…
+API UUID 已替换	API UUID replaced	API UUID を再発行しました
+无法替换 API UUID	Cannot replace the API UUID	API UUID を再発行できません
 无法读取当前 API UUID	Cannot read the current API UUID	現在の API UUID を取得できません
 确认设置后将显示 API UUID	Waiting for the API UUID after settings are confirmed	設定を確定すると API UUID が表示されます
 API 已关闭	The API is disabled	API は無効です
@@ -844,3 +849,53 @@ API 查询状态	API status query	API 状態照会
 API 请求诊断	API diagnostic request	API 診断要求
 API 请求限时断网	API timed block request	API 時間制限付き遮断の要求
 API 撤回断网请求	API block cancellation request	API 遮断の取り消し要求
+日志存在缺口，正在复核代理服务和连通性	Verifying proxy services and reachability after a log gap	ログの欠落後、プロキシサービスと接続を確認しています
+正在提前检查定时窗口结束后的代理可用性	Checking the proxy before the scheduled window ends	予定期間の終了前にプロキシを確認しています
+正在检测代理	Proxy check in progress	プロキシを確認中
+最近一次成功检测	Last successful check	最後に成功した確認
+状态采样时间	Status sampled at	状態の取得時刻
+防火墙规则	Firewall rules	ファイアウォールルール
+已核验	Verified	確認済み
+健康许可剩余时间	Health permit remaining	通信許可の残り時間
+防火墙更新	Firewall update	ファイアウォールの更新
+防火墙正忙，正在重试更新许可	Firewall busy; retrying the permit update	ファイアウォールが使用中のため、許可の更新を再試行しています
+检测到新的 IPv6 前缀，请核对保护范围	New IPv6 prefixes detected. Review the protected addresses.	新しい IPv6 プレフィックスが検出されました。保護対象アドレスを確認してください。
+部分插件日志无法写入或清空	Some plugin logs could not be written or cleared.	一部のプラグインログの書き込みまたは消去に失敗しました。
+日志清空失败	Cannot clear the plugin logs	プラグインのログを消去できません
+IPv6 范围来源无效	Invalid IPv6 scope source	IPv6 の範囲指定元が無効です
+DNS 与代理入口在合并自动端口后重叠：	DNS and proxy ports overlap after automatic detection: 	自動検出後に DNS とプロキシのポートが重複しています：
+持久防火墙规则尚未清理	Persistent firewall rules have not been cleared	永続ファイアウォールルールの消去が完了していません
+无法读取已提交的防火墙配置	Cannot read the committed firewall configuration	適用済みのファイアウォール設定を読み取れません
+定时保护结束，使用已验证的代理状态并进入敏感观察	Scheduled window ended. The verified proxy is under enhanced monitoring.	予定期間が終了しました。確認済みのプロキシを詳細監視しています。
+定时窗口已结束，等待新探测通过	Scheduled window ended. Waiting for a fresh successful check.	予定期間が終了しました。新しい確認の成功を待っています。
+出口 IPv4 暂未取得，保留原许可到期时间	No exit IPv4 yet. The existing permit keeps its original expiry.	出口 IPv4 を取得できていません。元の許可の期限を維持します。
+无法标记防火墙规则代次	Cannot identify the installed firewall policy	インストール済みファイアウォールポリシーを識別できません
+最近一次发起探测	Last probe attempt	最後に開始した接続確認
+探测进度	Probe activity	接続確認の進み具合
+等待下次探测	Waiting for the next probe	次の接続確認を待機中
+等待防火墙规则核验	Waiting for verified firewall rules	ファイアウォールルールの確認を待機中
+配置或服务变化后，原探测结果已失效	Probe result expired after configuration or service changes	設定またはサービスの変更により、前回の確認結果は無効になりました
+无法核实监听端口所属进程	Listener owner could not be verified	待受ポートを使用するプロセスを確認できませんでした
+代理进程	Proxy process	プロキシプロセス
+生效中的 API 限时阻断适用于更新后的保护范围，并保留原到期时间。	Active timed API blocks apply to the updated protection scope until their original expiry.	有効な API の一時遮断は、元の期限まで更新後の保護範囲に適用されます。
+官方 HTTPS 请求超时，尚未取得结果	Official HTTPS request timed out before a result was available	公式 HTTPS リクエストがタイムアウトし、結果を取得できませんでした
+日志记录存在缺口，正在等待新的运行完成记录	Client log has a gap; waiting for a new completion entry	クライアントのログに欠落があり、新しい起動完了の記録を待っています
+代理转发规则尚未核验	Proxy forwarding rules could not be verified	プロキシの転送ルールを確認できませんでした
+日志缺口后的独立核验已通过	Verified after the log gap	ログの欠落後に検証が完了しました
+HTTPS 未通过，本轮跳过 UDP 检测	UDP check skipped because HTTPS did not pass	HTTPS の確認に失敗したため、この回の UDP 検査を省略しました
+等待 API 限时阻断到期或取消	Waiting for timed API blocks to expire or be canceled	API による一時遮断の期限切れか取り消しを待っています
+等待有效的系统时间	Waiting for valid system time	有効なシステム時刻を待っています
+另一项配置操作尚未结束。	Another settings operation is still in progress.	別の設定操作がまだ実行中です。
+这项配置操作已经结束。	This settings operation has ended.	この設定操作はすでに終了しています。
+确认时限已过。	The confirmation period expired.	確認の期限が過ぎました。
+路由器未能在时限内核验已应用的设置。	The router could not verify the applied settings in time.	ルーターは期限内に適用済みの設定を確認できませんでした。
+路由器在确认前重启。	The router restarted before confirmation.	確認する前にルーターが再起動しました。
+应用设置时发生中断。	Applying the settings was interrupted.	設定の適用が中断されました。
+软件包操作中断。	The package operation was interrupted.	パッケージの処理が中断されました。
+插件服务在确认前停止。	The plugin service stopped before confirmation.	確認する前にプラグインのサービスが停止しました。
+无法核验已应用的保护设置。	The applied protection settings could not be verified.	適用済みの保護設定を確認できませんでした。
+这组设置已经确认。	These settings were already confirmed.	この設定はすでに確認されています。
+代理验证通过，进入敏感观察	Proxy verification passed. Enhanced monitoring has started.	プロキシの確認に成功し、重点監視を開始しました
+定时保护结束，直接进入敏感观察	Enhanced monitoring began immediately after the scheduled window.	定時保護の終了後、直ちに重点監視を開始しました
+已收到 HTTPS 响应头，请求随后超时	The HTTPS response began before the request timed out.	HTTPS 応答の受信開始後に要求がタイムアウトしました
+代理日志存在缺口，已核验本机服务、监听和转发规则，开始联网复核	Client log has a gap. Local services, listeners and forwarding rules verified; checking proxy connectivity.	クライアントのログに欠落があります。ローカルサービス、リスナー、転送ルールを確認し、プロキシの接続を検証します。

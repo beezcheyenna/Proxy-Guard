@@ -9,18 +9,28 @@ local function valid(uuid)
         uuid:match('^%x%x%x%x%x%x%x%x%-%x%x%x%x%-4%x%x%x%-[89ab]%x%x%x%-%x+$') ~= nil
 end
 
-function M.current()
+local function credentials()
     local file = io.open(path, 'r')
     if not file then return nil end
-    local uuid = file:read(37)
+    local value = file:read(74) or ''
     file:close()
-    if valid(uuid) then return uuid end
+    if valid(value) then return value, value end
+    local uuid, owner = value:match('^([%x%-]+)\n([%x%-]+)$')
+    if valid(uuid) and valid(owner) then return uuid, owner end
+end
+
+function M.current()
+    local uuid = credentials()
+    return uuid
+end
+
+function M.owner()
+    local _, owner = credentials()
+    return owner
 end
 
 function M.config()
-    local cursor = require('uci').cursor()
-    if not cursor:load('/etc/config/proxy_guard') then return nil end
-    return cursor:get_all('proxy_guard', 'main')
+    return require('proxy-guard.settings').proxy()
 end
 
 function M.enabled()
@@ -48,21 +58,33 @@ function M.matches(candidate)
     return difference == 0
 end
 
--- Called under the setup lock, after applying the API setting.
+local function publish(owner, previous)
+    local uuid = (fs.readfile('/proc/sys/kernel/random/uuid') or ''):match('^(%S+)')
+    assert(valid(uuid) and uuid ~= previous, 'api_random_unavailable')
+    local file = assert(io.open(path .. '.new', 'w'), 'api_uuid_write_failed')
+    assert(fs.chmod(path .. '.new', '600'), 'api_uuid_mode_failed')
+    -- Commit the replacement and its request owner together. Legacy UUID files
+    -- also serve as their own owner, so existing requests retain their expiry.
+    assert(file:write(owner and uuid .. '\n' .. owner or uuid))
+    assert(file:close())
+    assert(os.rename(path .. '.new', path), 'api_uuid_write_failed')
+    return uuid
+end
+
+-- Calls that publish or revoke credentials hold the exclusive setup lock.
+function M.rotate(expected)
+    local current, owner = credentials()
+    assert(current and current == expected, 'api_uuid_changed')
+    return publish(owner, current)
+end
+
 function M.sync(enabled)
     if not enabled then
         if fs.access(path) then assert(os.remove(path), 'api_uuid_revoke_failed') end
         os.remove(path .. '.new')
         return
     end
-    if M.current() then return end
-    local uuid = (fs.readfile('/proc/sys/kernel/random/uuid') or ''):match('^(%S+)')
-    assert(valid(uuid), 'api_random_unavailable')
-    local file = assert(io.open(path .. '.new', 'w'), 'api_uuid_write_failed')
-    assert(fs.chmod(path .. '.new', '600'), 'api_uuid_mode_failed')
-    assert(file:write(uuid))
-    assert(file:close())
-    assert(os.rename(path .. '.new', path), 'api_uuid_write_failed')
+    if not M.current() then publish() end
 end
 
 return M

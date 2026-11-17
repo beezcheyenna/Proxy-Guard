@@ -53,13 +53,10 @@ DOCUMENTS = (
         "docs/LOG_COMPATIBILITY", "docs/THIRD_PARTY_NOTICES", "LICENSES/README",
     )),
 )
-# Published changelogs are English, including the older localized URLs.
-CHANGELOGS = {"docs/CHANGELOG.md", *(
-    f"docs/CHANGELOG.{lang}.md" for lang in ("en", "ja", "ru", "fa")
-)}
-LOCALIZED_CHANGELOGS = {
-    f"docs/CHANGELOG.{lang}.md": lang for lang in ("ja", "ru", "fa")
-}
+CHANGELOG_PAGES = localized_pages("docs/CHANGELOG", "en")
+CHANGELOGS = {*CHANGELOG_PAGES.values(), "docs/CHANGELOG.en.md"}
+LOCALIZED_CHANGELOGS = {path: lang for lang, path in CHANGELOG_PAGES.items() if lang != "en"}
+USER_GUIDES = localized_pages("docs/USER-GUIDE", "zh-CN")
 # These copies ship with the router packages. Repository navigation uses the
 # localized notices without relying on installed-file layout.
 PACKAGE_NOTICES = {
@@ -353,6 +350,18 @@ def expected_assets(standard, pro):
     }
 
 
+def revision_notes(content, revision):
+    content = prose(content)
+    heading = re.search(rf"^### r{revision}$", content, re.M)
+    if heading is None:
+        return []
+    # The section ends at the next release heading. Navigation and the
+    # historical link are outside the list of changes.
+    tail = content[heading.end():]
+    section = re.split(r"^#{1,3} ", tail, maxsplit=1, flags=re.M)[0]
+    return re.findall(r"^- .+$", section, re.M)
+
+
 def check_versions(root):
     root = Path(root)
     version, revision, pro = package_versions((root / "package/Makefile").read_text(encoding="utf-8"))
@@ -374,9 +383,11 @@ def check_versions(root):
                     if line.startswith("|") and re.search(r"\d+\.\d+\.\d+-\d+", line)]
             if not rows or not all(f"\x60{x}\x60" in rows[0] for x in (standard, pro)):
                 errors.append(f"{rel}: current edition table must show {standard} / {pro}")
-    release_heading = re.compile(r"^## " + re.escape(version) + r"(?: \(unreleased\))?$", re.M)
+    release_heading = re.compile(r"^## " + re.escape(version) + r"(?: \([^()\n]+\))?$", re.M)
     canonical = root / "docs/CHANGELOG.md"
-    english_notes = release_heading.split(canonical.read_text(encoding="utf-8"), maxsplit=1)[-1] if canonical.is_file() else ""
+    english = canonical.read_text(encoding="utf-8") if canonical.is_file() else ""
+    current_notes = revision_notes(english, revision)
+    english_notes = release_heading.split(english, maxsplit=1)[-1]
     for rel in sorted(CHANGELOGS):
         file = root / rel
         if not file.is_file():
@@ -390,17 +401,32 @@ def check_versions(root):
             heading = re.search(r"^## (?!Unreleased(?:\s|$))(.+)$", content, re.M)
             if not heading or not all(x in heading[1] for x in (standard, pro)):
                 errors.append(f"{rel}: first release heading must show {standard} / {pro}")
-        if not pro and rel in LOCALIZED_CHANGELOGS:
-            lang = LOCALIZED_CHANGELOGS[rel]
-            partitions = release_heading.split(content, maxsplit=1)
-            intro, notes = partitions if len(partitions) == 2 else (content, "")
+        lang = LOCALIZED_CHANGELOGS.get(rel, "en")
+        if not pro and current_notes:
+            menu = language_menu(rel, CHANGELOG_PAGES)
+            lines = content.splitlines()
+            if lines.count(menu) != 1 or menu not in lines[:5]:
+                errors.append(f"{rel}: invalid five-language changelog navigation")
+            notes = revision_notes(content, revision)
+            if len(notes) != len(current_notes):
+                errors.append(f"{rel}: expected {len(current_notes)} notes for r{revision}")
+            if lang == "en" and notes != current_notes:
+                errors.append(f"{rel}: release entries must match the English changelog")
+            problem = check_prose_language("\n".join(notes), lang)
+        elif not pro and lang != "en":
+            notes = release_heading.split(content, maxsplit=1)[-1] if release_heading.search(content) else ""
             if not notes.strip() or notes != english_notes:
                 errors.append(f"{rel}: release entries must match the English changelog")
-            if f"(README.{lang}.md)" not in intro or f"(USER-GUIDE.{lang}.md)" not in intro:
-                errors.append(f"{rel}: changelog navigation must point to the {lang} homepage and guide")
             problem = check_prose_language(notes, "en")
         else:
             problem = check_prose_language(content, "en")
+        if not pro and (current_notes or lang != "en"):
+            directory = Path(rel).parent
+            intro = release_heading.split(content, maxsplit=1)[0]
+            home = relpath(HOMEPAGES[lang], directory)
+            guide = relpath(USER_GUIDES[lang], directory)
+            if f"({home})" not in intro or f"({guide})" not in intro:
+                errors.append(f"{rel}: changelog navigation must point to the {lang} homepage and guide")
         if problem:
             errors.append(f"{rel}: {problem}")
     pages = sorted(root.glob("docs/USAGE*.md")) + sorted(root.glob("docs/LINUX-AGENT-INSTALL*.md"))

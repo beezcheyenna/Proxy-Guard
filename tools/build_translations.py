@@ -76,7 +76,13 @@ return baseclass.extend({
         node.querySelectorAll('input,textarea').forEach(el => { if(el.hasAttribute('dir')) return; el.dir=/(?:port|ports|sources[46]|local[46]|expected_exit4|exit_url|exit_fallback_url|cf_hb_url|cf_hb_id|cf_hb_secret|endpoint|targets|interfaces|udp_server|udp_query|device_id)$/.test(el.id) ? 'ltr' : 'auto'; });
         return node;
     },
-    modal: function(ui,title,children) { return ui.showModal(title,[this.decorate(E('div',{},children))]); },
+    modal: function(ui,title,children) {
+        const content=this.decorate(E('div',{},children));
+        const result=ui.showModal(title,[content]);
+        const frame=typeof content.closest==='function' ? content.closest('.modal') : null;
+        if (frame) frame.dir=content.dir;
+        return result;
+    },
     runtime: function(value) {
         return typeof value === 'string' ? value.replace(pattern, match => _(messages[match])) : value;
     }

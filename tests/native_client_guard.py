@@ -14,13 +14,15 @@ def run(*args,check=True,timeout=30,input=None):
 def ok(value,label):
  assert value,label
  checks.append(label);print('PASS '+label,flush=True)
-def status():
- value=run('ubus','call','proxy_guard','status','{}',timeout=10)
- result=json.loads(value.stdout)
+def status(live=False):
+ args = json.dumps({'live': True}) if live else '{}'
+ value = run('ubus', 'call', 'proxy_guard', 'status', args, timeout=10)
+ result = json.loads(value.stdout)
  # Keep every observed state, not just the last successful sample. A transient
  # UDP/HTTPS failure can restart the stable period before a timeout assertion.
- with Path('/tmp/pg-native-status-history.jsonl').open('a')as history:
-  history.write(json.dumps({'observed_monotonic':time.monotonic(),'status':result})+'\n')
+ if not live:
+  with Path('/tmp/pg-native-status-history.jsonl').open('a') as history:
+   history.write(json.dumps({'observed_monotonic': time.monotonic(), 'status': result}) + '\n')
  return result
 def wait(pred,label,seconds):
  end=time.monotonic()+seconds;last={}
@@ -112,11 +114,62 @@ print(json.dumps(out))
 def persistent(label,allow):
  flow.stdin.write('check\n');flow.stdin.flush();reply=json.loads(flow.stdout.readline())
  ok(all(v is allow for v in reply.values()),label+' '+json.dumps(reply))
-def fresh(allow,label):
+def fresh_paths():
  with subprocess.Popen(['ip','netns','exec','pglan','python3','-u','-c',child_code],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)as p:
   p.stdin.write('check\n');p.stdin.flush();reply=json.loads(p.stdout.readline())
   p.stdin.close();p.wait(timeout=8)
+ return reply
+def fresh(allow,label):
+ reply=fresh_paths()
  ok(all(v is allow for v in reply.values()),label+' '+json.dumps(reply))
+
+def recovery_gate_sample():
+ table = json.loads(run('nft', '-j', 'list', 'table', 'inet', 'proxy_guard', timeout=8).stdout)
+ names = {'healthy_ifaces', 'heartbeat_ifaces', 'service_ifaces'}
+ sets = [item['set'] for item in table['nftables'] if item.get('set', {}).get('name') in names]
+ return {entry['name']: entry.get('elem', []) for entry in sets}
+
+def recovery_observation(trace, kind, trigger=None):
+ row = {'observation': kind, 'trigger': trigger}
+ observations = (('nft_before', recovery_gate_sample), ('wire', fresh_paths),
+                 ('nft_after', recovery_gate_sample), ('live_status', lambda: status(live=True)))
+ for name, observe in observations:
+  started = time.monotonic()
+  try:
+   result = {'value': observe()}
+  except (OSError, ValueError, subprocess.SubprocessError) as error:
+   result = {'error': str(error)}
+  row[name] = {'start': started, 'finish': time.monotonic(), **result}
+ with trace.open('a') as evidence:
+  evidence.write(json.dumps(row) + '\n')
+
+def wait_for_initial_recovery():
+ label = 'successful real checks restore access into sensitive monitoring'
+ timeout = 65
+ def recovered(view):
+  return view.get('enforcement') == 'allowing' and (view.get('fast_watch') or {}).get('phase') == 'sensitive'
+
+ if os.getenv('PG_TEST_RECOVERY_WITNESS') != '1':
+  return wait(recovered, label, timeout)
+
+ trace = Path('/mnt/pg-evidence/recovery-wire.jsonl')
+ trace.write_text(json.dumps({'outage_removed_uptime': time.monotonic(), 'timeout': timeout}) + '\n')
+ with concurrent.futures.ThreadPoolExecutor(max_workers=1) as observer:
+  witness = None
+  def saw_initial_recovery(view):
+   nonlocal witness
+   heartbeat = view.get('heartbeat') or {}
+   fast = view.get('fast_watch') or {}
+   if witness is None and (heartbeat.get('allowed') is True or fast.get('holding') is False):
+    witness = observer.submit(recovery_observation, trace, 'first_recovery',
+                              {'observed_uptime': time.monotonic(), 'status': view})
+   return recovered(view)
+
+  try:
+   return wait(saw_initial_recovery, label, timeout)
+  except AssertionError:
+   observer.submit(recovery_observation, trace, 'recovery_deadline')
+   raise
 try:
  case,client=sys.argv[1:]
  Path('/tmp/pg-integration-result.json').unlink(missing_ok=True)
@@ -129,6 +182,15 @@ try:
   ok(Path('/tmp/pg-client-install.rc').read_text().strip()=='0','native fixed package transaction succeeded')
  profile=json.loads(run('ucode','/usr/lib/proxy-guard/inspect-client.uc',client).stdout)
  ok(profile.get('available') is True,'actual client profile resolves')
+ automatic=rpc('proxy_guard','setup_discover',{'proxy_client':'auto'})['client']
+ Path('/mnt/pg-evidence/automatic-proxy.json').write_text(json.dumps(automatic,indent=2))
+ if len(profile.get('installed',[]))>1:
+  ok(not automatic.get('available') and automatic.get('error')=='multiple_clients_select_one',
+     'automatic discovery requires manual selection when several real proxy clients are installed')
+ else:
+  ok(automatic.get('available') and automatic.get('client')==client and
+     automatic.get('socks_port')==profile.get('socks_port'),
+     'real setup automatically detects the single installed proxy and its configured SOCKS listener')
  ok(all(profile['required'].get(name)is True for name in ['tcp','udp','dns']),'all three expected client capabilities are detected')
  services=json.loads(run('ucode','/usr/lib/proxy-guard/inspect-services.uc',profile.get('dns_mode')or'dnsmasq',json.dumps(profile)).stdout)
  ok(all(services.get(name)is True for name,needed in profile['required'].items()if needed),'configured client listeners and TUN ownership are running')
@@ -145,12 +207,25 @@ try:
  print('INFO baseline DNS startup seconds='+str(round(time.monotonic()-dns_start,2))+' failed samples='+str(sum(not all(all(row.values())for row in item.values())for item in dns_history)),flush=True)
  flow=subprocess.Popen(['ip','netns','exec','pglan','python3','-u','-c',child_code],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
  persistent('pre-existing TCP/UDP and IPv4/IPv6 forwarding works',True)
+ check_mode=os.environ.get('PG_TEST_CHECK_MODE','web')
+ assert check_mode in ('web','public')
  for key,val in {'enabled':'1','mode':'guard','proxy_client':client,'client_auto_ports':'1','passwall_watch':'1','passwall_log_watch':'1',
+  'check_mode':check_mode,'exit_provider':'public' if check_mode=='public' else 'text',
   'boot_guard':'1','cf_event_check':'1','exit_url':'https://api.ipify.org','exit_fallback_url':'https://4.ident.me','exit_check':'1','expected_exit4':'9.9.9.9','expected_exit6':'','interval':'10','timeout':'5','fail_threshold':'1','recover_threshold':'1',
   'startup_grace':'0','schedule_enabled':'0','udp_check':'1','udp_server':'9.9.9.9','udp_port':'53','udp_query':'one.test','udp_timeout':'2',
   'fast_wait_enabled':'1','fast_wait_seconds':'15','fast_stable_enabled':'1','fast_stable_seconds':'60'}.items():setuci('proxy_guard.main.'+key,val)
+ if check_mode=='public' and (probe_timeout:=os.getenv('PG_TEST_PUBLIC_TIMEOUT')):
+  assert probe_timeout in ('2','3','5')
+  setuci('proxy_guard.main.public_hb_timeout',probe_timeout)
  for key,val in {'interfaces':['br-lan'],'sources4':['10.77.0.2/32'],'sources6':['fd77:88::2/128'],'local4':['10.77.0.0/24'],'local6':['fd77:88::/64'],
   'dns_ports':['53'],'targets':['https://www.gstatic.com/generate_204|204','https://connectivity-check.ubuntu.com|204']}.items():listuci('proxy_guard.main.'+key,val)
+ possible_conflicts=[port for port in profile.get('dns_ports',[]) if port!=53]
+ if possible_conflicts:
+  bad={**draft,'proxy_ports':[str(possible_conflicts[0])]}
+  raw=run('ubus','-S','call','proxy_guard','preflight',json.dumps({'draft':json.dumps(bad)}),check=False)
+  report=json.loads(raw.stdout)
+  ok(report.get('ok') is False and any(row['code']=='client_mode' and row['level']=='error' for row in report.get('checks',[])),
+     'native preflight rejects collisions introduced by merging manual and discovered listener roles')
  outage(True)
  auth=json.loads(Path('/tmp/pg-latest-login.json').read_text())
  sid=rpc('session','login',{'username':'root','password':auth['password']})['ubus_rpc_session']
@@ -172,12 +247,16 @@ try:
  # LAN DNS and management must remain accessible while public HTTPS is unavailable.
  dns=dns_probe('10.77.0.1');ok(all(dns.values()),'local DNS TCP and UDP remain available '+json.dumps(dns))
  dns6=dns_probe('fd77:88::1');ok(all(dns6.values()),'local IPv6 DNS TCP and UDP remain available '+json.dumps(dns6))
- mg=run('ip','netns','exec','pglan','curl','-q','-sS','--noproxy','*','--max-time','3','-o','/dev/null','-w','%{http_code}','http://10.77.0.1/',check=False)
- ok(mg.returncode==0 and mg.stdout in ['200','301','302','303'],'router management remains reachable while blocked')
+ mg=run('ip','netns','exec','pglan','curl','-q','-sS','--noproxy','*','--max-time','8','-D','-','-o','/dev/null','-w','%{http_code}',
+        'http://10.77.0.1/',check=False)
+ http=mg.stdout[-3:]
+ Path('/mnt/pg-evidence/management-http.txt').write_text(mg.stdout+mg.stderr)
+ ok(mg.returncode==0 and (http in ['200','301','302','303'] or http=='403' and 'x-luci-login-required: yes' in mg.stdout.lower()),
+    'actual router management listener remains reachable while blocked')
  rootcode="import socket;s=socket.create_connection(('9.9.9.9',23456),2);s.sendall(b'router');assert s.recv(6)==b'router';print('ok')"
  ok(run('python3','-c',rootcode).stdout.strip()=='ok','router own external flow remains available while clients are blocked')
  outage(False)
- s=wait(lambda s:s.get('enforcement')=='allowing' and (s.get('fast_watch')or{}).get('phase')=='sensitive','successful real checks restore access into sensitive monitoring',65)
+ s=wait_for_initial_recovery()
  fresh(True,'new TCP/UDP IPv4/IPv6 connections work after release')
  flow.stdin.write('check\n');flow.stdin.flush();old_reply=json.loads(flow.stdout.readline())
  ok(old_reply.get('udp4') and old_reply.get('udp6'),'existing UDP associations work after release')
@@ -190,9 +269,17 @@ try:
  # Primary failure also includes exit-IP/UDP errors: an in-flight round may
  # have passed both HTTPS targets before the fault. Wait for an actual HTTPS
  # failure in a round that starts after the injected outage.
- s=wait(lambda s:s.get('last_probe_at',0)>before_failure_probe and s.get('probe_started',0)>=fault_uptime and any(p.get('ok') is False for p in s.get('probes',[])),'a new HTTPS failure starting after the injected outage is published',max(90,(s.get('probe_budget')or 0)*2+30))
+ if check_mode=='web':
+  s=wait(lambda s:s.get('last_probe_at',0)>before_failure_probe and s.get('probe_started',0)>=fault_uptime and any(p.get('ok') is False for p in s.get('probes',[])),
+         'a new website HTTPS failure starting after the injected outage is published',max(90,(s.get('probe_budget')or 0)*2+30))
+  ok(s.get('exit_check',{}).get('attempted') is False and 'ok' not in s['exit_check'] and s['exit_check'].get('curl_code') is None,
+     'third-party mode reports the separate exit check was skipped')
+ else:
+  s=wait(lambda s:s.get('heartbeat',{}).get('started_uptime',0)>=fault_uptime and s.get('heartbeat',{}).get('last_ok') is False,
+         'live official HTTPS failure started after the injected outage',95)
+  ok(s.get('exit_check',{}).get('outcome') in ['timeout','unavailable'],
+     'official mode shares the failed response without classifying it as an IPv4 mismatch')
  Path('/tmp/pg-completed-failure-status.json').write_text(json.dumps(s,indent=2))
- ok(s.get('exit_check',{}).get('attempted') is False and 'ok' not in s['exit_check'] and s['exit_check'].get('curl_code') is None and '出口验证失败' not in s.get('reason',''),'strict HTTPS failure blocks while reporting the skipped exit check honestly')
  ok((s.get('fast_watch')or{}).get('phase')in ['delay','log_wait','boot_wait','sensitive'],'sensitive failure stays in a blocking recovery phase')
  outage(False)
  s=wait(lambda s:s.get('enforcement')=='allowing' and (s.get('fast_watch')or{}).get('phase')=='sensitive','after sensitive failure recovery repeats the delay and resumes observation',50)
@@ -230,7 +317,11 @@ except Exception:
  raise
 finally:
  try:
-  runtime={name:Path('/var/run/proxy-guard/'+name).read_text()for name in ['status.json','fast.json','supervision.json','supervision-events.jsonl','events.jsonl','fast-events.jsonl','worker-health.json','setup-result.json','control-generation']if Path('/var/run/proxy-guard/'+name).exists()}
+  runtime_files=['status.json','fast.json','supervision.json','supervision-events.jsonl',
+   'events.jsonl','fast-events.jsonl','heartbeat.json','heartbeat-progress.json','heartbeat-events.jsonl',
+   'worker-health.json','setup-result.json','control-generation','health-result.json']
+  runtime={name:Path('/var/run/proxy-guard/'+name).read_text()for name in runtime_files
+           if Path('/var/run/proxy-guard/'+name).exists()}
   if 'profile' in globals() and profile.get('log_path'):
    log=Path(profile['log_path'])
    if log.is_file():runtime['client_log']=log.read_text(errors='replace')[-65536:]

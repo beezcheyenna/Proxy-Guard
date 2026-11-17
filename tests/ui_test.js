@@ -7,15 +7,29 @@ let applyResult = { ok: true };
 let diagnosticHeaders = [
     {name:'x-pghb-delivery-rate', value:'000'}, {name:'x-pghb-unknown', value:'<b>literal</b>'}
 ];
-let delayedStatus = null, delayedLogs = null;
+let delayedStatus = null, delayedLogs = null, delayedCredential = null;
+let credential = {ok:true, enabled:false}, rotation = {ok:false};
+const rotateInputs = [];
 let logs = { entries: [{ level: 'error', time: 1, message: '<img onerror=bad()>' }] };
 const calls = [], fields = [], notifications = [];
 const indicators = new Set();
-const declarations = [];
+const declarations = [], statusArgs = [];
 let modal;
-const rpc = { declare: spec => { declarations.push(spec); return async () => {
+const rpc = { declare: spec => { declarations.push(spec); return async (...args) => {
     calls.push(spec.method);
-    if (spec.method === 'status' && delayedStatus) await delayedStatus;
+    if (spec.method === 'status') {
+        statusArgs.push(args);
+        if (delayedStatus) await delayedStatus;
+    }
+    if (spec.method === 'api_credentials') {
+        const snapshot = credential;
+        if (delayedCredential) await delayedCredential;
+        return snapshot;
+    }
+    if (spec.method === 'api_rotate_uuid') {
+        rotateInputs.push(args[0]);
+        return rotation;
+    }
     if (spec.method === 'logs' && delayedLogs) {
         const snapshot = logs;
         await delayedLogs;
@@ -30,10 +44,25 @@ const rpc = { declare: spec => { declarations.push(spec); return async () => {
     if (spec.method === 'run_diagnostics') return {ok:true, diagnostics:{ok:true, http_code:200, headers:diagnosticHeaders}};
     return { ok: true };
 }; }};
+let elementsCreated = 0, textWrites = 0;
 function E(tag, attrs={}, children=[]) {
+    elementsCreated++;
     const listeners = {};
-    return { tag, attrs, children, textContent: '', className: attrs.class || '', classList:{add(){}},querySelectorAll(){return[];},
-        replaceChildren(...items) { this.children=items; this.textContent=''; },
+    return { tag, attrs, children, className: attrs.class || '', classList:{add(){}},querySelectorAll(){return[];},
+        get childNodes() { return this.children; },
+        get textContent() { return this.children.map(child => child?.textContent ?? child).join(''); },
+        set textContent(value) { textWrites++; this.children=value ? [String(value)] : []; },
+        removeChild(item) {
+            const index = this.children.indexOf(item);
+            assert(index >= 0);
+            this.children.splice(index,1);
+        },
+        insertBefore(item, reference) {
+            if (this.children.includes(item)) this.removeChild(item);
+            const index = reference === null ? this.children.length : this.children.indexOf(reference);
+            assert(index >= 0);
+            this.children.splice(index,0,item);
+        },
         addEventListener(type, handler) { (listeners[type] ||= []).push(handler); },
         dispatchEvent(event) { for (const handler of listeners[event.type] || []) handler(event); }
     };
@@ -58,8 +87,10 @@ const i18nSource = fs.readFileSync(root+'/package/root/www/luci-static/resources
 const pgI18n = new Function('baseclass','_','E',i18nSource)({extend:x=>x},gettext,E);
 const source = fs.readFileSync(root + '/package/root/www/luci-static/resources/view/proxy-guard/overview.js', 'utf8');
 const pollers = [];
-const pgSetup={attach:async()=>{},begin:()=>{},open:async()=>{},restorePrevious:async()=>{}};
-const screen = new Function('view','form','rpc','poll','ui','uci','E','_','pgI18n','pgSetup',source)({ extend:x=>x },form,rpc,{ add(fn,interval){pollers.push({fn,interval});} },ui,uci,E,gettext,pgI18n,pgSetup);
+const document = E('document');
+document.hidden = false;
+const pgSetup={attach:async()=>{},begin:()=>{},open:async()=>{},restorePrevious:async()=>{},errorMessage:pgI18n.runtime};
+const screen = new Function('view','form','rpc','poll','ui','uci','E','_','pgI18n','pgSetup','document',source)({ extend:x=>x },form,rpc,{ add(fn,interval){pollers.push({fn,interval});} },ui,uci,E,gettext,pgI18n,pgSetup,document);
 (async () => {
     for (const name of ['self_heal','self_heal_stale','self_heal_cooldown','self_heal_limit','self_heal_window','udp_check','udp_server','udp_port','udp_query','udp_timeout']) assert(source.includes("'"+name+"'"),name);
     screen.lastStatus={version:'0.1.14',phase:'blocked',enforcement:'blocked',reason:'private-password',exit_check:{observed:'203.0.113.222'},udp_probe:{enabled:true,ok:false},supervision:{resources:{identity:'secret-pid',rss_kib:123,cpu_percent:2,log_bytes:55}}};
@@ -73,9 +104,53 @@ const screen = new Function('view','form','rpc','poll','ui','uci','E','_','pgI18
     await screen.refresh();
     assert(screen.statusBox.className.includes('danger'),'initial RPC failure still renders the page and starts retries');
     assert.deepStrictEqual(pollers.map(p=>p.interval),[1,5]);
+    assert.strictEqual(fields.find(field=>field.name==='resource_monitor').default,'0','resource use defaults to unchecked');
     fail=false;
     pollers[0].fn(); await screen.statusRequest; await screen.refreshLogs();
+    assert.deepStrictEqual(declarations.find(s=>s.method==='status').params,['overview']);
+    assert.deepStrictEqual(statusArgs.at(-1),[true],'the automatic poll requests a live overview');
+    await screen.showDiagnostics();
+    assert.deepStrictEqual(statusArgs.at(-1),[false],'opening diagnostics requests full live status');
     assert(declarations.filter(s=>['status','logs'].includes(s.method)).every(s=>s.nobatch),'logs cannot hold up status in the HTTP batcher');
+    const statusRow = label => screen.statusBox.children.find(node =>
+        node?.attrs?.class === 'pg-status-row' && node.children[0].children[0] === gettext(label));
+    const labelValue = label => statusRow(label).children[1].children[0];
+    const blockedState = {
+        enabled:true, phase:'blocked', mode:'guard', enforcement:'blocked',
+        udp_probe:{enabled:true, skipped:true, code:'http_failed'}, block_reasons:['api'],
+        fast_watch:{enabled:true, phase:'normal', log_watch:{enabled:true, pending:true, verifying:true, available:false}}
+    };
+    screen.updateStatus(blockedState);
+    assert.equal(labelValue('UDP proxy path check'),gettext('UDP check skipped because HTTPS did not pass'));
+    assert.equal(labelValue('Proxy client runtime log'),gettext('Verifying proxy services and reachability after a log gap'));
+    assert(labelValue('Access recovery').includes(gettext('Waiting for client startup and configured services to recover')));
+    screen.updateStatus({...blockedState,fast_watch:null,udp_probe:{enabled:true}});
+    assert.equal(labelValue('UDP proxy path check'),gettext('No completed checks yet'));
+    assert.equal(labelValue('Access recovery'),gettext('Waiting for timed API blocks to expire or be canceled'));
+    screen.updateStatus({...blockedState,fast_watch:null,check_mode:'public',probe_waiting:'heartbeat',
+        heartbeat:{probing:true}});
+    assert.equal(labelValue('Current protection reason'),gettext('API timed block is active'));
+    assert.equal(labelValue('Active block reasons'),gettext('Timed API block'));
+    screen.updateStatus({...blockedState,fast_watch:{enabled:true,phase:'sensitive'},
+        heartbeat:{probing:true}});
+    assert.equal(labelValue('Access recovery'),gettext('Waiting for timed API blocks to expire or be canceled'));
+    screen.updateStatus({...blockedState,fast_watch:null,schedule:{enabled:true,active:true},
+        probe_running:true});
+    assert.equal(labelValue('Current protection reason'),gettext('Scheduled protection active'));
+    screen.updateStatus({...blockedState,fast_watch:{lease_write:{result:'busy',lock_wait_ms:320}},
+        check_mode:'public',sampled_at:149,heartbeat:{started_at:148,last_success_at:147,next_probe:150},
+        permit:{verified:true,remaining_seconds:9},api:{enabled:true,count:1,remaining:8}});
+    for (const label of ['Last probe attempt','Last successful check','Probe activity','Status sampled at',
+        'Firewall rules','Health permit remaining','Local control API'])
+        assert.strictEqual(statusRow(label),undefined,label+' must be absent from the overview');
+    assert.equal(labelValue('Firewall update'),gettext('Firewall busy; retrying the permit update'));
+    assert.deepStrictEqual(screen.diagnosticData().permit.fast,
+        {remaining_seconds:null,commit:'busy',lock_wait_ms:320,attempt_ms:null});
+    screen.updateStatus({...blockedState,fast_watch:{enabled:true,log_watch:{enabled:true,pending:true,
+        readiness:'rule_read_failed',available:false}},udp_probe:{enabled:true,ok:false,milliseconds:4}});
+    assert.equal(labelValue('UDP proxy path check'),gettext('Failed')+' · \u20664 ms\u2069');
+    assert(labelValue('Proxy client runtime log').includes(gettext('Proxy forwarding rules could not be verified')));
+    screen.updateStatus(status);
     const formNode=layout.children.find(n=>n.tag==='form');
     const heading=layout.children.find(n=>n.tag==='h2');
     const description=layout.children.find(n=>n.attrs&&n.attrs.class==='cbi-map-descr');
@@ -137,6 +212,9 @@ const screen = new Function('view','form','rpc','poll','ui','uci','E','_','pgI18
     assert(screen.logBox.textContent.includes(loggedUuid));
     assert(screen.checkLogBox.textContent.includes('<img onerror=bad()>'));
     assert(screen.logWarning.textContent.includes('2'));
+    const logWrites = textWrites;
+    await screen.refreshLogs();
+    assert.equal(textWrites,logWrites,'an identical log reply leaves the displayed text alone');
     let releaseOldLogs;
     delayedLogs = new Promise(resolve=>{releaseOldLogs=resolve;});
     const oldLogRequest = screen.refreshLogs();
@@ -163,6 +241,33 @@ const screen = new Function('view','form','rpc','poll','ui','uci','E','_','pgI18
     }
     assert.equal(fields.find(f=>f.name==='exit_provider').default,'public');
     assert.equal(fields.find(f=>f.name==='exit_check').default,'0');
+    const uuidWidget=fields.find(f=>f.name==='_api_uuid').renderWidget();
+    const uuidButtons=uuidWidget.children.filter(node=>node.tag==='button');
+    assert.deepStrictEqual(uuidButtons.map(node=>node.textContent),[gettext('Copy UUID'),gettext('Replace UUID')]);
+    await screen.refreshApiCredentials();
+    assert(uuidButtons[1].disabled,'replacement is disabled when the API has no UUID');
+    const oldUuid='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
+    const nextUuid='bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
+    credential={ok:true, enabled:true, uuid:oldUuid};
+    await screen.refreshApiCredentials();
+    assert(!uuidButtons[1].disabled);
+    let releaseCredential;
+    delayedCredential=new Promise(resolve=>{releaseCredential=resolve;});
+    const oldRead=screen.refreshApiCredentials();
+    delayedCredential=null;
+    rotation=credential={ok:true, enabled:true, uuid:nextUuid};
+    const replacing=uuidButtons[1].attrs.click();
+    uuidButtons[1].attrs.click();
+    assert(uuidButtons[1].disabled && screen.apiUuidField.value==='');
+    await replacing;
+    releaseCredential(); await oldRead;
+    assert.deepStrictEqual(rotateInputs,[oldUuid],'a single action sends the currently shown UUID');
+    assert.equal(screen.apiUuidField.value,nextUuid,'a delayed read cannot restore a replaced UUID');
+    assert.equal(screen.apiUuidHint.textContent,gettext('API UUID replaced'));
+    rotation={ok:false};
+    await uuidButtons[1].attrs.click();
+    assert.equal(screen.apiUuidField.value,nextUuid,'failed replacement re-reads the live credential');
+    assert(notifications.pop()[1].textContent.includes(gettext('Cannot replace the API UUID')));
     const apiEndpoint=fields.find(f=>f.name==='diagnostics_enabled');
     assert.equal(apiEndpoint.default,'0');
     assert.deepStrictEqual(apiEndpoint.choices.map(choice=>choice[0]),['0','1']);
@@ -184,7 +289,6 @@ const screen = new Function('view','form','rpc','poll','ui','uci','E','_','pgI18
         exit_check:{enabled:true,attempted:true,outcome:'timeout',mismatch_pending:false},
         cf_event:{observed:'203.0.113.80',colo:'OLD'}});
     const statusText=JSON.stringify(screen.statusBox.children);
-    assert(statusText.includes(gettext('Local control API')));
     assert(!fields.some(field=>field.name==='_api_summary'));
     assert(statusText.includes(gettext('Exit IPv4 lookup timed out')) && statusText.includes(gettext('Passed')));
     assert(!statusText.includes('203.0.113.80') && !statusText.includes('OLD'));
@@ -287,10 +391,27 @@ const screen = new Function('view','form','rpc','poll','ui','uci','E','_','pgI18
     delete status.supervision.resources.cpu_basis;
     await screen.refresh();
     assert(!JSON.stringify(screen.statusBox).includes('1.6%'),'legacy samples cannot be presented as whole-system CPU');
-    for (const [heartbeat,expected] of [[{enabled:true,allowed:true,last_ok:true,checked_at:1},'Passed'],[{enabled:true,allowed:false,last_ok:true,checked_at:1},'Awaiting verification'],[{enabled:true,allowed:false,last_ok:false,checked_at:1},'Failed']]) {
-        status={phase:'healthy',enforcement:'allowing',check_mode:'public',heartbeat,probes:[],last_probe_at:1};await screen.refresh();
-        const row=screen.statusBox.children.find(item=>JSON.stringify(item).includes(gettext('Latest connectivity check')));
-        assert(JSON.stringify(row).includes(gettext(expected)),'official HTTPS summary follows the actual heartbeat result');
+    for (const [lastOk,expected] of [[true,'Passed'],[false,'Failed']]) {
+        status={enabled:true,phase:'recovering',enforcement:'blocked',check_mode:'public',last_probe_at:30,
+            last_attempt_at:29,last_success_at:28,udp_probe:{enabled:true,ok:false},
+            heartbeat:{enabled:true,allowed:false,last_ok:lastOk,started_at:22,checked_at:24,last_success_at:lastOk?24:19}};
+        await screen.refresh();
+        const localized = seconds=>new Date(seconds*1000).toLocaleString();
+        assert.deepStrictEqual(statusRow('Latest connectivity check').children[1].children,[gettext(expected)+' · '+localized(24)]);
+        assert.deepStrictEqual(statusRow('UDP proxy path check').children[1].children,[gettext('Failed')+' · \u20660 ms\u2069']);
+        assert.equal(screen.statusBox.children[0].children[0],gettext('Internet access blocked'));
+    }
+    for (const checkMode of ['public','web']) {
+        status={enabled:true,phase:'blocked',enforcement:'blocked',check_mode:checkMode,mode:'guard',
+            last_probe_at:24,last_probe_ok:false,last_connectivity_ok:true,
+            heartbeat:{enabled:true,allowed:false,last_ok:false,connectivity_ok:true,checked_at:24},
+            exit_check:{enabled:true,outcome:'mismatch',observed:'203.0.113.7',expected:'203.0.113.8'},
+            permit:{verified:true,remaining_seconds:0}};
+        await screen.refresh();
+        assert(statusRow('Latest connectivity check').children[1].children[0].startsWith(gettext('Passed')),
+            'a policy failure after valid HTTPS must preserve the connectivity success');
+        assert(statusRow('Observed proxy exit').children[1].children[0].includes(gettext('Exit IPv4 differs from the expected address')));
+        assert.equal(screen.statusBox.children[0].children[0],gettext('Internet access blocked'));
     }
     status={phase:'disabled',enforcement:'off',stale:false}; await screen.refresh();
     assert(screen.statusBox.className.includes('notice'));
@@ -344,7 +465,7 @@ const screen = new Function('view','form','rpc','poll','ui','uci','E','_','pgI18
     }
     status={phase:'disabled',enforcement:'off',stale:false};
     logs={ok:false,error:'backend logs failed'}; await screen.refresh();
-    assert(screen.logBox.textContent.includes('backend logs failed'));
+    assert.strictEqual(screen.logBox.textContent, '无法读取插件日志。');
     assert(screen.statusBox.className.includes('notice'),'log errors cannot replace valid status');
     let releaseLogs;
     delayedLogs=new Promise(resolve=>{releaseLogs=resolve;});
@@ -356,7 +477,7 @@ const screen = new Function('view','form','rpc','poll','ui','uci','E','_','pgI18
     let releaseStatus;
     delayedStatus=new Promise(resolve=>{releaseStatus=resolve;});
     calls.length=0;
-    screen.statusUpdatedAt=performance.now()-6000;
+    screen.statusWarningAt=performance.now()-1000;
     pollers[0].fn(); pollers[0].fn();
     assert.deepStrictEqual(calls,['status'],'slow status requests must not overlap or build up');
     assert(screen.statusBox.className.includes('danger'));
@@ -364,7 +485,53 @@ const screen = new Function('view','form','rpc','poll','ui','uci','E','_','pgI18
     const waitingStatus=screen.statusRequest;
     status={phase:'healthy',enforcement:'allowing'}; delayedStatus=null; releaseStatus(); await waitingStatus;
     assert(screen.statusBox.className.includes('notice'),'a fresh response automatically restores the status display');
-    assert(JSON.stringify(screen.statusBox).includes('状态每秒自动刷新'));
+    calls.length=0;
+    document.hidden=true;
+    document.dispatchEvent({type:'visibilitychange'});
+    for (const {fn} of pollers) fn();
+    assert.deepStrictEqual(calls,[],'automatic overview requests pause while the page is hidden');
+    status={phase:'healthy',enforcement:'allowing',mode:'guard',check_mode:'public',
+        schedule:{enabled:true,start:'05:59:58',finish:'06:00:50',timezone:'UTC+08:00'},
+        fast_watch:{enabled:true,phase:'sensitive',stable_elapsed:56,stable_required:60}};
+    screen.statusWarningAt=performance.now()-1000;
+    document.hidden=false;
+    document.dispatchEvent({type:'visibilitychange'});
+    assert.deepStrictEqual(calls,['status'],'returning to the page requests status immediately');
+    assert.equal(screen.statusBox.textContent,gettext('Awaiting verification'),
+        'an intentional pause must not show a delay warning on return');
+    await screen.statusRequest;
+    assert(labelValue('Current protection reason').includes('56/60'));
+    const scheduleRow=statusRow('Schedule');
+    const reasonRow=statusRow('Current protection reason');
+    const reasonValue=reasonRow.children[1];
+    const statusHeading=screen.statusBox.children[0];
+    const created=elementsCreated, writes=textWrites;
+    assert(labelValue('Schedule').includes('\u206605:59:58–06:00:50 (UTC+08:00)\u2069'));
+    await screen.refreshStatus();
+    assert.equal(elementsCreated,created,'an identical live reading creates no elements');
+    assert.equal(textWrites,writes,'an identical live reading writes no text');
+    for (const [seconds,probing] of [[57,true],[58,false]]) {
+        const before=textWrites;
+        status={...status,heartbeat:{probing},fast_watch:{...status.fast_watch,stable_elapsed:seconds}};
+        pollers[0].fn();
+        await screen.statusRequest;
+        assert(labelValue('Current protection reason').includes(seconds+'/60'),'official probe activity leaves the live countdown visible');
+        assert.strictEqual(statusRow('Current protection reason').children[1],reasonValue);
+        assert.strictEqual(statusRow('Schedule'),scheduleRow);
+        assert.equal(elementsCreated,created,'the countdown creates no elements');
+        assert.equal(textWrites,before+1,'only the changed countdown text is written');
+    }
+    screen.updateStatus({...status,enforcement:'blocked',block_reasons:['api']});
+    assert.equal(labelValue('Active block reasons'),gettext('Timed API block'));
+    assert.strictEqual(screen.statusBox.children[0],statusHeading);
+    assert.strictEqual(statusRow('Schedule'),scheduleRow);
+    screen.updateStatus(status);
+    assert.strictEqual(statusRow('Active block reasons'),undefined);
+    assert.strictEqual(statusRow('Current protection reason'),reasonRow);
+    assert.deepStrictEqual(calls,['status','status','status','status']);
+    status={...status,check_mode:'web',probe_running:true,fast_watch:{...status.fast_watch,stable_elapsed:59}};
+    await screen.refreshStatus();
+    assert(labelValue('Current protection reason').includes('59/60'),'third-party probe activity leaves the live countdown visible');
     fail=true; await screen.refresh();
     assert(screen.statusBox.textContent.includes('不能据此判断网络已受保护'));
     calls.length=0;await screen.preflight();assert.deepStrictEqual(calls,['preflight'],'draft preflight must never save or apply');

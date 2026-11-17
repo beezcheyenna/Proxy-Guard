@@ -86,10 +86,19 @@ async function checkLocalizedViews(locale, gettext) {
     }
     function E(tag, attrs = {}, children = []) {
         if (!Array.isArray(children)) children = [children];
-        const node = { tag, attrs, children, id:attrs.id, dir:attrs.dir, textContent:'', className:attrs.class || '',
+        const node = { tag, attrs, children, id:attrs.id, dir:attrs.dir, className:attrs.class || '',
+            get childNodes(){return this.children;},
+            get textContent(){return this.children.map(child=>child?.textContent ?? child).join('');},
+            set textContent(value){this.children=value ? [String(value)] : [];},
             value:attrs.value == null ? '' : String(attrs.value), checked:attrs.checked != null,
             disabled:attrs.disabled != null, classList:{add(){}}, addEventListener(){},
-            replaceChildren(...values){this.children=values;this.textContent='';},
+            replaceChildren(...values){this.children=values;},
+            removeChild(value){const index=this.children.indexOf(value);assert(index>=0);this.children.splice(index,1);},
+            insertBefore(value,reference){
+                if(this.children.includes(value))this.removeChild(value);
+                const index=reference===null?this.children.length:this.children.indexOf(reference);
+                assert(index>=0);this.children.splice(index,0,value);
+            },
             appendChild(value){this.children.push(value);return value;},
             hasAttribute(name){return this.attrs[name]!=null;},
             querySelectorAll(selector){return walk(this).slice(1).filter(n => selector === 'input,textarea' && ['input','textarea'].includes(n.tag));} };
@@ -122,7 +131,7 @@ async function checkLocalizedViews(locale, gettext) {
     }};
     const ctx={view:{extend:x=>x},baseclass:{extend:x=>x},form,rpc,ui,poll:{add(){}},
         uci:{load:async()=>{},get:(config,section,key)=>key?draft[key]:draft},
-        E,_:gettext,document:{documentElement:{lang}},window:{location:{pathname:'/admin/services/proxy-guard'}},
+        E,_:gettext,document:{documentElement:{lang},addEventListener(){}},window:{location:{pathname:'/admin/services/proxy-guard'}},
         Date,URL,Blob,TextEncoder,performance,setTimeout:()=>0,clearTimeout:()=>{},
         pgSetup:{attach:async()=>{}}};
     vm.createContext(ctx);
@@ -131,6 +140,10 @@ async function checkLocalizedViews(locale, gettext) {
     const overview=load('package/root/www/luci-static/resources/view/proxy-guard/overview.js');
     const page=await overview.render();await overview.statusRequest;
     assert.equal(page.dir,direction,locale+' main direction');
+    overview.updateStatus({phase:'scheduled',enforcement:'blocked',mode:'guard',check_mode:'public',
+        schedule:{enabled:true,active:true,start:'05:59:58',finish:'06:00:50',timezone:'UTC+08:00'}});
+    const scheduleRow=overview.statusBox.children.find(n=>n.tag==='div' && n.children[0].textContent===gettext('Schedule'));
+    assert(scheduleRow.children[1].textContent.includes('\u206605:59:58–06:00:50 (UTC+08:00)\u2069'),locale+' schedule time direction');
     const labels=['General settings','Protection scope','Connection checks','Scheduled protection','Failure protection and recovery','Plugin health, logs and recovery','Local control API'];
     assert.deepStrictEqual(tabs.map(v=>v[1]),labels.map(gettext),locale+' all settings groups');
     assert(fields.some(f=>f.name==='expected_exit4')&&fields.some(f=>f.name==='schedule_utc_offset'));
@@ -168,9 +181,9 @@ async function checkLocalizedViews(locale, gettext) {
         assert.equal(setup.step,step);
         assert.equal(modal.title,gettext('Protection setup wizard')+' · \u2066'+(step+1)+' / 4\u2069 · '+gettext(titles[step]));
         assert.equal(modal.body[0].dir,direction);
-        assert(!button(step===3?'Save & Apply':'Next').disabled);
+        assert(!button(step===3?'Save & Apply':'Next step').disabled);
         if(step===2){setup.ipv6Mode.value='none';setup.ipv6Acknowledge.checked=true;}
-        if(step<3) await button('Next').attrs.click();
+        if(step<3) await button('Next step').attrs.click();
     }
     assert(rpcCalls.slice(before).every(name=>name==='setup_discover'),locale+' wizard remains draft only');
     setup.setTransaction({id:'test',token:'test-token',owned:true,phase:'confirming',remaining_ms:30000,verification:'blocked'},performance.now());

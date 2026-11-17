@@ -31,7 +31,8 @@
           "raw_parse",
           "test_proxy",
           "run_diagnostics",
-          "api_credentials"
+          "api_credentials",
+          "api_rotate_uuid"
         ]
       }
     }

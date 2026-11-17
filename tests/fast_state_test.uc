@@ -1,4 +1,4 @@
-import { step } from './fast-state.uc';
+import { heartbeat_renewal, step } from './fast-state.uc';
 let n = 0;
 function check(condition, message) {
     if (!condition) die(message);
@@ -51,6 +51,108 @@ check(s.phase=='delay' && s.delay_until==61,'one sensitive network failure block
 o=observation(47); o.probe=46; o.probe_ok=false;
 s=step(c,s,o);
 check(s.delay_until==61,'same failed result must not perpetually restart delay');
+
+c=config();
+o=observation(100); o.tcp=o.udp=o.dns=false;
+s=step(c,null,o);
+for (let t=101;t<=115;t++) {
+    o=observation(t);o.probe=100;o.network_healthy=false;
+    s=step(c,s,o);
+}
+let recovery_trip=s.trip;
+o=observation(116);o.probe=100;o.network_healthy=false;
+o.heartbeat_probe=116;o.heartbeat_ok=false;o.heartbeat_allowed=false;o.heartbeat_inconclusive=true;
+s=step(c,s,o);
+check(s.holding && s.phase=='sensitive' && s.trip==recovery_trip,
+    'unanswered official probe during initial requalification stays blocked and keeps probing');
+o=observation(117);o.probe_ok=false;o.network_healthy=false;
+o.probe_inconclusive=true;o.heartbeat_probe=116;o.heartbeat_ok=false;o.heartbeat_allowed=false;
+s=step(c,s,o);
+check(s.holding && s.phase=='sensitive' && s.trip==recovery_trip,
+    'the corresponding main-worker round does not restart the same hold');
+o=observation(118);o.heartbeat_probe=118;o.heartbeat_ok=true;o.heartbeat_allowed=true;
+s=step(c,s,o);
+check(!s.holding && s.stable_since==118,'a post-timeout success can immediately enter observation');
+o=observation(119);o.probe=118;o.network_healthy=false;
+o.heartbeat_probe=119;o.heartbeat_ok=false;o.heartbeat_allowed=true;o.heartbeat_inconclusive=true;
+s=step(c,s,o);
+check(!s.holding && s.phase=='sensitive' && s.stable_since==118,
+    'one unanswered official probe during observation keeps the prior permit and timer');
+o=observation(120);o.probe_ok=false;o.network_healthy=false;o.probe_inconclusive=true;
+o.heartbeat_probe=119;o.heartbeat_ok=false;o.heartbeat_allowed=true;o.heartbeat_inconclusive=true;
+s=step(c,s,o);
+check(!s.holding && s.phase=='sensitive' && s.stable_since==118,
+    'the corresponding main-worker round preserves open observation');
+let previous_hb={checked_uptime:114.5,expires_uptime:121.5,revoked_at:101};
+let context={stamp:'test',raw_stamp:'cfg',boot:'boot',control:'control',
+    epoch:'epoch',instance:'table',trip:recovery_trip,generation:'fast'};
+let next_hb={stamp:'test',raw_stamp:'cfg',boot:'boot',generation:'control',
+    policy_epoch:'epoch',policy_instance:'table',fast_trip:recovery_trip,fast_generation:'fast',
+    checked_uptime:120,last_success_uptime:120,revoked_at:101,last_ok:true,allowed:true,
+    success_deadline:136,gate_expires_uptime:135,
+    lease_write:{result:'applied',checked_uptime:121.25,expires_uptime:136,gate_expires_uptime:135}};
+let renewed=heartbeat_renewal(previous_hb,next_hb,context,122);
+check(renewed && renewed.expires_uptime==135,
+    'same-incident successful write before the old deadline can supersede the stale mirror');
+for (let change in [
+    {raw_stamp:'next-config'}, {boot:'new-boot'}, {generation:'new-control'},
+    {policy_epoch:'reloaded'}, {policy_instance:'new-table'}, {fast_trip:recovery_trip+1},
+    {fast_generation:'restarted'}, {pending:'revoke'}, {revoked_at:120},
+    {checked_uptime:114.5}, {last_ok:false}, {allowed:false}, {reset_health:true},
+    {success_deadline:134}, {gate_expires_uptime:122},
+    {lease_write:{result:'busy'}},
+    {lease_write:{...next_hb.lease_write,checked_uptime:121.75}}
+]) {
+    check(!heartbeat_renewal(previous_hb,{...next_hb,...change},context,122),
+        'newer view cannot use incompatible or uncommitted evidence: '+sprintf('%J',change));
+}
+check(!heartbeat_renewal(previous_hb,next_hb,context,135),
+    'the renewal cannot outlive its separately bounded gate');
+let watched=json(sprintf('%J',s));
+let timely=observation(122);
+timely.heartbeat_probe=renewed.checked_uptime;timely.heartbeat_ok=renewed.last_ok;
+timely.heartbeat_allowed=renewed.allowed;timely.heartbeat_expiry=renewed.expires_uptime;
+watched=step(c,watched,timely);
+check(!watched.holding && watched.stable_since==118,
+    'a valid independently renewed heartbeat preserves an ongoing stable interval');
+timely.tcp=false;
+watched=step(c,watched,timely);
+check(watched.holding && watched.phase=='delay',
+    'a real local interruption still overrides an independently renewed heartbeat');
+
+let open_observation=json(sprintf('%J',s));
+o=observation(121);o.probe=120;o.network_healthy=false;
+o.heartbeat_probe=121;o.heartbeat_ok=false;o.heartbeat_allowed=false;o.heartbeat_inconclusive=true;
+s=step(c,s,o);
+check(s.holding && s.phase=='delay' && s.delay_until==136,
+    'a threshold revocation before the old permit expires starts the configured hold');
+
+s=open_observation;
+let old_trip=s.trip;
+o.heartbeat_expiry=120;
+s=step(c,s,o);
+check(s.holding && s.phase=='sensitive' && s.delay_until==null &&
+    s.stable_since==null && s.notice=='permit_expired' && s.trip==old_trip,
+    'an unanswered official probe at expiry closes access and immediately keeps verifying');
+o=observation(122);o.probe_ok=false;o.probe_inconclusive=true;o.network_healthy=false;
+o.heartbeat_probe=121;o.heartbeat_ok=false;o.heartbeat_allowed=false;o.heartbeat_inconclusive=true;
+s=step(c,s,o);
+check(s.holding && s.phase=='sensitive' && s.trip==old_trip,
+    'the corresponding late worker observation does not add a delay');
+o=observation(123);o.heartbeat_probe=123;o.heartbeat_ok=true;o.heartbeat_allowed=true;
+s=step(c,s,o);
+check(!s.holding && s.phase=='sensitive' && s.stable_since==123 && s.trip==old_trip,
+    'a fresh result after expiry restores access and starts a new stability period');
+o=observation(124);o.probe=123;o.heartbeat_probe=123;o.heartbeat_ok=true;
+o.heartbeat_allowed=false;o.heartbeat_expiry=124;o.network_healthy=false;
+s=step(c,s,o);
+check(s.holding && s.phase=='sensitive' && s.trip==old_trip && s.delay_until==null,
+    'expiry without a more recent sample also enters immediate requalification');
+o=observation(125);o.probe=123;o.heartbeat_probe=125;o.heartbeat_ok=false;o.heartbeat_allowed=false;
+o.network_healthy=false;
+s=step(c,s,o);
+check(s.holding && s.phase=='delay' && s.delay_until==140,
+    'a confirmed failure during requalification retains the configured delay');
 
 c=config(); c.wait_enabled=false; c.stable_enabled=false;
 o=observation(100); o.tcp=o.udp=o.dns=false;
@@ -204,6 +306,23 @@ o=logged(103,1,false); o.udp=false; s=step(c,s,o);
 check(s.holding && s.phase=='log_wait','completion alone cannot override an absent UDP service');
 s=step(c,s,logged(104,1,false));
 check(s.holding && s.phase=='sensitive' && s.probe_after==104,'all readiness conditions start fresh checks without 15-second delay');
+let waiting_after_log=json(sprintf('%J',s));
+let original_log_trip=waiting_after_log.trip;
+o=logged(105,1,false);o.probe=103;o.network_healthy=false;
+o.heartbeat_probe=105;o.heartbeat_ok=false;o.heartbeat_allowed=false;o.heartbeat_inconclusive=true;
+waiting_after_log=step(c,waiting_after_log,o);
+check(waiting_after_log.holding && waiting_after_log.log_recovery && waiting_after_log.phase=='sensitive' &&
+    waiting_after_log.delay_until==null && waiting_after_log.trip==original_log_trip,
+    'an unanswered official probe after log readiness keeps the gate closed and keeps checking without delay');
+o=logged(106,1,false);o.probe_ok=false;o.probe_inconclusive=true;o.network_healthy=false;
+o.heartbeat_probe=105;o.heartbeat_ok=false;o.heartbeat_allowed=false;
+waiting_after_log=step(c,waiting_after_log,o);
+check(waiting_after_log.holding && waiting_after_log.delay_until==null && waiting_after_log.trip==original_log_trip,
+    'the main-worker view of that timeout keeps the same log recovery');
+o=logged(107,1,false);o.heartbeat_allowed=true;
+waiting_after_log=step(c,waiting_after_log,o);
+check(!waiting_after_log.holding && !waiting_after_log.log_recovery && waiting_after_log.stable_since==107,
+    'the first fresh verified result after the timeout starts open observation');
 s=step(c,s,logged(105,1,false));
 check(!s.holding && s.stable_since==105,'a fresh post-ready success allows traffic for the observation period');
 s=step(c,s,logged(106,2,true));

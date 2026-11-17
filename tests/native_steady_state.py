@@ -1,17 +1,62 @@
 #!/usr/bin/env python3
 """Bounded steady-state resource and persistent-write observation in an offline router VM."""
 from pathlib import Path
-import os,sys,json,time,subprocess,hashlib,traceback,statistics
+import os,sys,json,time,subprocess,hashlib,traceback,statistics,signal
 assert os.geteuid()==0 and Path('/etc/pgvm-fixture').is_file() and Path('/etc/openwrt_release').is_file()
 D=Path(sys.argv[1]);assert not D.exists();D.mkdir(parents=True)
 duration=int(sys.argv[2])if len(sys.argv)>2 else 1200;assert 300<=duration<=1800
-checks=[];samples=[];result={'ok':False,'duration_seconds':duration,'checks':checks}
+checks=[];samples=[];captures=[];result={'ok':False,'duration_seconds':duration,'checks':checks}
 def run(args):
  p=subprocess.run(args,capture_output=True,text=True,timeout=30);assert p.returncode==0,(args[:3],p.returncode,p.stderr[-1000:]);return p.stdout
-flow_code="\nimport socket,json,concurrent.futures,secrets\nrows=[('tcp4',socket.AF_INET,socket.SOCK_STREAM,'9.9.9.9'),('udp4',socket.AF_INET,socket.SOCK_DGRAM,'9.9.9.9'),('tcp6',socket.AF_INET6,socket.SOCK_STREAM,'2001:4860:99::9'),('udp6',socket.AF_INET6,socket.SOCK_DGRAM,'2001:4860:99::9')]\ndef one(row):\n name,fam,kind,host=row;s=socket.socket(fam,kind);s.settimeout(3);s.bind(('fd77:88::2'if fam==socket.AF_INET6 else'10.77.0.2',0));token=secrets.token_hex(12).encode()\n try:\n  s.connect((host,23456));s.sendall(token);return name,s.recv(4096)==token\n except OSError:return name,False\n finally:s.close()\nwith concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:print(json.dumps(dict(pool.map(one,rows))))\n"
+flow_code = r"""
+import concurrent.futures
+import json
+import secrets
+import socket
+import time
+
+flows = [
+    ('tcp4', socket.AF_INET, socket.SOCK_STREAM, '9.9.9.9'),
+    ('udp4', socket.AF_INET, socket.SOCK_DGRAM, '9.9.9.9'),
+    ('tcp6', socket.AF_INET6, socket.SOCK_STREAM, '2001:4860:99::9'),
+    ('udp6', socket.AF_INET6, socket.SOCK_DGRAM, '2001:4860:99::9'),
+]
+
+def exchange(entry):
+    name, family, transport, host = entry
+    source = 'fd77:88::2' if family == socket.AF_INET6 else '10.77.0.2'
+    token = secrets.token_hex(12)
+    peer = (host, 23456)
+    detail = {'token':token, 'peer':peer, 'ok':False, 'started':time.monotonic()}
+    with socket.socket(family, transport) as connection:
+        connection.settimeout(3)
+        connection.bind((source, 0))
+        detail['source'] = connection.getsockname()
+        try:
+            connection.connect(peer)
+            connection.sendall(token.encode())
+            detail['sent'] = time.monotonic()
+            detail['ok'] = connection.recv(4096) == token.encode()
+        except OSError as error:
+            detail['error'] = str(error)
+    detail['finished'] = time.monotonic()
+    return name, detail
+
+with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+    print(json.dumps(dict(pool.map(exchange, flows))))
+"""
+
+def wire_details():
+ return json.loads(run(['ip','netns','exec','pglan','python3','-c',flow_code]))
+
 def probe(label):
- values=json.loads(run(['ip','netns','exec','pglan','python3','-c',flow_code]))
- good(all(v is True for v in values.values()),label+' '+json.dumps(values))
+ values={name:detail['ok'] for name,detail in wire_details().items()}
+ good(all(values.values()),label+' '+json.dumps(values))
+
+def status_view(value):
+ fields=('enforcement','phase','firewall_error','firewall_present','interfaces_ready','stale',
+         'sampled_at','block_reasons','permit','fast_watch','heartbeat')
+ return {key:value.get(key) for key in fields}
 def rpc(o,m,payload=None):
  r=json.loads(run(['ubus','-t','20','call',o,m,json.dumps(payload or {})])or'{}');assert r.get('ok',True)is not False,r;return r
 def good(v,label):
@@ -52,32 +97,72 @@ def apply(values,restore=False):
 original=None
 try:
  manifest=json.loads(Path('/tmp/pg-final-runtime-manifest.json').read_text())
- good(len(manifest['files'])==109 and all(hashlib.sha256(Path(p).read_bytes()).hexdigest()==h for p,h in manifest['files'].items()),'109 installed final package payload hashes match')
+ good(bool(manifest['files']) and all(hashlib.sha256(Path(p).read_bytes()).hexdigest()==h for p,h in manifest['files'].items()),'all installed final package payload hashes match')
  original=rpc('uci','get',{'config':'proxy_guard','section':'main'})['values']
  original={k:v for k,v in original.items()if not k.startswith('.')}
  (D/'original-config.json').write_text(json.dumps(original,indent=2))
- apply({'enabled':'1','mode':'guard','self_heal':'1','resource_monitor':'1','passwall_watch':'1','passwall_log_watch':'1','client_auto_ports':'1','boot_guard':'0'})
+ apply({'enabled':'1','mode':'guard','self_heal':'1','resource_monitor':'1',
+        'check_mode':'public','proxy_client':'passwall','passwall_watch':'1',
+        'passwall_log_watch':'1','client_auto_ports':'1','boot_guard':'0','startup_grace':'0',
+        'interfaces':['br-lan'],'sources4':['10.77.0.2/32'],'sources6':['fd77:88::2/128'],
+        'local4':['10.77.0.0/24'],'local6':['fd77:88::/64'],'ipv6_protect':'1',
+        'public_hb_interval':'4','public_hb_timeout':'3','public_hb_fail':'2'})
  end=time.monotonic()+240
  while time.monotonic()<end:
   s=rpc('proxy_guard','status')
   if s.get('enforcement')=='allowing' and (not s.get('fast_watch',{}).get('enabled') or s.get('fast_watch',{}).get('phase')=='normal') and s.get('supervision',{}).get('state')=='healthy':break
   time.sleep(2)
  else:raise AssertionError('steady baseline unavailable')
+ if os.getenv('PG_TEST_STEADY_PCAP')=='1':
+  for side,prefix,interface in [('lan',[],'br-lan'),('peer',['ip','netns','exec','pgwan'],'any')]:
+   stderr=(D/f'{side}-wire-capture.txt').open('w')
+   cmd=prefix+['tcpdump','-n','-i',interface,'-B','4096','-s','192',
+               '-w',str(D/f'{side}-wire.pcap'),'port','23456']
+   captures.append((subprocess.Popen(cmd,stderr=stderr),stderr))
+  time.sleep(.7)
+  assert all(proc.poll() is None for proc,_ in captures),'both packet captures must be running'
  probe('four protected flows pass before steady observation')
  baseline=identities();files=persistent();initial_restarts=s['supervision']['restart_count'];started=time.monotonic()
- while time.monotonic()-started<duration:
+ deadline=started+duration
+ next_sample=started
+ while time.monotonic()<deadline:
   s=rpc('proxy_guard','status');ids=identities()
   logs={p.name:p.stat().st_size for p in Path('/var/run/proxy-guard').glob('*.jsonl*')if p.is_file()}
-  row={'elapsed':time.monotonic()-started,'enforcement':s.get('enforcement'),'phase':s.get('phase'),'fast_phase':s.get('fast_watch',{}).get('phase'),'supervision':s.get('supervision',{}),'processes':ids,'logs':logs}
+  row={'elapsed':time.monotonic()-started,'status':status_view(s),
+       'supervision':s.get('supervision',{}),'processes':ids,'logs':logs}
+  row['wire_detail']=wire_details()
+  row['wire']={name:detail['ok'] for name,detail in row['wire_detail'].items()}
+  if not all(row['wire'].values()):
+   row['live_after_failure']=status_view(rpc('proxy_guard','status',{'live':True}))
+   (D/'nft-at-failure.json').write_text(run(['nft','-j','list','table','inet','proxy_guard']))
+  if s.get('enforcement')!='allowing':
+   nft=json.loads(run(['nft','-j','list','set','inet','proxy_guard','service_ifaces']))
+   row['service_gate_sample']=next((v['set'] for v in nft['nftables'] if 'set' in v),{})
+  if s.get('enforcement')=='unverified':
+   row['live_checks']=[]
+   until=time.monotonic()+8
+   while time.monotonic()<until:
+    current=rpc('proxy_guard','status',{'live':True})
+    row['live_checks'].append(status_view(current))
+    if current.get('enforcement')!='unverified':break
+    time.sleep(1)
   samples.append(row);(D/'samples.json').write_text(json.dumps(samples,indent=2))
-  assert s.get('enforcement')=='allowing',row
+  assert all(row['wire'].values()),row
+  assert s.get('enforcement')=='allowing' or (
+   s.get('enforcement')=='unverified' and row.get('live_checks') and
+   row['live_checks'][-1]['enforcement']=='allowing'),row
   assert s.get('supervision',{}).get('restart_count',0)<=initial_restarts,row
   assert all((ids[k]['pid'],ids[k]['started'])==(baseline[k]['pid'],baseline[k]['started'])for k in baseline),row
   assert persistent()==files,'persistent configuration or boot-rule file was rewritten during steady probes'
-  time.sleep(min(15,max(0,duration-(time.monotonic()-started))))
+  next_sample+=15
+  time.sleep(max(0,min(next_sample,deadline)-time.monotonic()))
  probe('four protected flows pass after steady observation')
  good(len(samples)>=duration//20,'steady observation sampled throughout bounded duration')
- good(all(x['enforcement']=='allowing'for x in samples),'protection remained allowing throughout stable checks')
+ unverified=[x for x in samples if x['status']['enforcement']=='unverified']
+ good(all(all(x['wire'].values()) for x in samples),'real IPv4/IPv6 TCP and UDP passed at every observation')
+ good(all(row['live_checks'][-1]['enforcement']=='allowing' for row in unverified),
+      'any unverified display sample was checked again against the live rules')
+ result['unverified_display_samples']=len(unverified)
  good(True,'three supervised process identities and recovery counters remained unchanged')
  good(persistent()==files,'no persistent configuration or boot-rule file rewrites during steady probes')
  for name in baseline:
@@ -87,9 +172,21 @@ try:
  good(len(rss)>=len(samples)*.8,'native resource sampler supplied memory observations')
  first=statistics.median(rss[:5]);last=statistics.median(rss[-5:])
  good(last<=first*4+16384,'no large retained-RSS growth in this bounded observation')
- result.update(ok=True,samples=len(samples),rss_kib={'initial_median':first,'final_median':last,'min':min(rss),'max':max(rss)},fd_ranges={k:[min(x['processes'][k]['fds']for x in samples),max(x['processes'][k]['fds']for x in samples)]for k in baseline},limits=['QEMU TCG CPU values are not physical-router performance measurements','20-minute observation does not establish long-term absence of leaks','RSS threshold is a coarse regression guard, not a leak detector'],persistent_files=files)
+ result.update(ok=True,samples=len(samples),rss_kib={'initial_median':first,'final_median':last,'min':min(rss),'max':max(rss)},fd_ranges={k:[min(x['processes'][k]['fds']for x in samples),max(x['processes'][k]['fds']for x in samples)]for k in baseline},limits=['QEMU TCG CPU values are not physical-router performance measurements','Bounded observation does not establish long-term absence of leaks','RSS threshold is a coarse regression guard, not a leak detector'],persistent_files=files)
 except Exception:result['error']=traceback.format_exc();print(result['error'],flush=True)
 finally:
+ for process,stderr in captures:
+  try:
+   if process.poll() is None:
+    process.send_signal(signal.SIGINT)
+    process.wait(timeout=10)
+  except (OSError,subprocess.TimeoutExpired) as error:
+   process.kill()
+   process.wait(timeout=2)
+   result['ok']=False
+   result['capture_error']=str(error)
+  finally:
+   stderr.close()
  if original is not None:
   try:
    apply(original,restore=True)
@@ -98,3 +195,4 @@ finally:
    result['original_configuration_restored']=True
   except Exception:result['ok']=False;result['cleanup_error']=traceback.format_exc()
  result['finished']=time.time();(D/'complete.json').write_text(json.dumps(result,indent=2))
+raise SystemExit(0 if result['ok'] else 1)

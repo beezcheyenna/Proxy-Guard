@@ -1,6 +1,23 @@
 # Changelog
 
+[English](CHANGELOG.md) · [简体中文](CHANGELOG.zh-CN.md) · [日本語](CHANGELOG.ja.md) · [Русский](CHANGELOG.ru.md) · [فارسی](CHANGELOG.fa.md)
+
 [Home](../README.md) · [User guide](USER-GUIDE.en.md)
+
+## 1.0.0 (unreleased)
+
+### r15
+
+- The overview shows Internet access and the current protection reason. It reads the router’s status once a second while visible, pauses in the background, and refreshes immediately when the tab becomes visible again. Resource usage is off on new installs and after restoring defaults.
+- Select **Replace UUID** beside **Copy UUID** in the local API tab. The previous UUID expires immediately. Active timed blocks keep their original expiry and can be cancelled with the new UUID.
+- When an official HTTPS check times out while an access permit is still valid, Proxy Guard can retry through the same local proxy. A confirmed outage or a confirmed exit IPv4 mismatch still triggers protection.
+- Checks run before a scheduled block ends. With a recent healthy result and all other block reasons cleared, access can resume at the scheduled end.
+- Changes to the check interval take effect in the running monitor. Changing the SOCKS connection, expected exit or protection scope runs a fresh check.
+- Event log write failures produce a separate warning. If the monitored proxy log loses its startup record, recovery waits for the required services and a new successful check.
+- A brief firewall lock wait can be retried before the next network check. Regular renewals change scheduled rules less often. A delayed permit update uses the expiry of that check result.
+- Settings recovery is more reliable after an interrupted confirmation or package change. If an automatically detected IPv6 prefix changes, the status asks you to review the protected range.
+
+<a id="release-history"></a>
 
 ## 1.0.0
 

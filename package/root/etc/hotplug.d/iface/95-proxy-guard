@@ -16,14 +16,8 @@ if [ -z "$DEVICE" ]; then
 fi
 case "$DEVICE" in ''|*[!a-zA-Z0-9_.-]*) exit 0 ;; esac
 [ ! -e /var/run/proxy-guard/stopped ] && [ ! -e /var/run/proxy-guard/removing ] || exit 0
-[ "$(uci -q get proxy_guard.main.enabled)" = 1 ] || exit 0
-[ "$(uci -q get proxy_guard.main.mode)" = guard ] || exit 0
-set -f
-for pg_device in $(uci -q get proxy_guard.main.interfaces); do
-    if [ "$pg_device" = "$DEVICE" ]; then
-        # A busy worker safely retries from its next ordinary tick.
-        /usr/libexec/proxy-guard try_apply >/dev/null 2>&1 || :
-        break
-    fi
-done
+if lua /usr/lib/proxy-guard/config-query.lua ingress "$DEVICE"; then
+    # A busy worker safely retries from its next ordinary tick.
+    /usr/libexec/proxy-guard try_apply >/dev/null 2>&1 || :
+fi
 exit 0

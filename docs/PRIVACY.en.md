@@ -16,7 +16,7 @@ Process, socket, interface and client-log monitoring reads local information. Th
 
 The plugin stores its UCI settings, confirmation/rollback state, runtime status, events and check logs. Runtime logs normally reside in RAM and are lost on reboot; separately configured persistent or remote system logging may retain or forward them.
 
-The API UUID is stored in runtime memory and regenerated on reboot if the API is enabled. The UUID is included in authenticated API responses and in event logs visible to plugin administrators. The heartbeat request to the external service carries its own diagnostic nonce when applicable.
+The API UUID is stored in runtime memory. Use **Replace UUID** in LuCI to renew it immediately. Rebooting with the API enabled also generates a new UUID. The UUID is included in authenticated API responses and in event logs visible to plugin administrators. The heartbeat request to the external service carries its own diagnostic nonce when applicable.
 
 ## Sharing reports and screenshots
 
@@ -24,7 +24,7 @@ Share redacted evidence when reporting ordinary issues. Keep unpatched vulnerabi
 
 Check IP addresses, domains, account names, device IDs, tokens, SOCKS authentication, panel and subscription URLs, query parameters, Cookies, Authorization headers, HAR files and private keys before sharing. Documentation can use `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` and `2001:db8::/32` as example networks.
 
-The README screenshots use the actual interface with example values for the client name, addresses, time, resource usage and log entries. They are illustrations, not measurements of a user's deployment or proof of client compatibility. See the [compatibility notes](COMPATIBILITY.en.md) for supported configurations. Do not copy placeholder addresses into a working configuration.
+The README and installation guide show LuCI in an isolated test environment. The addresses and log entries come from the test setup. The API credential is masked. See the [compatibility notes](COMPATIBILITY.en.md) for supported configurations. Do not copy placeholder addresses into a working configuration.
 
 ## Protecting configuration and keys
 

@@ -5,7 +5,9 @@ import json,subprocess,time,ipaddress,traceback,sys
 client=sys.argv[1]if len(sys.argv)>1 else'passwall'
 assert client in ['passwall','passwall2','openclash','nikki','homeproxy']
 assert Path('/etc/pgvm-fixture').is_file() and Path('/.proxy-guard-test-root').is_file()
-Q=Path('/tmp/pg-native-scope');Q.mkdir()
+output=Path('/mnt/pg-evidence')
+Q=output/'native-scope' if output.is_mount() else Path('/tmp/pg-native-scope')
+Q.mkdir()
 backup={str(p):p.read_bytes()for p in [Path('/etc/config/network'),Path('/etc/config/firewall'),Path('/etc/config/proxy_guard')]}
 checks=[];owned=[];sid=None
 def run(a,check=True,timeout=75):

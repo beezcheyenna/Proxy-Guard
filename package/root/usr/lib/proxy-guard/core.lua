@@ -1,6 +1,7 @@
 -- Pure configuration, state and firewall policy; no network or filesystem effects.
 local M = {}
 M.VERSION = '1.0.0'
+M.FAST_LEASE_SECONDS = 6
 local official_host = 'hb.pghb.app'
 local official_url = 'https://' .. official_host .. '/'
 
@@ -112,6 +113,15 @@ local function network_bits(value,family)
     return bits,tonumber(mask) or #bits
 end
 
+function M.covers_network(outer,inner,family)
+    if not M.cidr(outer,family) or not M.cidr(inner,family) then return false end
+    local a,abits=network_bits(outer,family)
+    local b,bbits=network_bits(inner,family)
+    if abits>bbits then return false end
+    for i=1,abits do if a[i]~=b[i] then return false end end
+    return true
+end
+
 local function full_exemption(values,family)
     -- A prefix trie normalizes host bits, overlaps and compressed IPv6, then
     -- merges sibling prefixes. Include automatically preserved ranges too.
@@ -170,6 +180,7 @@ function M.config(raw)
         interfaces = list(raw.interfaces or {'br-lan'}),
         sources4 = networks(raw.sources4 or {'192.0.2.0/24'},4,'保护 IPv4'),
         ipv6_protect = raw.ipv6_protect~='0' and raw.ipv6_protect~=false,
+        ipv6_scope_mode = raw.ipv6_scope_mode or 'manual',
         sources6 = (raw.ipv6_protect=='0' or raw.ipv6_protect==false) and {} or networks(raw.sources6 or {'::/0'},6,'保护 IPv6'),
         local4 = networks(raw.local4 or {'192.0.2.0/24','198.51.100.0/24','10.20.0.0/24'},4,'局域网 IPv4'),
         local6 = networks(raw.local6 or {'fd00::/64'},6,'局域网 IPv6'),
@@ -186,7 +197,7 @@ function M.config(raw)
         self_heal_cooldown = number(raw.self_heal_cooldown,60,30,3600,'自动恢复冷却秒数'),
         self_heal_limit = number(raw.self_heal_limit,3,1,10,'自动恢复次数上限'),
         self_heal_window = number(raw.self_heal_window,600,60,3600,'自动恢复统计窗口'),
-        resource_monitor = raw.resource_monitor == nil or raw.resource_monitor == '1' or raw.resource_monitor == true,
+        resource_monitor = raw.resource_monitor == '1' or raw.resource_monitor == true,
         udp_check = raw.udp_check == '1' or raw.udp_check == true,
         udp_server = raw.udp_server or '',
         udp_port = number(raw.udp_port,53,1,65535,'UDP 检查端口'),
@@ -215,6 +226,7 @@ function M.config(raw)
         proxy_ports = {}, dns_ports = {}, targets = {}
     }
     assert(c.check_mode=='web' or c.check_mode=='public','Choose one connection check mode: web or public')
+    assert(c.ipv6_scope_mode=='manual' or c.ipv6_scope_mode=='detected','IPv6 范围来源无效')
     assert(raw.api_enabled==nil or raw.api_enabled=='0' or raw.api_enabled=='1' or type(raw.api_enabled)=='boolean','Invalid API switch')
     assert(c.api_default_seconds<=c.api_max_seconds,'API default duration exceeds maximum')
     assert(({text=true,public=true})[c.exit_provider],'Invalid exit verification provider')
@@ -322,7 +334,14 @@ function M.config(raw)
     local text_ip=c.exit_check and c.exit_provider=='text'
     local text_budget=text_ip and c.timeout*(c.exit_fallback_url and 2 or 1) or 0
     local ip_budget=not c.exit_check and 0 or text_ip and text_budget or c.public_hb_timeout
-    c.heartbeat_lease=math.max(c.public_hb_interval,c.public_hb_sensitive_interval)+c.public_hb_timeout+text_budget+5
+    -- A fresh SOCKS and TLS handshake must fit as well as the HTTPS response.
+    c.heartbeat_recheck_budget=math.min(3,c.public_hb_timeout)
+    -- Keep enough time to apply a successful result before the old kernel
+    -- lease expires, including a polling tick and a briefly busy fw4 lock.
+    c.heartbeat_commit_reserve=math.max(6,math.min(10,c.public_hb_timeout+4))
+    c.heartbeat_probe_budget=c.public_hb_timeout+c.heartbeat_recheck_budget+text_budget
+    c.heartbeat_lease=math.max(c.public_hb_interval,c.public_hb_sensitive_interval)+
+        c.heartbeat_probe_budget+c.heartbeat_commit_reserve+3
     c.probe_budget=c.timeout*#c.targets+(not c.heartbeat_enabled and ip_budget or 0)+(c.udp_check and c.udp_timeout or 0)
     c.lease_seconds=math.max(30,(c.heartbeat_enabled and c.heartbeat_lease or c.interval)+c.probe_budget+15)
     return c
@@ -386,6 +405,21 @@ function M.initial(c, now)
         blocked=c.enabled and c.mode=='guard', reason=c.enabled and '等待代理启动' or '保护已关闭'}
 end
 
+function M.health_commit_reserve(c)
+    return math.max(10,math.min(24,c.probe_budget+8))
+end
+
+-- The daemon sleeps to a monotonic deadline. Include time for a full web
+-- round and the policy checks while an already verified grant still applies.
+function M.probe_wake(c,s,up)
+    if c.heartbeat_enabled or not s.next_probe then return nil end
+    local expiry=s.applied_expires
+    if c.mode=='guard' and s.last_probe_ok and not s.blocked and expiry and expiry>up then
+        return math.min(s.next_probe,expiry-c.probe_budget-8)
+    end
+    return s.next_probe
+end
+
 function M.step(c, s, ok, now)
     s.last_probe=now
     s.next_probe=now+c.interval
@@ -424,12 +458,15 @@ function M.rules(c, devices)
     local lines={
         'add table inet proxy_guard', 'delete table inet proxy_guard', 'table inet proxy_guard {',
         ' set interfaces { type ifname; elements = { '..elements(c.interfaces,true)..' }; }',
-        ' set healthy_ifaces { type ifname; flags timeout; timeout '..c.lease_seconds..'s; }'
+        ' set healthy_ifaces { type ifname; flags timeout; }'
     }
-    if c.heartbeat_enabled then lines[#lines+1]=' set heartbeat_ifaces { type ifname; flags timeout; timeout '..c.heartbeat_lease..'s; }' end
-    if c.api_enabled then lines[#lines+1]=' set api_blocks { type ifname; flags timeout; timeout '..c.api_max_seconds..'s; }' end
+    if c.heartbeat_enabled then lines[#lines+1]=' set heartbeat_ifaces { type ifname; flags timeout; }' end
+    if c.api_enabled then lines[#lines+1]=' set api_blocks { type ifname; flags timeout; }' end
     if c.passwall_watch then
-        lines[#lines+1]=' set service_ifaces { type ifname; flags timeout; timeout 4s; }'
+        lines[#lines+1]=' set service_ifaces { type ifname; flags timeout; timeout '..M.FAST_LEASE_SECONDS..'s; }'
+    end
+    local function drop(reason)
+        return ' counter drop comment "proxy-guard:'..reason..'"'
     end
     if c.schedule_enabled then
         lines[#lines+1]=' set healthy_times { typeof meta time; flags interval; }'
@@ -451,18 +488,18 @@ function M.rules(c, devices)
                     local rule='  meta day '..((utc_day+1)%7)
                     if from>0 then rule=rule..' meta hour >= "'..hour(from)..'"' end
                     if to<86400 then rule=rule..' meta hour < "'..hour(to)..'"' end
-                    lines[#lines+1]=rule..' counter drop'
+                    lines[#lines+1]=rule..drop('schedule')
                     position=boundary
                 end
             end
         elseif first<last then
-            lines[#lines+1]='  meta hour >= "'..hour(first)..'" meta hour < "'..hour(last)..'" counter drop'
+            lines[#lines+1]='  meta hour >= "'..hour(first)..'" meta hour < "'..hour(last)..'"'..drop('schedule')
         else
-            lines[#lines+1]='  meta hour >= "'..hour(first)..'" counter drop'
-            if last>0 then lines[#lines+1]='  meta hour < "'..hour(last)..'" counter drop' end
+            lines[#lines+1]='  meta hour >= "'..hour(first)..'"'..drop('schedule')
+            if last>0 then lines[#lines+1]='  meta hour < "'..hour(last)..'"'..drop('schedule') end
         end
         lines[#lines+1]='  meta time @healthy_times return'
-        lines[#lines+1]='  counter drop'
+        lines[#lines+1]=' '..drop('schedule_confirmation')
         lines[#lines+1]=' }'
     end
     for _,family in ipairs({4,6}) do
@@ -474,9 +511,17 @@ function M.rules(c, devices)
         lines[#lines+1]=' set sources'..family..' { type '..kind..'; flags interval; auto-merge;'..(#source>0 and (' elements = { '..elements(source)..' };') or '')..' }'
         lines[#lines+1]=' set local'..family..' { type '..kind..'; flags interval; auto-merge; elements = { '..elements(allowed)..' }; }'
     end
-    local schedule=c.schedule_enabled and 'jump schedule_gate; ' or ''
-    lines[#lines+1]=' chain decision { '..(c.passwall_watch and 'iifname != @service_ifaces counter drop; ' or '')..(c.heartbeat_enabled and 'iifname != @heartbeat_ifaces counter drop; ' or '')..(c.api_enabled and 'iifname @api_blocks counter drop; ' or '')..schedule..'iifname @healthy_ifaces return; counter drop; }'
-    lines[#lines+1]=' chain reply_decision { '..(c.passwall_watch and 'oifname != @service_ifaces counter drop; ' or '')..(c.heartbeat_enabled and 'oifname != @heartbeat_ifaces counter drop; ' or '')..(c.api_enabled and 'oifname @api_blocks counter drop; ' or '')..schedule..'oifname @healthy_ifaces return; counter drop; }'
+    for _,direction in ipairs({{chain='decision',interface='iifname'},{chain='reply_decision',interface='oifname'}}) do
+        local name=direction.interface
+        lines[#lines+1]=' chain '..direction.chain..' {'
+        if c.passwall_watch then lines[#lines+1]='  '..name..' != @service_ifaces'..drop('services') end
+        if c.heartbeat_enabled then lines[#lines+1]='  '..name..' != @heartbeat_ifaces'..drop('official_https') end
+        if c.api_enabled then lines[#lines+1]='  '..name..' @api_blocks'..drop('api') end
+        if c.schedule_enabled then lines[#lines+1]='  jump schedule_gate' end
+        lines[#lines+1]='  '..name..' @healthy_ifaces return'
+        lines[#lines+1]=' '..drop('permit')
+        lines[#lines+1]=' }'
+    end
     for _,family in ipairs({4,6}) do
         local selector=family==4 and 'ip' or 'ip6'
         lines[#lines+1]=' chain guard'..family..' {'
@@ -572,30 +617,49 @@ function M.rules(c, devices)
     return table.concat(lines,'\n')..'\n'
 end
 
-function M.lease(c, allow, wall)
+-- Realtime brackets an approved schedule slot. Packet health is timed by
+-- the separate monotonic interface lease. During stable operation repeated
+-- health checks never flush, replace or dry-run the realtime interval.
+function M.lease(c,allow,wall,options)
+    options=options or {}
     local lines={'flush set inet proxy_guard healthy_ifaces'}
-    if c.schedule_enabled then
-        lines[#lines+1]='flush set inet proxy_guard healthy_times'
+    local slot
+    local ttl=math.floor(options.seconds or c.lease_seconds)
+    allow=allow and ttl>0 or false
+    if c.schedule_enabled and allow then
+        assert(type(wall)=='number','定时许可缺少系统时间')
+        local schedule=M.schedule(c,wall)
+        allow=schedule.clock_valid and (not schedule.active or options.prearm==true)
         if allow then
-            assert(type(wall)=='number','定时许可缺少系统时间')
-            local schedule=M.schedule(c,wall)
-            allow=schedule.clock_valid and not schedule.active
-            if allow then
-                -- Bind the permit to this real-time interval as well as its
-                -- monotonic timeout. It cannot survive a skipped window or a
-                -- clock jump past the boundary. The hour gate excludes the
-                -- inclusive interval endpoint at the exact scheduled start.
-                local deadline=math.min(wall+c.lease_seconds,schedule.next_start)
-                lines[#lines+1]='add element inet proxy_guard healthy_times { '..string.format('%.0f-%.0f',wall,deadline)..' }'
+            local first=schedule.active and schedule.next_end or wall
+            local last=schedule.next_start
+            local old=options.slot
+            if old and old.last==last and (schedule.active and old.first==first or not schedule.active and old.first<=wall) then
+                slot=old
+            else
+                slot={first=first,last=last}
+                lines[#lines+1]='flush set inet proxy_guard healthy_times'
+                lines[#lines+1]='add element inet proxy_guard healthy_times { '..string.format('%.0f-%.0f',first,last)..' }'
             end
         end
     end
+    if c.schedule_enabled and not allow and not options.keep_time then
+        lines[#lines+1]='flush set inet proxy_guard healthy_times'
+    end
     if allow then
         local items={}
-        for _,v in ipairs(c.interfaces) do items[#items+1]='"'..v..'" timeout '..c.lease_seconds..'s' end
+        for _,v in ipairs(c.interfaces) do items[#items+1]='"'..v..'" timeout '..ttl..'s' end
         lines[#lines+1]='add element inet proxy_guard healthy_ifaces { '..table.concat(items,', ')..' }'
     end
-    return table.concat(lines,'\n')..'\n',allow
+    return table.concat(lines,'\n')..'\n',allow,slot
+end
+
+function M.curl_result(out)
+    local code,total,connect,tls,first=out:match('PG_METRICS (%d%d%d) ([%d%.]+) ([%d%.]+) ([%d%.]+) ([%d%.]+)%s*$')
+    local function ms(value) return math.floor((tonumber(value) or 0)*1000+0.5) end
+    code=tonumber(code) or 0
+    return code,ms(total),{proxy_tcp_ms=ms(connect),tls_ready_ms=ms(tls),
+        first_http_byte_ms=code>0 and ms(first) or nil}
 end
 
 function M.proxy_options(c)
@@ -606,13 +670,19 @@ function M.proxy_options(c)
     end
     return options
 end
-function M.probe_command(c,t,body_path,tls)
-    local versions=tls=='1.3' and ' --tlsv1.3 --tls-max 1.3'
-        or tls=='1.2' and ' --tlsv1.2 --tls-max 1.2' or ' --tlsv1.2'
-    return 'curl -q --globoff --silent --show-error '..M.proxy_options(c)..
-        ' --noproxy '..M.quote('')..' --proto =https'..versions..' --connect-timeout '..c.timeout..
-        ' --max-time '..c.timeout..' --retry 0 --max-filesize 4096 --output '..M.quote(body_path or '/dev/null')..
-        ' --write-out '..M.quote('%{http_code} %{time_total}')..' '..M.quote(t.url)
+function M.probe_command(c,t,body_path,official)
+    local versions=official and ' --tlsv1.2 --tls-max 1.3' or ' --tlsv1.2'
+    local prefix,timeout='',c.timeout
+    if timeout<2 then
+        -- Curl builds with a synchronous resolver reject sub-second DNS
+        -- budgets even for the numeric local proxy. Bound the whole process.
+        prefix='ucode /usr/lib/proxy-guard/curl-deadline.uc '..math.floor(timeout*1000)..' '
+        timeout=2
+    end
+    return prefix..'curl -q --globoff --silent --show-error '..M.proxy_options(c)..
+        ' --noproxy '..M.quote('')..' --proto =https'..versions..' --connect-timeout '..timeout..
+        ' --max-time '..timeout..' --retry 0 --max-filesize 4096 --output '..M.quote(body_path or '/dev/null')..
+        ' --write-out '..M.quote('PG_METRICS %{http_code} %{time_total} %{time_connect} %{time_appconnect} %{time_starttransfer}')..' '..M.quote(t.url)
 end
 
 
@@ -650,7 +720,7 @@ end
 function M.exit_outcome(c,response)
     if not c.exit_check then return 'off' end
     if not response then return 'skipped' end
-    if response.fallback and response.rc==28 then return 'timeout' end
+    if response.rc==28 and (response.fallback or response.public) then return 'timeout' end
     if response.rc~=0 or response.code~=200 then return 'unavailable',nil,'request_failed' end
     local observed
     if response.public then

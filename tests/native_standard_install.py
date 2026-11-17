@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Native fresh install, uninstall and RPC checks for 1.0.0, offline."""
 from pathlib import Path
-import hashlib, json, shutil, subprocess, sys, traceback
+import hashlib, json, re, shutil, subprocess, sys, time, traceback
 
 assert Path('/etc/pgvm-fixture').exists() and Path('/.proxy-guard-test-root').exists()
 stage=Path(sys.argv[1])
@@ -60,6 +60,23 @@ def luci_config():
     languages=next((p for p in parts if p.startswith("internal 'languages'")),'')
     return other, set(languages.splitlines()[1:])
 
+def wait_for_vendor_languages():
+    catalog=Path('/usr/lib/lua/luci/i18n/iStore.zh-tw.lmo')
+    registrar=Path('/etc/rc.d/S49fix_luci_lang')
+    if not catalog.is_file() or not registrar.exists():
+        return None
+    started=time.monotonic()
+    committed=Path('/etc/config/luci')
+    locale_option=re.compile(r'''^\s*option\s+['"]?zh_tw['"]?\s+\S''',re.M)
+    while time.monotonic()-started<130:
+        if locale_option.search(committed.read_text()):
+            value=run('uci','-q','get','luci.languages.zh_tw',check=False,timeout=10)
+            if value.returncode==0 and value.stdout.strip():
+                return {'catalog':str(catalog),'registrar':str(registrar),
+                        'present_before_install':True,'elapsed_seconds':round(time.monotonic()-started,3)}
+        time.sleep(1)
+    raise AssertionError('vendor Traditional Chinese registration did not settle before taking the install baseline')
+
 initial_status={}
 try:
     assert artifact.is_file()
@@ -67,6 +84,9 @@ try:
     old_version=version()
     assert '1.0.0' not in old_version,'fresh fixture must not already have the test package'
     assert before is None and not legacy.exists(),'fresh fixture must not have the old package or settings'
+    vendor=wait_for_vendor_languages()
+    if vendor:
+        initial_status['vendor_luci_registration']=vendor
     others=other_configs()
     luci_before,languages_before=luci_config()
     install()
@@ -77,8 +97,9 @@ try:
     luci_after,languages_after=luci_config()
     allowed={'en','zh_cn','ja','ru','fa'}
     new_names={line.strip().split()[1] for line in languages_after-languages_before}
-    ok(luci_before==luci_after and languages_before<=languages_after and new_names<=allowed,
-       'LuCI changes only add supported language entries')
+    registered={line.strip().split()[1] for line in languages_after}
+    ok(luci_before==luci_after and languages_before<=languages_after and new_names<=allowed and allowed<=registered,
+       'LuCI preserves stock language entries and registers all five supported languages')
     for rel,digest in manifest.items():
         p=Path('/')/rel
         if rel=='etc/config/proxy_guard':assert p.stat().st_mode&0o777==0o600,rel

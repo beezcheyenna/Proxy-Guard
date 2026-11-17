@@ -12,28 +12,26 @@ Proxy Guard is a LuCI application for OpenWrt and iStoreOS. With protection enab
 
 ## Version 1.0.0
 
-Download the package for your firmware. Use IPK (`1.0.0-8`) with opkg or APK (`1.0.0-r8`) with apk. [GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases) · [Installation guide](USAGE.en.md) · [Changelog](CHANGELOG.md)
-
-## Features
-
-- **Connection checks.** Uses official HTTPS through local SOCKS by default. You can switch to third-party HTTPS and set its own intervals and failure thresholds. Optional exit IPv4 verification uses the official result by default.
-- **Startup, scheduled and failure protection.** Covers router startup, daily or selected-weekday schedules, and confirmed proxy failures. Proxy client monitoring can detect service and log events.
-- **Guided setup and rollback.** Review the recommended IPv4 and IPv6 scope, then check the applied rules and confirm within 30 seconds. Access status is shown in the confirmation dialog.
-- **Live status and diagnostics.** View event logs and recovery history, test the current form settings through SOCKS, or run a one-time detailed HTTPS diagnostic.
-- **Optional LAN control API.** Authenticated clients can query status, request a timed block, and cancel their own requests. [API guide](USAGE.en.md#local-api)
-- **Client monitoring and automatic recovery.** Watch the configured proxy services and lifecycle logs. A watchdog can restart stalled Proxy Guard processes within configured limits.
-
-<a href="images/luci-overview-en.png"><img src="images/luci-overview-en.png" alt="Proxy Guard home in LuCI, showing live status and general settings" width="640"></a>
+Download the package for your firmware. Use IPK (`1.0.0-15`) with opkg or APK (`1.0.0-r15`) with apk. [GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases) · [Installation guide](USAGE.en.md) · [Changelog](CHANGELOG.md)
 
 <a id="guide-setup"></a>
 
 ## Installation and first setup
 
-1. Install the 1.0 package that matches your firmware through LuCI or from the command line.
+1. Follow the installation guide to choose the package for your firmware. For APK, import the public key provided with the same release first.
 2. In LuCI, open **Services → Proxy Guard**. Run the wizard and review the proxy client, SOCKS port, ingress interfaces, address scopes and local exceptions. Start in **Monitor only**, click **Save & Apply**, confirm the settings and verify one device’s traffic path.
 3. When ready, select protection mode and click **Save & Apply**. After the self-check, keep the settings within 30 seconds. If the rules need verification, the keep button is disabled while the same countdown continues. Unconfirmed settings roll back automatically.
 
 Protection, scheduled blocking, exit IPv4 verification and the LAN API are off on a fresh installation. **Save** stages edits. **Save & Apply** puts them into effect.
+
+## Features
+
+- **Proxy protection.** Block Internet access at startup, on a schedule, or when a proxy failure is confirmed. At the end of a scheduled block, access can resume if the checks have passed recently and all other block reasons have cleared.
+- **Connection checks.** Official HTTPS is the default. You can use third-party HTTPS and optionally verify the exit IPv4 address.
+- **Status and recovery.** See why traffic is blocked, view recent events, and test the current proxy settings. Resource usage is off on new installs.
+- **Local control API.** Query status, set a timed block, and replace the UUID from LuCI. [API guide](USAGE.en.md#local-api)
+
+<a href="images/luci-overview-en.png"><img src="images/luci-overview-en.png" alt="Full Proxy Guard overview in LuCI with Internet status, settings, logs and the save controls" width="640"></a>
 
 <a id="guide-requirements"></a>
 <a id="guide-scope"></a>

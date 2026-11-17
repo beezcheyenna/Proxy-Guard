@@ -1,5 +1,5 @@
 // Local observation only. Profiles are resolved outside this one-second loop.
-import { readfile, glob, readlink, stat } from 'fs';
+import { open, readfile, glob, readlink, unlink } from 'fs';
 import { services as legacy } from './passwall-services.uc';
 
 export function processes(client) {
@@ -13,7 +13,7 @@ export function processes(client) {
             client == 'openclash' ? index(executable, '/etc/openclash/') == 0 || index(executable, '/tmp/etc/openclash/') == 0 : false;
         if (!candidate) continue;
         let base = replace(path, /\/cmdline$/, ''), real = readlink(base + '/exe') || '';
-        if (client == 'passwall' && !match(real, /\/(hysteria|sslocal|naive|dnsmasq)$/) ||
+        if (client == 'passwall' && !match(real, /\/(hysteria|sslocal|naive|dnsmasq|xray|sing-box|chinadns-ng)$/) ||
             client == 'passwall2' && !match(real, /\/(xray|sing-box|dnsmasq)$/) ||
             client == 'homeproxy' && !match(real, /\/sing-box$/) ||
             client == 'nikki' && !match(real, /\/mihomo(-meta|-alpha)?$/) ||
@@ -98,8 +98,8 @@ function endpoint(item, candidates, ports) {
     }
     return join(',',sort(ids));
 };
-export function services(dns_mode, profile) {
-    if (!profile || profile.client == 'passwall' && !profile.native_core) {
+export function services(dns_mode, profile, verify_listeners) {
+    if (!profile || profile.client == 'passwall' && !profile.native_core && !verify_listeners) {
         let value = legacy(dns_mode);
         value.client = 'passwall'; value.required = {tcp:true,udp:true,dns:true};
         value.available = !profile || profile.available != false;
@@ -129,4 +129,221 @@ export function services(dns_mode, profile) {
         result.identities[name] = join(',',sort(identities));
     }
     return result;
+};
+
+function socks_inodes(socks_port) {
+    let port=sprintf('%04X',socks_port), local4=[], mapped=[], dual=[];
+    for (let net in ['tcp','tcp6']) {
+        for (let line in split(readfile('/proc/net/'+net) || '', '\n')) {
+            let fields=split(trim(line), /\s+/), addr=length(fields)>9 && split(fields[1],':');
+            if (!addr || fields[3]!='0A' || addr[1]!=port) continue;
+            if (net=='tcp' && addr[0]=='0100007F') push(local4,fields[9]);
+            if (net=='tcp6' && addr[0]=='0000000000000000FFFF00000100007F') push(mapped,fields[9]);
+            if (net=='tcp' && addr[0]=='00000000' ||
+                net=='tcp6' && addr[0]=='00000000000000000000000000000000') push(dual,fields[9]);
+        }
+    }
+    return length(local4) ? local4 : length(mapped) ? mapped : dual;
+};
+
+export function socks_owner(client,socks_port) {
+    let inodes=socks_inodes(socks_port), seen={}, known={};
+    if (!length(inodes)) return null;
+    let names=client=='auto' ? ['passwall','passwall2','openclash','nikki','homeproxy'] : [client];
+    for (let name in names)
+        for (let p in processes(name))
+            for (let inode in inodes)
+                if (owned(p,inode)) {
+                    seen[inode]=true;
+                    known[p.identity]={client:name,core:replace(p.real,/^.*\//,''),
+                        pid:int(replace(p.base,/^.*\//,'')),identity:p.identity,config:p.config};
+                }
+    let ids=keys(known);
+    return length(ids)==1 && length(keys(seen))==length(inodes) ? known[ids[0]] : null;
+};
+
+const forward_tables={passwall:'passwall',passwall2:'passwall2',
+    homeproxy:'fw4',openclash:'fw4',nikki:'nikki'};
+const forward_prefixes={passwall:'psw_',passwall2:'psw2_',homeproxy:'homeproxy_',openclash:'openclash'};
+const tun_chains={homeproxy:['homeproxy_mangle_tun_mark'],openclash:['openclash_mangle','openclash_mangle_v6'],nikki:['lan_tun']};
+
+function local_json(command) {
+    let token=trim(readfile('/proc/sys/kernel/random/uuid') || '');
+    if (!match(token,/^[0-9a-f-]{36}$/)) return null;
+    let path='/var/run/proxy-guard/client-rules-'+token+'.json';
+    let file=open(path,'wex',0o600);
+    if (!file) return null;
+    file.close();
+    let rc=system(['/bin/sh','-c','output="$1"; shift; exec "$@" >"$output" 2>/dev/null',
+        'proxy-guard',path,...command],2000);
+    file=open(path,'r');
+    let text=file && file.read(2097153);
+    if (file) file.close();
+    unlink(path);
+    if (rc!=0 || !text || length(text)>2097152) return null;
+    try { return json(text); } catch (e) { return null; }
+};
+
+export function heartbeat_gate_live(interfaces) {
+    if (!length(interfaces)) return false;
+    let report=local_json(['nft','-j','list','set','inet','proxy_guard','heartbeat_ifaces']);
+    if (type(report && report.nftables)!='array') return false;
+    for (let row in report.nftables) {
+        let set=row.set;
+        if (!set || set.family!='inet' || set.table!='proxy_guard' || set.name!='heartbeat_ifaces' ||
+            set.type!='ifname' || index(set.flags || [],'timeout')<0)
+            continue;
+        let live={};
+        // nft can list an unexpired element as zero whole seconds.
+        for (let item in set.elem || []) {
+            let entry=item.elem || item;
+            if (type(entry)=='object' && type(entry.val)=='string' &&
+                (type(entry.expires)=='int' || type(entry.expires)=='double') && entry.expires>=0)
+                live[entry.val]=true;
+        }
+        for (let name in interfaces) if (live[name]!=true) return false;
+        return true;
+    }
+    return false;
+};
+
+function is_protocol(value,protocol) {
+    return value==protocol || value==(protocol=='tcp' ? 6 : 17);
+};
+function protocol_key(key) {
+    return type(key)=='object' && (key.meta && key.meta.key=='l4proto' ||
+        key.payload && (key.payload.field=='protocol' || key.payload.field=='nexthdr'));
+};
+
+function matches_ingress(rule,protocol) {
+    for (let expr in rule.expr || []) {
+        let test=expr.match;
+        if (!test || type(test.left)!='object') continue;
+        let left=test.left, right=test.right;
+        if (left.meta && index(['iif','iifname'],left.meta.key)>=0 &&
+            test.op=='==' && right=='lo') return false;
+        if (left.ct && left.ct.key=='direction' && test.op=='==' && right=='reply') return false;
+        if (left.payload && index(['tcp','udp'],left.payload.protocol)>=0 &&
+            left.payload.protocol!=protocol) return false;
+        if (protocol_key(left)) {
+            let values=type(right)=='object' && type(right.set)=='array' ? right.set : [right];
+            let found=false;
+            for (let value in values) if (is_protocol(value,protocol)) found=true;
+            if (test.op=='!=' ? found : !found) return false;
+        }
+    }
+    return true;
+};
+
+function socket_chain(client,chain) {
+    if (client=='nikki') return chain=='lan_redirect' || chain=='lan_tproxy';
+    let prefix=forward_prefixes[client];
+    return prefix && index(lc(chain),prefix)==0;
+};
+
+// Walk the selected client's prerouting dispatch independently for TCP and
+// UDP. A DNS redirect, socket-diversion mark or output-only action cannot
+// demonstrate that a new connection from a protected interface will proxy.
+export function forwarding_dispatch(data,profile,tun_ready) {
+    let chains={}, ingress=[];
+    for (let entry in data.nftables) {
+        if (entry.chain && entry.chain.hook=='prerouting') push(ingress,entry.chain.name);
+        if (entry.rule) {
+            let chain=entry.rule.chain;
+            if (!chains[chain]) chains[chain]=[];
+            push(chains[chain],entry.rule);
+        }
+    }
+    let client=profile.client;
+    function has_dispatch(protocol) {
+        let ports={},devices=[],seen={},queue=[];
+        for (let endpoint in profile.checks[protocol] || []) {
+            if (endpoint.port) ports[endpoint.port]=true;
+            if (endpoint.tun) push(devices,endpoint.tun);
+        }
+        function enqueue(chain) {
+            if (chain && !seen[chain]) { seen[chain]=true;push(queue,chain); }
+        };
+        for (let chain in ingress) enqueue(chain);
+        for (let i=0;i<length(queue);i++) {
+            let chain=queue[i];
+            for (let rule in chains[chain] || []) {
+                if (!matches_ingress(rule,protocol)) continue;
+                let action=null, mark;
+                for (let expr in rule.expr || []) {
+                    let next=expr.jump || expr.goto;
+                    if (next) enqueue(next.target);
+                    let vmap=expr.vmap;
+                    if (vmap && protocol_key(vmap.key) && type(vmap.data)=='object' && type(vmap.data.set)=='array')
+                        for (let pair in vmap.data.set)
+                            if (type(pair)=='array' && is_protocol(pair[0],protocol) && pair[1]) {
+                                let verdict=pair[1].jump || pair[1].goto;
+                                if (verdict) enqueue(verdict.target);
+                            }
+                    action=action || expr.redirect || expr.tproxy;
+                    let mangle=expr.mangle;
+                    if (mangle && mangle.key && mangle.key.meta && mangle.key.meta.key=='mark') mark=mangle.value;
+                }
+                if (type(action)=='object' && action.port!=null && ports[action.port] && socket_chain(client,chain)) return true;
+                if (!action && mark!=null && tun_ready && index(tun_chains[client] || [],chain)>=0)
+                    for (let device in devices) if (tun_ready(mark,device)) return true;
+            }
+        }
+        return false;
+    };
+    for (let protocol in ['tcp','udp'])
+        if (profile.required[protocol]!=false && !has_dispatch(protocol)) return false;
+    return true;
+};
+
+function integer(value) {
+    if (type(value)=='int') return value;
+    if (type(value)!='string') return null;
+    if (match(value,/^0x[0-9a-f]+$/i)) return int(substr(value,2),16);
+    return match(value,/^\d+$/) ? int(value) : null;
+};
+
+export function tun_route(mark,device,rules,routes) {
+    // Nikki preserves the unrelated bits, then inserts the routing mark.
+    // Test the assigned bits against the corresponding policy rule's mask.
+    let value=integer(type(mark)=='object' && mark['|'] ? mark['|'][1] : mark);
+    if (!value) return false;
+    for (let rule in rules || []) {
+        let wanted=integer(rule.fwmark),mask=integer(rule.fwmask);
+        if (!wanted || rule.not || !rule.table || (value & (mask==null ? 0xffffffff : mask))!=wanted) continue;
+        for (let route in routes || [])
+            if (sprintf('%s',route.table)==sprintf('%s',rule.table) && route.dev==device &&
+                index(['default','0.0.0.0/0','::/0'],route.dst)>=0 &&
+                (!route.type || route.type=='unicast')) return true;
+    }
+    return false;
+};
+
+// Used only when the upstream journal lost bytes and no completion appeared.
+export function recovery_readiness(profile,socks_port) {
+    if (!profile || profile.available!=true) return 'profile_unavailable';
+    let checked=services(profile.dns_mode,profile,true);
+    for (let name in ['tcp','udp','dns'])
+        if (checked.required[name]!=false && !checked[name]) return 'services_unverified';
+    if (!socks_owner(profile.client,socks_port)) return 'socks_owner_unverified';
+    if (profile.core_only) return 'ready';
+    let table=forward_tables[profile.client];
+    if (!table) return 'forwarding_unsupported';
+    // Set elements can be large and are irrelevant to structural dispatch.
+    let data=local_json(['nft','-j','-t','list','table','inet',table]);
+    if (!data || type(data.nftables)!='array') return 'rule_read_failed';
+    let policy={};
+    function verify_tun(mark,device) {
+        for (let family in ['-4','-6']) {
+            if (!policy[family]) {
+                let rules=local_json(['ip','-j',family,'rule','show']);
+                let routes=local_json(['ip','-j',family,'route','show','table','all']);
+                policy[family]={rules:type(rules)=='array' ? rules : [],routes:type(routes)=='array' ? routes : []};
+            }
+            if (tun_route(mark,device,policy[family].rules,policy[family].routes)) return true;
+        }
+        return false;
+    };
+    try { return forwarding_dispatch(data,profile,verify_tun) ? 'ready' : 'dispatch_unverified'; }
+    catch (e) { return 'rule_read_failed'; }
 };

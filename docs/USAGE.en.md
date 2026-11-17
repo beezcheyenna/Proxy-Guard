@@ -13,8 +13,8 @@ Download the package and its checksum file from the same release. Use the IPK on
 Use the filename you downloaded. The first line below selects IPK. For APK, use the filename in the following commented line.
 
 ```sh
-PG_PACKAGE=luci-app-proxy-guard_1.0.0-8_all.ipk
-# PG_PACKAGE=luci-app-proxy-guard-1.0.0-r8.apk
+PG_PACKAGE=luci-app-proxy-guard_1.0.0-15_all.ipk
+# PG_PACKAGE=luci-app-proxy-guard-1.0.0-r15.apk
 awk -v f="$PG_PACKAGE" '$2 == f { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.selected &&
 sha256sum -c SHA256SUMS.selected
 ```
@@ -23,21 +23,31 @@ The check must report OK for that package. On macOS you can run `shasum -a 256 "
 
 SHA256 checks file integrity against this list. Verify the publisher separately and get the list and the package from the same trusted release. On apk firmware, install the matching dependencies first when working offline.
 
+For APK, also download `proxy-guard-local.pem` from the same release and compare its SHA-256 digest with the corresponding line in `SHA256SUMS`. The package manager uses this public key to verify the APK signature during installation.
+
 <a id="installation"></a>
 
 ## Install and remove
 
-Run the command for your firmware. The APK example uses `--no-network` for offline installation, so dependencies must already be installed or available in a local repository. To resolve missing dependencies online from the configured feeds for your firmware, omit `--no-network`. Keep a separate management connection available while testing protection.
+Use the command for your package manager. For APK, copy the verified public key and package to `/tmp`. Install the key before adding the package. For an offline installation with dependencies already available locally, use `apk --no-network add`. Keep a separate way to manage the router while testing protection.
 
 ```sh
-opkg install /tmp/luci-app-proxy-guard_1.0.0-8_all.ipk
-apk --no-network --allow-untrusted add /tmp/luci-app-proxy-guard-1.0.0-r8.apk
+opkg install /tmp/luci-app-proxy-guard_1.0.0-15_all.ipk
+```
+
+```sh
+mkdir -p /etc/apk/keys &&
+cp /tmp/proxy-guard-local.pem /etc/apk/keys/proxy-guard-local.pem &&
+chmod 0644 /etc/apk/keys/proxy-guard-local.pem &&
+apk add /tmp/luci-app-proxy-guard-1.0.0-r15.apk
 ```
 
 ```sh
 opkg remove luci-app-proxy-guard
 apk --no-network del luci-app-proxy-guard
 ```
+
+When updating an existing 1.0 installation, back up your configuration and install the matching package. Reopen Proxy Guard in LuCI and check your saved settings and protection scope.
 
 <a id="from-0-3"></a>
 
@@ -66,7 +76,7 @@ Open Services → Proxy Guard. Use the wizard to review ingress devices, the IPv
 
 Official HTTPS is selected by default and uses a fixed address through local SOCKS. Third-party HTTPS is selectable and has independent timing and thresholds. Exit IPv4 verification is off initially. When enabled, the official response supplies the IPv4 by default. A third-party IP lookup retries its backup only after the primary times out.
 
-Official HTTPS waits 3 seconds after each completed check by default, with a 2-second request timeout. Third-party HTTPS waits 10 seconds after a round, with a 4-second timeout per target. It uses gstatic and Ubuntu by default, with at least one website succeeding in an ordinary round. In protection mode, ordinary checks confirm failure after two consecutive official checks fail or three consecutive third-party rounds fail. Both modes require two consecutive successes for recovery by default. A single failure can trigger blocking during sensitive monitoring.
+Official HTTPS waits 3 seconds after each completed check by default, with a 2-second request timeout. Third-party HTTPS waits 10 seconds after a round, with a 4-second timeout per target. It uses gstatic and Ubuntu by default, with at least one website succeeding in an ordinary round. In protection mode, ordinary checks confirm failure after two consecutive official checks fail or three consecutive third-party rounds fail. Both modes require two consecutive successes for recovery by default. A newly confirmed failure during enhanced monitoring blocks access again. If one official HTTPS request times out while a permit is still valid, the router can retry once through the same local SOCKS proxy. If both requests time out, the round counts as one failure, subject to the configured threshold. Any permit still in effect expires by its original deadline.
 
 When both third-party text-IP lookups time out, the lookup alone does not trigger blocking if connectivity checks pass and no IP mismatch remains unresolved. The default primary `https://api.ipify.org/` falls back to `https://4.ident.me/` on timeout. If a custom primary has no backup, a timeout counts as verification unavailable and follows the configured mode and failure threshold. A previously observed mismatch still needs a matching IPv4 to recover.
 
@@ -91,6 +101,10 @@ Keep an independent management path available. Restart the router running Proxy 
 ## Local API
 
 In LuCI, enable **Local control API**, click **Save & Apply**, and confirm if prompted. Copy the **API UUID** shown in the same tab. Send it as `Authorization: Bearer YOUR_UUID` with every request.
+
+Use **Replace UUID** next to **Copy UUID** to generate a new credential. The old UUID stops working immediately. Update the programs that use the API. Existing timed blocks keep their original expiry and can be cancelled using the new UUID.
+
+<a href="images/luci-api-uuid-en.png"><img src="images/luci-api-uuid-en.png" alt="LuCI local control API page with Copy UUID and Replace UUID, showing a masked credential" width="640"></a>
 
 **The UUID is an access credential.** Turning the API off and back on, or rebooting the router while it is enabled, generates a new UUID. Update callers with the new value. Requests use the API UUID without a LuCI login. Responses to accepted requests echo it. Administrators can also see it in the LuCI event log. Redact it before sharing responses or logs.
 
@@ -235,7 +249,7 @@ HTTP 200
 
 ### Cancel a timed block
 
-`POST /cancel` requires the request ID. Request ownership is the authenticated UUID plus the ID. Devices or programs using the same UUID share one identity. The API can return `cancelled: true` for a valid ID that has already expired or has no matching request. `effective` and `remaining` describe any API block still active. Scheduled blocks and failed health checks can still block traffic.
+`POST /cancel` requires the request ID. Devices or programs using the current UUID can cancel its timed blocks by request ID. The new UUID can cancel requests that are still active after replacement. The API can return `cancelled: true` for a valid ID that has already expired or has no matching request. `effective` and `remaining` describe any API block still active. Scheduled blocks and failed health checks can still block traffic.
 
 ```sh
 curl -H 'Authorization: Bearer YOUR_UUID' \

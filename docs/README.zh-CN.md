@@ -12,28 +12,26 @@ Proxy Guard 是 OpenWrt 和 iStoreOS 的 LuCI 插件。启用保护后，确认�
 
 ## 1.0.0 版本
 
-按固件选择安装包。opkg 使用 IPK（`1.0.0-8`），apk 使用 APK（`1.0.0-r8`）。[GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases) · [安装指南](USAGE.md) · [更新日志（英文）](CHANGELOG.md)
-
-## 主要功能
-
-- **连接检测。** 默认经本机 SOCKS 使用官方 HTTPS，可切换到第三方 HTTPS，并分别调整检测间隔和失败阈值。可选的出口 IPv4 校验默认读取官方接口的结果。
-- **开机、定时和故障保护。** 可在路由器启动、每天或指定星期的时段、确认代理故障时阻断外网。也可监测代理客户端服务和运行日志。
-- **设置引导和自动回退。** 核对建议的 IPv4、IPv6 保护范围。应用后检查规则，在 30 秒内确认。确认弹窗会显示当前放行或阻断状态。
-- **实时状态和诊断。** 查看事件日志和恢复记录，通过 SOCKS 测试当前表单，也可按需执行一次详细 HTTPS 诊断。
-- **可选内网控制 API。** 经认证的客户端可查询状态、申请限时断网和撤回自己的请求。[API 使用说明](USAGE.md#local-api)
-- **客户端监测和自动恢复。** 监测所配置的代理服务和运行日志。Proxy Guard 进程失去响应时，守护进程可按设定限制尝试重启。
-
-<a href="images/luci-overview.png"><img src="images/luci-overview.png" alt="Proxy Guard 的 LuCI 首页，显示实时状态和基本设置" width="640"></a>
+按固件选择安装包。opkg 使用 IPK（`1.0.0-15`），apk 使用 APK（`1.0.0-r15`）。[GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases) · [安装指南](USAGE.md) · [更新日志](CHANGELOG.zh-CN.md)
 
 <a id="guide-setup"></a>
 
 ## 安装与首次设置
 
-1. 通过 LuCI 或命令行安装与固件匹配的 1.0 安装包。
+1. 先按安装指南选择与你的固件匹配的安装包。使用 APK 时，先导入同一发行提供的公钥。
 2. 在 LuCI 打开 **服务 → 代理连接保护**，通过引导核对代理客户端、SOCKS 端口、入口设备、地址范围和局域网例外。先选 **仅监测**，点击 **保存并应用** 并确认，再用一台设备核对实际流量路径。
 3. 准备好后切换到保护模式，点击 **保存并应用**。自检通过后在 30 秒内确认。规则待核验时，保留按钮暂不可用，原倒计时继续。未确认会自动回退。
 
 首次安装时，保护总开关、定时保护、出口 IPv4 校验和内网控制 API 默认关闭。**保存**只暂存编辑，**保存并应用**才会生效。
+
+## 主要功能
+
+- **代理保护。** 可在开机时、设定时段或确认代理故障时阻断外网。定时结束时，如果已有有效的检测结果且其他阻断原因都已解除，设备可恢复联网。
+- **连接检测。** 默认使用官方 HTTPS，可切换到第三方 HTTPS，并按需校验出口 IPv4。
+- **状态与恢复。** 查看当前阻断原因和事件日志，也可测试当前代理设置。新装时默认关闭资源占用统计。
+- **内网控制 API。** 可查询状态、发起限时断网，并在 LuCI 替换 UUID。[API 使用说明](USAGE.md#local-api)
+
+<a href="images/luci-overview.png"><img src="images/luci-overview.png" alt="LuCI 总览整页，包含上网状态、基本设置、日志和底部的保存并应用" width="640"></a>
 
 <a id="guide-requirements"></a>
 <a id="guide-scope"></a>

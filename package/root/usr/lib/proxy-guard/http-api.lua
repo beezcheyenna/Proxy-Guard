@@ -49,7 +49,9 @@ local function local_peer()
             dst[name] = true
         end
     end
-    require('uci').cursor():foreach('firewall','zone',function(zone)
+    local firewall=require('proxy-guard.settings').cursor('firewall')
+    if not firewall then return false end
+    firewall:foreach('firewall','zone',function(zone)
         if zone.name == 'lan' then
             add(names,zone.network)
             add(devices,zone.device)
@@ -100,7 +102,7 @@ local function handle()
     local ok, result, status = pcall(function()
         local config, stamp, raw = api.api_config()
         api.api_log(config,route.action,uuid)
-        if route.action == 'status' then return api.api_status(config,stamp,uuid,raw) end
+        if route.action == 'status' then return api.api_status(config,stamp,raw) end
 
         -- Parse the HTTP body before acquiring any lock used by the firewall.
         local payload

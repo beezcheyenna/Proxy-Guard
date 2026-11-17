@@ -46,9 +46,22 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=4)as e:print(json.dumps(d
 def flows():return json.loads(run(['ip','netns','exec','pglan','python3','-c',flow_code],timeout=15))
 def scenario(name,primary,fallback,allow,via=None,observed=None,continuous=False):
  epoch=str(uuid.uuid4());mode={'epoch':epoch,'primary':primary,'fallback':fallback}
- (Q/'mode.json').write_text(json.dumps(mode));baseline=status().get('last_probe_at',0);seen=set();states=[];end=time.monotonic()+100
+ baseline=status().get('last_probe_at',0)
+ updated=Q/'mode-next.json'
+ updated.write_text(json.dumps(mode))
+ updated.replace(Q/'mode.json')
+ started=time.monotonic()
+ capture=Q/(name+'-attempt.jsonl')
+ capture.write_text(json.dumps({'mode':mode,'started_uptime':started,'baseline_probe_at':baseline})+'\n')
+ seen=set();states=[];end=started+100
  while time.monotonic()<end:
-  s=status();at=s.get('last_probe_at',0);states.append({'at':at,'enforcement':s.get('enforcement'),'exit':s.get('exit_check')})
+  observed_at=time.monotonic()
+  s=status();at=s.get('last_probe_at',0)
+  sample={'at':at,'started_uptime':observed_at,'finished_uptime':time.monotonic(),'enforcement':s.get('enforcement'),
+          'exit':s.get('exit_check'),'probe_id':s.get('last_probe_id'),'last_attempt_uptime':s.get('last_attempt_uptime'),
+          'targets':s.get('probes'),'permit':s.get('permit')}
+  states.append(sample)
+  with capture.open('a') as stream:stream.write(json.dumps(sample)+'\n')
   if continuous:good_now=s.get('enforcement')=='allowing';assert good_now,(name,'unexpected interruption during fallback',states[-4:])
   if at>baseline:seen.add(at)
   events=[json.loads(l)for l in (Q/'requests.jsonl').read_text().splitlines()]if(Q/'requests.jsonl').exists()else[]
@@ -90,12 +103,18 @@ try:
  serverfile=Q/'servers.py';serverfile.write_text(text[:begin]+handler+text[end:])
  (Q/'mode.json').write_text(json.dumps({'epoch':'baseline','primary':'ok','fallback':'ok'}))
  ns=Path('/var/run/netns/pgwan').stat().st_ino
+ launch_paths={os.fsencode(fixture), b'/usr/share/pg-lab-boot/fixture.py',
+               b'/mnt/pg-test/tests/native_client_fixture.py'}
  found=[]
  for p in Path('/proc').glob('[0-9]*'):
   try:
-   args=p.joinpath('cmdline').read_bytes().split(bytes([0]))
-   if any(str(x).encode()in args for x in [fixture,Path('/usr/share/pg-lab-boot/fixture.py')]) and b'servers'in args and p.joinpath('ns/net').stat().st_ino==ns:found.append((int(p.name),[x.decode()for x in args if x]))
+   args=p.joinpath('cmdline').read_bytes().rstrip(b'\0').split(b'\0')
+   if len(args)<3 or args[-1]!=b'servers' or args[-2] not in launch_paths:
+    continue
+   if p.joinpath('ns/net').stat().st_ino==ns:
+    found.append((int(p.name),[os.fsdecode(arg) for arg in args]))
   except OSError:pass
+ (Q/'fixture-owner.json').write_text(json.dumps({'netns_inode':ns,'matches':found},indent=2))
  assert len(found)==1,found
  old_server,old_command=found[0];stop_pid(old_server)
  out=(Q/'server.log').open('w')
@@ -103,7 +122,10 @@ try:
  wait(lambda:'SERVERS_READY'in(Q/'server.log').read_text(),'TLS fixture ready',25)
  # Prove a healthy native client path before enabling the controlled protection case.
  good(all(flows().values()),'real client forwarding baseline works before endpoint faults')
- apply({'enabled':'1','mode':'guard','proxy_client':client,'passwall_watch':'0','passwall_log_watch':'0','boot_guard':'0','client_auto_ports':'0','socks_port':str(profile['socks_port']),'proxy_ports':[str(x)for x in profile['proxy_ports']],'dns_ports':[str(x)for x in profile['dns_ports']],'cf_event_check':'0','udp_check':'0','exit_check':'1','expected_exit4':'9.9.9.9','exit_url':'https://api.ipify.org','exit_fallback_url':'https://4.ident.me/','interval':'5','timeout':'2','fail_threshold':'1','recover_threshold':'1','startup_grace':'0','schedule_enabled':'0','targets':['https://one.test/generate_204|204','https://two.test/generate_204|204'],'min_success':'1'})
+ exit_timeout=os.getenv('PG_TEST_EXIT_FIXTURE_TIMEOUT','2')
+ assert exit_timeout in ('2','4')
+ (Q/'fixture-timeout.json').write_text(json.dumps({'configured_seconds':int(exit_timeout),'injected_delay_seconds':7}))
+ apply({'enabled':'1','mode':'guard','proxy_client':client,'passwall_watch':'0','passwall_log_watch':'0','boot_guard':'0','client_auto_ports':'0','socks_port':str(profile['socks_port']),'proxy_ports':[str(x)for x in profile['proxy_ports']],'dns_ports':[str(x)for x in profile['dns_ports']],'cf_event_check':'0','udp_check':'0','exit_check':'1','expected_exit4':'9.9.9.9','exit_url':'https://api.ipify.org','exit_fallback_url':'https://4.ident.me/','interval':'5','timeout':exit_timeout,'fail_threshold':'1','recover_threshold':'1','startup_grace':'0','schedule_enabled':'0','targets':['https://one.test/generate_204|204','https://two.test/generate_204|204'],'min_success':'1'})
  wait(lambda:status().get('enforcement')=='allowing','baseline successful probes')
  scenario('primary-healthy','ok','ok',True,observed='9.9.9.9')
  scenario('primary-timeout-fallback-ok','timeout','ok',True,via='4.ident.me',observed='9.9.9.9',continuous=True)
@@ -117,6 +139,10 @@ try:
  result={'ok':True,'checks':checks,'real_https_and_socks':True,'cloudflare_not_contacted':True}
 except Exception:result={'ok':False,'checks':checks,'error':traceback.format_exc()};print(result['error'],flush=True)
 finally:
+ try:
+  (Q/'probe-syslog.txt').write_text(run(['logread','-e','proxy-guard'],timeout=20,check=False))
+ except (OSError,subprocess.TimeoutExpired) as error:
+  result['log_capture_error']=str(error)
  try:apply({'enabled':'0'})
  except Exception:pass
  if server is not None and server.poll()is None:stop_pid(server.pid)

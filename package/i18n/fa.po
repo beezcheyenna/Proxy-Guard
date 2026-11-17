@@ -3,7 +3,7 @@ msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8\nLanguage: fa\n"
 
 msgid "("
-msgstr " (()"
+msgstr " ("
 
 msgid "(Beijing time)"
 msgstr " (به وقت پکن)"
@@ -12,7 +12,7 @@ msgid "(monitor only, no blocking)"
 msgstr " (فقط نظارت، بدون مسدود کردن)"
 
 msgid ")"
-msgstr ")))"
+msgstr ")"
 
 msgid "); LAN and DNS remain available"
 msgstr ")؛ شبکهٔ محلی و DNS در دسترس می‌مانند"
@@ -89,6 +89,9 @@ msgstr "سرویس لازم کلاینت پراکسی متوقف یا دوبار
 msgid "API UUID"
 msgstr "UUID رابط API"
 
+msgid "API UUID replaced"
+msgstr "UUID رابط API جایگزین شد"
+
 msgid "API block cancellation request"
 msgstr "درخواست لغو مسدودی از طریق API"
 
@@ -125,8 +128,8 @@ msgstr "شناسه کارخواه Access"
 msgid "Access Client Secret"
 msgstr "کلید محرمانه کارخواه Access"
 
-msgid "Access is allowed during enhanced monitoring; a failure blocks it again"
-msgstr "هنگام پایش دقیق، دسترسی مجاز است؛ بروز اختلال آن را دوباره مسدود می‌کند"
+msgid "Access is allowed during enhanced monitoring. A confirmed failure blocks access again."
+msgstr "در پایش تقویت‌شده دسترسی مجاز است. خرابی تأییدشده دوباره دسترسی را مسدود می‌کند."
 
 msgid "Access permit expired; Internet access is blocked pending proxy revalidation"
 msgstr "مجوز دسترسی منقضی شد؛ اینترنت تا اعتبارسنجی دوبارهٔ پراکسی مسدود است"
@@ -148,6 +151,9 @@ msgstr "درخواست‌های فعال قطع: "
 
 msgid "Active kernel flowtables"
 msgstr "جدول‌های فعال تخلیهٔ جریان در هسته"
+
+msgid "Active timed API blocks apply to the updated protection scope until their original expiry."
+msgstr "مسدودسازی‌های موقت فعال API تا زمان انقضای اولیه در محدودهٔ به‌روزشدهٔ حفاظت اعمال می‌شوند."
 
 msgid "Active timed block requests: %s"
 msgstr "درخواست‌های فعال قطع موقت اینترنت: %s"
@@ -203,6 +209,9 @@ msgstr "تأیید پیکربندی دیگری در حال انجام است"
 msgid "Another session is checking configuration"
 msgstr "نشست دیگری در حال بررسی پیکربندی است"
 
+msgid "Another settings operation is still in progress."
+msgstr "عملیات دیگری روی تنظیمات هنوز در حال انجام است."
+
 msgid "Any interruption during sensitive recovery restarts the wait and stability timer. Disabling this option still requires the original consecutive recovery checks."
 msgstr "هر اختلال در دورهٔ پایش دقیق، زمان انتظار و شمارش پایداری را از نو آغاز می‌کند. حتی با غیرفعال‌کردن این گزینه، بررسی‌های موفق متوالی برای بازیابی لازم‌اند."
 
@@ -211,6 +220,9 @@ msgstr "توقف یا راه‌اندازی مجدد هر یک از سرویس�
 
 msgid "Apply failed"
 msgstr "اعمال تنظیمات ناموفق بود"
+
+msgid "Applying the settings was interrupted."
+msgstr "اعمال تنظیمات متوقف شد."
 
 msgid "At boot or activation, block Internet access for protected devices while waiting for TCP, UDP and DNS to start, then keep blocking for the configured delay without external probes. Validate the proxy before restoring access and starting enhanced monitoring. This replaces the fixed startup grace period. Router-originated traffic, LAN and DNS remain available."
 msgstr "هنگام بوت یا فعال‌سازی، اینترنت دستگاه‌های تحت حفاظت تا راه‌اندازی TCP، UDP و DNS مسدود است؛ سپس انتظار پیکربندی‌شده بدون بررسی خارجی اجرا می‌شود. پیش از برقراری دسترسی و پایش دقیق، پراکسی اعتبارسنجی می‌شود. این روند جایگزین مهلت ثابت راه‌اندازی است. ترافیک خود روتر، شبکهٔ محلی و DNS حفظ می‌شود."
@@ -259,9 +271,6 @@ msgstr "راه‌اندازی مجدد خودکار فرایندهای پایش 
 
 msgid "Awaiting verification"
 msgstr "در انتظار بررسی"
-
-msgid "Back"
-msgstr "قبلی"
 
 msgid "Backup HTTPS URL for exit verification"
 msgstr "نشانی پشتیبان HTTPS برای اعتبارسنجی خروجی"
@@ -320,11 +329,17 @@ msgstr "لغو"
 msgid "Cannot calculate the schedule window"
 msgstr "محاسبهٔ بازهٔ برنامه ممکن نیست"
 
+msgid "Cannot clear the plugin logs"
+msgstr "پاک کردن گزارش‌های افزونه ممکن نیست"
+
 msgid "Cannot commit this session's plugin configuration; check the session and write permissions"
 msgstr "ثبت پیکربندی افزونه برای این نشست ممکن نیست؛ نشست و مجوز نوشتن را بررسی کنید"
 
 msgid "Cannot complete self-check"
 msgstr "تکمیل خودآزمایی ممکن نیست"
+
+msgid "Cannot identify the installed firewall policy"
+msgstr "شناسایی سیاست نصب‌شدهٔ دیوارهٔ آتش ممکن نیست"
 
 msgid "Cannot open self-check journal lock"
 msgstr "بازکردن قفل گزارش خودآزمایی ممکن نیست"
@@ -344,8 +359,8 @@ msgstr "خواندن گزارش کلاینت ممکن نیست؛ بررسی سر
 msgid "Cannot read firewall rules"
 msgstr "خواندن قواعد دیوار آتش ممکن نیست"
 
-msgid "Cannot read plugin logs:"
-msgstr "خواندن گزارش‌های افزونه ممکن نیست: "
+msgid "Cannot read plugin logs."
+msgstr "خواندن گزارش‌های افزونه ممکن نیست."
 
 msgid "Cannot read plugin status"
 msgstr "خواندن وضعیت افزونه ممکن نیست"
@@ -356,6 +371,9 @@ msgstr "خواندن وضعیت یا گزارش‌های افزونه ممکن �
 msgid "Cannot read status; protection cannot be confirmed:"
 msgstr "نمی توان وضعیت را خواند؛ حفاظت را نمی توان تایید کرد: "
 
+msgid "Cannot read the committed firewall configuration"
+msgstr "خواندن پیکربندی ثبت‌شدهٔ دیوارهٔ آتش ممکن نیست"
+
 msgid "Cannot read the current API UUID"
 msgstr "خواندن UUID فعلی API ممکن نیست"
 
@@ -364,6 +382,9 @@ msgstr "خواندن پیکربندی افزونه برای این نشست مم
 
 msgid "Cannot remove plugin firewall rules"
 msgstr "حذف قواعد دیوار آتش افزونه ممکن نیست"
+
+msgid "Cannot replace the API UUID"
+msgstr "جایگزینی UUID رابط API ممکن نیست"
 
 msgid "Cannot synchronize system firewall protection rules"
 msgstr "همگام‌سازی قواعد حفاظتی دیوار آتش سیستم ممکن نیست"
@@ -425,6 +446,9 @@ msgstr "کلاینت انتخابی هر ثانیه بر اساس قابلیت�
 msgid "Checking the applied configuration and protection rules..."
 msgstr "در حال بررسی پیکربندی اعمال‌شده و قواعد حفاظتی…"
 
+msgid "Checking the proxy before the scheduled window ends"
+msgstr "در حال بررسی پراکسی پیش از پایان بازهٔ زمان‌بندی‌شده"
+
 msgid "Checking unsaved settings without saving or probing the Internet..."
 msgstr "بررسی تنظیمات ذخیره‌نشده، بدون ذخیره‌سازی یا آزمون اینترنت…"
 
@@ -475,6 +499,12 @@ msgstr "گزارش چرخهٔ اجرای کلاینت، تغییر سرویس ی
 
 msgid "Client listener configuration could not be verified"
 msgstr "تأیید پیکربندی درگاه‌های شنوندهٔ کلاینت ممکن نیست"
+
+msgid "Client log has a gap. Local services, listeners and forwarding rules verified; checking proxy connectivity."
+msgstr "در گزارش کارخواه وقفه‌ای وجود دارد. سرویس‌های محلی، درگاه‌های شنونده و قواعد هدایت بررسی شدند. اتصال از طریق پراکسی در حال بررسی است."
+
+msgid "Client log has a gap; waiting for a new completion entry"
+msgstr "در گزارش کارخواه وقفه‌ای ثبت شده است. منتظر ثبت تازهٔ پایان راه‌اندازی است"
 
 msgid "Client log monitoring is off"
 msgstr "پایش گزارش کلاینت غیرفعال است"
@@ -644,6 +674,9 @@ msgstr "دلیل حفاظت فعلی"
 msgid "Current recovery event"
 msgstr "رویداد جاری بازیابی"
 
+msgid "DNS and proxy ports overlap after automatic detection:"
+msgstr "پس از تشخیص خودکار، درگاه‌های DNS و پراکسی هم‌پوشانی دارند: "
+
 msgid "DNS redirect destination ports"
 msgstr "درگاه‌های مقصد هدایت DNS"
 
@@ -757,6 +790,9 @@ msgstr "بررسی‌های دقیق قطع ارتباط را تشخیص داد�
 
 msgid "Enhanced monitoring after recovery"
 msgstr "پایش دقیق پس از بازیابی"
+
+msgid "Enhanced monitoring began immediately after the scheduled window."
+msgstr "بازهٔ حفاظت زمان‌بندی‌شده پایان یافت و پایش ویژه بلافاصله آغاز شد."
 
 msgid "Enhanced monitoring completed"
 msgstr "پایش دقیق پایان یافت"
@@ -872,8 +908,17 @@ msgstr "بررسی‌های سریع آماده نیستند؛ اینترنت ه
 msgid "Fast checks cannot renew the firewall permit"
 msgstr "بررسی‌های سریع نمی‌توانند مجوز دیوار آتش را تمدید کنند"
 
+msgid "Firewall busy; retrying the permit update"
+msgstr "دیوارهٔ آتش مشغول است؛ به‌روزرسانی مجوز دوباره انجام می‌شود"
+
 msgid "Firewall compatibility"
 msgstr "سازگاری دیوار آتش"
+
+msgid "Firewall rules"
+msgstr "قواعد دیوارهٔ آتش"
+
+msgid "Firewall update"
+msgstr "به‌روزرسانی دیوارهٔ آتش"
 
 msgid "Firewall update failed"
 msgstr "به‌روزرسانی دیوار آتش ناموفق بود"
@@ -907,6 +952,9 @@ msgstr "مقصدهای بررسی HTTPS"
 
 msgid "HTTPS connectivity checks"
 msgstr "بررسی اتصال HTTPS"
+
+msgid "Health permit remaining"
+msgstr "زمان باقی‌ماندهٔ مجوز سلامت اتصال"
 
 msgid "Heartbeat"
 msgstr "ضربان اتصال"
@@ -1067,6 +1115,9 @@ msgstr "فاصلهٔ بررسی در پایش حساس (ثانیه)"
 msgid "Invalid HTTPS URL"
 msgstr "نشانی HTTPS نامعتبر است"
 
+msgid "Invalid IPv6 scope source"
+msgstr "منبع محدودهٔ IPv6 نامعتبر است"
+
 msgid "Invalid UCI syntax or configuration values."
 msgstr "نحو UCI یا مقادیر تنظیمات نامعتبر است."
 
@@ -1169,8 +1220,14 @@ msgstr "آخرین بررسی: "
 msgid "Last completed check"
 msgstr "آخرین بررسی تکمیل‌شده"
 
+msgid "Last probe attempt"
+msgstr "آخرین تلاش برای بررسی"
+
 msgid "Last startup or recovery verification"
 msgstr "آخرین اعتبارسنجی هنگام راه‌اندازی یا بازیابی"
+
+msgid "Last successful check"
+msgstr "آخرین بررسی موفق"
 
 msgid "Latest connectivity check"
 msgstr "آخرین بررسی اتصال"
@@ -1180,6 +1237,9 @@ msgstr "برای استفاده از /f در همان مبدأ ضربان عمو
 
 msgid "Link-local, multicast and the router's own management addresses remain accessible."
 msgstr "نشانی‌های link-local، چندپخشی و نشانی‌های مدیریت خود روتر همچنان در دسترس‌اند."
+
+msgid "Listener owner could not be verified"
+msgstr "فرایندی که روی این درگاه گوش می‌دهد تأیید نشد"
 
 msgid "Load default template"
 msgstr "بارگیری الگوی پیش‌فرض"
@@ -1319,7 +1379,10 @@ msgstr "نیاز به بررسی"
 msgid "Network check status expired; waiting and confirming stability again"
 msgstr "وضعیت بررسی شبکه منقضی شد؛ انتظار و تأیید پایداری دوباره انجام می‌شود"
 
-msgid "Next"
+msgid "New IPv6 prefixes detected. Review the protected addresses."
+msgstr "پیشوندهای جدید IPv6 شناسایی شد. نشانی‌های تحت حفاظت را بررسی کنید."
+
+msgid "Next step"
 msgstr "بعدی"
 
 msgid "No Cloudflare event check yet"
@@ -1337,6 +1400,9 @@ msgstr "دستگاه ورودی مناسبی در شبکهٔ محلی یافت �
 msgid "No exit IP address in the response"
 msgstr "پاسخ حاوی نشانی IP خروجی نیست"
 
+msgid "No exit IPv4 yet. The existing permit keeps its original expiry."
+msgstr "IPv4 خروجی هنوز دریافت نشده است. زمان انقضای مجوز فعلی حفظ می‌شود."
+
 msgid "No log entries"
 msgstr "گزارشی ثبت نشده است"
 
@@ -1345,9 +1411,6 @@ msgstr "هیچ رویداد بازیابی ثبت نشده است"
 
 msgid "No recovery is pending"
 msgstr "بازیابی در انتظار نیست"
-
-msgid "No schedule is prefilled. Set the time and repeat pattern before enabling scheduled protection. Blocking requires the main switch and protection mode. DNS, LAN and management remain available. With service protection enabled, the window ends into enhanced monitoring without an extra delay; otherwise recovery checks are required."
-msgstr "به‌صورت پیش‌فرض برنامهٔ زمانی تنظیم نشده است. پیش از فعال‌کردن حفاظت زمان‌بندی‌شده، زمان و نحوهٔ تکرار را مشخص کنید. برای مسدودسازی، کلید اصلی و حالت حفاظت باید فعال باشند. دسترسی به DNS، شبکهٔ محلی و مدیریت حفظ می‌شود. اگر پایش سرویس فعال باشد، پس از پایان بازه پایش دقیق‌تر بدون انتظار اضافی آغاز می‌شود؛ در غیر این صورت، بازیابی باید بررسی شود."
 
 msgid "No startup or recovery verification yet"
 msgstr "هنوز اعتبارسنجی راه‌اندازی یا بازیابی ثبت نشده است"
@@ -1396,6 +1459,9 @@ msgstr "مهلت دریافت سیگنال از فرایند بررسی رسمی
 
 msgid "Official HTTPS recovery is pending"
 msgstr "بازیابی بررسی رسمی HTTPS هنوز تأیید نشده است"
+
+msgid "Official HTTPS request timed out before a result was available"
+msgstr "مهلت درخواست HTTPS رسمی پایان یافت و نتیجه‌ای دریافت نشد"
 
 msgid "Official HTTPS settings"
 msgstr "تنظیمات بررسی رسمی HTTPS"
@@ -1472,6 +1538,9 @@ msgstr "درجهٔ اطمینان الگو"
 msgid "Per-target timeout"
 msgstr "مهلت هر مقصد"
 
+msgid "Persistent firewall rules have not been cleared"
+msgstr "قواعد ماندگار دیوارهٔ آتش هنوز پاک نشده‌اند"
+
 msgid "Plain-text or trace response"
 msgstr "پاسخ متن ساده یا قالب trace"
 
@@ -1532,8 +1601,17 @@ msgstr "خروجی قبلاً مطابقت نداشت؛ اعتبارسنجی م�
 msgid "Previous restart did not complete"
 msgstr "راه اندازی قبلی کامل نشد"
 
+msgid "Previous step"
+msgstr "قبلی"
+
+msgid "Probe activity"
+msgstr "وضعیت بررسی"
+
 msgid "Probe observation"
 msgstr "مشاهده Probe"
+
+msgid "Probe result expired after configuration or service changes"
+msgstr "پس از تغییر پیکربندی یا سرویس، نتیجهٔ بررسی دیگر معتبر نیست"
 
 msgid "Process count"
 msgstr "تعداد فرایندها"
@@ -1631,6 +1709,9 @@ msgstr "Proxy Guard Radar"
 msgid "Proxy check failed"
 msgstr "بررسی پراکسی ناموفق بود"
 
+msgid "Proxy check in progress"
+msgstr "بررسی پراکسی در حال انجام است"
+
 msgid "Proxy check passed"
 msgstr "بررسی پراکسی موفق بود"
 
@@ -1658,11 +1739,17 @@ msgstr "اعتبارسنجی خروجی پراکسی ناموفق بود: خرو
 msgid "Proxy failure (monitor only)"
 msgstr "اختلال پراکسی (فقط نظارت)"
 
+msgid "Proxy forwarding rules could not be verified"
+msgstr "تأیید قواعد هدایت ترافیک پروکسی ممکن نشد"
+
 msgid "Proxy healthy"
 msgstr "پراکسی در دسترس است"
 
 msgid "Proxy probes passed; waiting for service protection to confirm access"
 msgstr "بررسی پراکسی موفق بود؛ در انتظار تأیید دسترسی از حفاظت سرویس"
+
+msgid "Proxy process"
+msgstr "فرایند پراکسی"
 
 msgid "Proxy programs stopped"
 msgstr "برنامه‌های پراکسی متوقف شده‌اند"
@@ -1675,6 +1762,9 @@ msgstr "قواعد پراکسی حذف شده‌اند"
 
 msgid "Proxy startup failed"
 msgstr "راه‌اندازی پراکسی ناموفق بود"
+
+msgid "Proxy verification passed. Enhanced monitoring has started."
+msgstr "پروکسی تأیید شد و پایش ویژه آغاز شد."
 
 msgid "Proxy verification passed; access restored with enhanced monitoring"
 msgstr "اعتبارسنجی پراکسی موفق بود؛ دسترسی برقرار شد و پایش دقیق ادامه دارد"
@@ -1772,8 +1862,17 @@ msgstr "تکرار تلاش های اتصال"
 msgid "Repeated plugin execution errors"
 msgstr "تکرار خطای اجرای افزونه"
 
+msgid "Replace UUID"
+msgstr "جایگزینی UUID"
+
 msgid "Replace the editor draft with the default template? Changes take effect after Save & Apply."
 msgstr "پیش‌نویس ویرایشگر با الگوی پیش‌فرض جایگزین شود؟ تغییرات پس از «ذخیره و اعمال» مؤثر می‌شوند."
+
+msgid "Replacing API UUID…"
+msgstr "در حال جایگزینی UUID رابط API…"
+
+msgid "Replacing the UUID immediately revokes the current one."
+msgstr "با جایگزینی UUID، شناسهٔ فعلی فوراً نامعتبر می‌شود."
 
 msgid "Replayed control request rejected"
 msgstr "درخواست کنترل مجدد رد شد"
@@ -1811,8 +1910,8 @@ msgstr "در حال راه‌اندازی مجدد"
 msgid "Restarting this plugin"
 msgstr "در حال راه‌اندازی مجدد این افزونه"
 
-msgid "Restore Internet access after proxy validation. During enhanced monitoring, start each round one second after the previous round completes; request time is additional. Any failed round blocks access and restarts the delay. Disabling enhanced monitoring still requires recovery validation."
-msgstr "پس از تأیید پراکسی، دسترسی اینترنت برقرار می‌شود. در دورهٔ پایش دقیق، هر بررسی یک ثانیه پس از پایان بررسی قبلی آغاز می‌شود؛ مدت اجرای درخواست‌ها به این زمان افزوده می‌شود. هر بررسی ناموفق، دسترسی را مسدود می‌کند و دورهٔ انتظار را از نو آغاز می‌کند. حتی با غیرفعال‌کردن پایش دقیق، تأیید بازیابی همچنان لازم است."
+msgid "Restore Internet access after proxy validation. Enhanced monitoring uses the configured shorter interval after each completed check. A confirmed failure blocks access and restarts the delay. When an official HTTPS timeout leaves the result uncertain, the current permit keeps its original expiry. Recovery still requires validation when enhanced monitoring is turned off."
+msgstr "پس از تأیید پروکسی، دسترسی اینترنت برقرار می‌شود. در پایش تقویت‌شده، پس از پایان هر بررسی به‌اندازهٔ فاصلهٔ کوتاه تنظیم‌شده تا بررسی بعدی صبر می‌شود. خرابی تأییدشده دسترسی را مسدود می‌کند و دورهٔ انتظار را از نو آغاز می‌کند. اگر درخواست رسمی HTTPS به‌دلیل پایان مهلت بی‌نتیجه بماند، مجوز فعلی تا همان زمان انقضای قبلی اعتبار دارد. بازیابی پس از خاموش‌کردن پایش تقویت‌شده نیز باید تأیید شود."
 
 msgid "Restore defaults and set up again"
 msgstr "بازگردانی پیش‌فرض‌ها و پیکربندی دوباره"
@@ -1934,6 +2033,12 @@ msgstr "بازهٔ حفاظت زمان‌بندی‌شده "
 msgid "Scheduled window ended"
 msgstr "بازهٔ حفاظت زمان‌بندی‌شده پایان یافت"
 
+msgid "Scheduled window ended. The verified proxy is under enhanced monitoring."
+msgstr "بازهٔ زمان‌بندی‌شده پایان یافت. پایش دقیق‌تر پراکسی تأییدشده فعال است."
+
+msgid "Scheduled window ended. Waiting for a fresh successful check."
+msgstr "بازهٔ زمان‌بندی‌شده پایان یافت. در انتظار بررسی موفق جدید."
+
 msgid "Scheduled window ended; observation begins"
 msgstr "بازهٔ زمان‌بندی پایان یافت؛ پایش آغاز می‌شود"
 
@@ -2042,6 +2147,9 @@ msgstr "سرویس در دسترس نیست"
 msgid "Services"
 msgstr "قواعد سرویس"
 
+msgid "Set the start time, end time and repeat pattern. Scheduled blocking applies when Internet protection is active. DNS, LAN and router administration remain available. Proxy Guard checks the proxy before the window ends. Access can resume at the scheduled end when a recent check has passed and all other block reasons have cleared."
+msgstr "زمان آغاز، پایان و الگوی تکرار را مشخص کنید. مسدودسازی زمان‌بندی‌شده هنگام فعال بودن حفاظت اینترنت اعمال می‌شود. دسترسی به DNS، شبکهٔ محلی و مدیریت روتر برقرار می‌ماند. Proxy Guard پیش از پایان بازه پراکسی را بررسی می‌کند. اگر بررسی اخیر موفق باشد و همهٔ دلایل دیگر مسدودی رفع شده باشند، دسترسی می‌تواند در زمان مقرر برقرار شود."
+
 msgid "Set up later"
 msgstr "پیکربندی در فرصتی دیگر"
 
@@ -2059,6 +2167,9 @@ msgstr "برای استفاده از مجوزهای به‌روز، از LuCI خ
 
 msgid "Some damaged log entries were skipped:"
 msgstr "برخی رکوردهای خراب گزارش نادیده گرفته شدند: "
+
+msgid "Some plugin logs could not be written or cleared."
+msgstr "نوشتن یا پاک کردن بخشی از گزارش‌های افزونه ممکن نبود."
 
 msgid "Specify IPv6 addresses or prefixes"
 msgstr "تعیین نشانی‌ها یا پیشوندهای IPv6"
@@ -2095,6 +2206,9 @@ msgstr "انتظار هنگام راه‌اندازی آغاز شد"
 
 msgid "Status refreshes automatically every second. Last update:"
 msgstr "وضعیت هر ثانیه خودکار تازه می‌شود. آخرین به‌روزرسانی: "
+
+msgid "Status sampled at"
+msgstr "زمان نمونه‌برداری وضعیت"
 
 msgid "Status updates are delayed; retrying automatically. Protection cannot be confirmed."
 msgstr "به‌روزرسانی وضعیت تأخیر دارد؛ تلاش مجدد خودکار است. تأیید حفاظت ممکن نیست."
@@ -2144,14 +2258,23 @@ msgstr "تنظیمات فرم را از طریق SOCKS آزمایش می‌کن�
 msgid "The API is disabled"
 msgstr "API غیرفعال است"
 
+msgid "The HTTPS response began before the request timed out."
+msgstr "پاسخ HTTPS شروع شد و سپس مهلت درخواست به پایان رسید."
+
 msgid "The Worker did not confirm this update."
 msgstr "Worker این به‌روزرسانی را تأیید نکرد."
 
 msgid "The Worker observed the proxy exit. Configure a direct connection before synchronizing."
 msgstr "Worker نشانی خروجی پراکسی را مشاهده کرد. پیش از همگام‌سازی، اتصال مستقیم را تنظیم کنید."
 
+msgid "The applied protection settings could not be verified."
+msgstr "تأیید تنظیمات حفاظتی اعمال‌شده ممکن نشد."
+
 msgid "The basic endpoint does not require a nonce. Full verification sends a fresh nonce to the diagnostics endpoint and checks its echo."
 msgstr "نقطهٔ پایانی پایه به nonce نیاز ندارد. اعتبارسنجی کامل یک nonce تازه به نقطهٔ پایانی عیب‌یابی می‌فرستد و بازتاب آن را بررسی می‌کند."
+
+msgid "The confirmation period expired."
+msgstr "مهلت تأیید به پایان رسید."
 
 msgid "The detailed diagnostic could not run"
 msgstr "اجرای عیب‌یابی کامل ممکن نبود"
@@ -2171,6 +2294,12 @@ msgstr "درخواست HTTPS به سرویس رسمی از TLS 1.2 استفاد�
 msgid "The original 06:00 maintenance window is prefilled. Blocking requires the main switch and protection mode. DNS, LAN and management remain available. After the window, consecutive successful checks are required again."
 msgstr "بازهٔ نگهداری ساعت 06:00 از پیش وارد شده است. مسدودسازی فقط با فعال‌بودن کلید اصلی و حالت محافظت انجام می‌شود. DNS، شبکهٔ محلی و دسترسی مدیریتی حفظ می‌شوند. پس از پایان بازه، بررسی‌های موفق متوالی دوباره لازم‌اند."
 
+msgid "The package operation was interrupted."
+msgstr "عملیات بستهٔ نرم‌افزاری متوقف شد."
+
+msgid "The plugin service stopped before confirmation."
+msgstr "سرویس افزونه پیش از تأیید متوقف شد."
+
 msgid "The previous settings are loaded into the form. Review them and use Save & Apply to activate them."
 msgstr "پیکربندی قبلی در فرم بارگذاری شده است. آن را بازبینی کنید و برای اجرا، «ذخیره و اعمال» را انتخاب کنید."
 
@@ -2179,6 +2308,12 @@ msgstr "پراکسی پایدار مانده است؛ دسترسی برقرار 
 
 msgid "The proxy test could not run"
 msgstr "آزمایش پراکسی اجرا نشد"
+
+msgid "The router could not verify the applied settings in time."
+msgstr "روتر نتوانست تنظیمات اعمال‌شده را در مهلت مقرر تأیید کند."
+
+msgid "The router restarted before confirmation."
+msgstr "روتر پیش از تأیید دوباره راه‌اندازی شد."
 
 msgid "The router restores the previous configuration if you do not confirm. Closing this page does not stop the rollback timer."
 msgstr "اگر تأیید نکنید، مسیریاب پیکربندی قبلی را بازمی‌گرداند. بستن این صفحه شمارش معکوس بازگردانی را متوقف نمی‌کند."
@@ -2194,6 +2329,9 @@ msgstr "این گزینه‌های قدیمی نادیده گرفته می‌ش�
 
 msgid "These networks remain reachable during failures. Do not enter 0.0.0.0/0."
 msgstr "این شبکه‌ها هنگام اختلال همچنان در دسترس می‌مانند. مقدار 0.0.0.0/0 را وارد نکنید."
+
+msgid "These settings were already confirmed."
+msgstr "این تنظیمات قبلاً تأیید شده‌اند."
 
 msgid "Third-party HTTPS"
 msgstr "بررسی HTTPS شخص ثالث"
@@ -2212,6 +2350,9 @@ msgstr "این گزارش فقط نام وضعیت‌ها و اندازه‌گی
 
 msgid "This request must bypass the proxy. The plugin does not change PassWall or routing settings. A detected proxy exit is rejected."
 msgstr "این درخواست باید پراکسی را دور بزند، افزونه تنظیمات PassWall یا مسیریابی را تغییر نمی دهد. خروجی پراکسی شناسایی شده رد می شود."
+
+msgid "This settings operation has ended."
+msgstr "این عملیات تنظیمات پایان یافته است."
 
 msgid "This sing-box version has a confirmed TUN IPv6 UDP fault; use a verified forwarding mode or a fixed core"
 msgstr "این نسخهٔ sing-box خطای تأییدشدهٔ TUN IPv6 UDP دارد؛ از حالت هدایت تأییدشده یا هستهٔ اصلاح‌شده استفاده کنید"
@@ -2251,6 +2392,9 @@ msgstr "نحو UCI معتبر است، اما پارامترهای فعال‌س
 
 msgid "UDP check port"
 msgstr "درگاه بررسی UDP"
+
+msgid "UDP check skipped because HTTPS did not pass"
+msgstr "چون بررسی HTTPS موفق نبود، بررسی UDP در این نوبت انجام نشد"
 
 msgid "UDP check support library"
 msgstr "کتابخانهٔ مورد نیاز بررسی UDP"
@@ -2387,6 +2531,12 @@ msgstr "اعتبارسنجی تنظیمات"
 msgid "Validating the proxy before restoring access"
 msgstr "اعتبارسنجی پراکسی قبل از بازیابی دسترسی"
 
+msgid "Verified"
+msgstr "تأیید شده"
+
+msgid "Verified after the log gap"
+msgstr "بررسی پس از وقفهٔ گزارش موفق بود"
+
 msgid "Verify UDP through the proxy"
 msgstr "بررسی UDP از طریق پراکسی"
 
@@ -2401,6 +2551,9 @@ msgstr "اعتبارسنجی IPv4 خروجی پراکسی"
 
 msgid "Verify with Cloudflare after startup or an interruption"
 msgstr "اعتبارسنجی با Cloudflare پس از راه‌اندازی یا قطع ارتباط"
+
+msgid "Verifying proxy services and reachability after a log gap"
+msgstr "در حال بررسی سرویس‌های پراکسی و اتصال پس از وقفه در گزارش"
 
 msgid "View sanitized diagnostic report"
 msgstr "مشاهدهٔ گزارش تشخیصی بدون اطلاعات حساس"
@@ -2453,6 +2606,9 @@ msgstr "در انتظار راه‌اندازی"
 msgid "Waiting for the API UUID after settings are confirmed"
 msgstr "UUID رابط API پس از تأیید تنظیمات نمایش داده می‌شود"
 
+msgid "Waiting for the next probe"
+msgstr "در انتظار بررسی بعدی"
+
 msgid "Waiting for the required successful proxy checks"
 msgstr "در انتظار تعداد لازم از بررسی‌های موفق پراکسی"
 
@@ -2464,6 +2620,15 @@ msgstr "در انتظار پایان راه‌اندازی این نوبت PassW
 
 msgid "Waiting for this restart to finish"
 msgstr "در انتظار پایان این راه‌اندازی مجدد"
+
+msgid "Waiting for timed API blocks to expire or be canceled"
+msgstr "منتظر پایان مهلت یا لغو مسدودسازی‌های موقت API است"
+
+msgid "Waiting for valid system time"
+msgstr "منتظر دریافت زمان معتبر سیستم است"
+
+msgid "Waiting for verified firewall rules"
+msgstr "در انتظار تأیید قواعد دیوارهٔ آتش"
 
 msgid "Waiting to verify after proxy recovery"
 msgstr "در انتظار تأیید پس از بازیابی پراکسی"

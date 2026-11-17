@@ -77,18 +77,36 @@ s = poll(s,wall,up+4,'boot-A',path);
 check(!s.pending && s.trip == 1,'split line is processed exactly once');
 rename(path,path+'.old'); writefile(path,line('清空 NFTSet。',wall+1));
 s = poll(s,wall+1,up+5,'boot-A',path);
-check(s.pending && s.trip == 2,'replacement journal is reopened');
+check(s.pending && s.trip == 2 && s.gap_since==up+5,'replacement journal reopens and starts a recoverable gap');
 unlink(path);
 s = poll(s,wall+1,up+6,'boot-A',path);
-check(!s.available && s.pending,'missing journal cannot clear an existing block');
+check(!s.available && s.pending && s.gap_since==up+5,'missing journal preserves an earlier gap and block');
 writefile(path,line('运行完成！',wall+2));
 s = poll(s,wall+2,up+7,'boot-A',path);
 check(s.available && !s.pending,'fresh completion after replacement is accepted');
+let removed=path+'.removed';unlink(removed);writefile(removed,'');
+let attached=poll(null,wall,up,'boot-A',removed);
+unlink(removed);
+attached=poll(attached,wall+1,up+1,'boot-A',removed);
+check(!attached.available && attached.pending && attached.trigger_kind=='gap' &&
+    attached.gap_since==up+1,'disappearance of a healthy attached journal starts a recoverable gap');
+writefile(removed,line('清空并关闭相关程序和缓存完成。',wall));
+attached=poll(null,wall,up,'boot-A',removed);
+check(attached.pending && attached.trigger_kind=='stopped' && attached.gap_since==null,
+    'a known stop without a gap still awaits new evidence');
+unlink(removed);
+attached=poll(attached,wall+1,up+1,'boot-A',removed);
+check(!attached.available && attached.pending && attached.gap_since==up+1,
+    'journal disappearance after a known stop can recover by independent live verification');
+writefile(removed,line('DNS 启动失败，停止服务。',wall+2));
+attached=poll(attached,wall+2,up+2,'boot-A',removed);
+check(attached.pending && attached.gap_since==up+2,'a new failure restarts the gap recovery observation time');
+unlink(removed);
 // Truncate then regrow past the old offset with unchanged inode.
 let padding = ''; for (let i=0;i<40;i++) padding += 'ordinary text\n';
 writefile(path,line('DNS 启动失败，停止服务。',wall+3) + padding);
 s = poll(s,wall+3,up+8,'boot-A',path);
-check(s.pending && s.trip == 3,'anchor detects truncate/regrow, not only file length');
+check(s.pending && s.trip == 3 && s.gap_since==up+8,'anchor detects truncate/regrow and preserves a recoverable gap');
 writefile(path,sprintf('%070000s','x')+'\n'+line('运行完成！',wall+4));
 s = poll(s,wall+4,up+9,'boot-A',path);
 check(!s.pending && (s.buffer_encoding=='base64' ? length(b64dec(s.partial)) : length(s.partial))<=1024 && length(s.recent)<=32,'large journals have bounded state and can read a fresh tail completion');

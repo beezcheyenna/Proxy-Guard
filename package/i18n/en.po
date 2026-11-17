@@ -89,6 +89,9 @@ msgstr "A required proxy client service stopped or restarted; protection trigger
 msgid "API UUID"
 msgstr "API UUID"
 
+msgid "API UUID replaced"
+msgstr "API UUID replaced"
+
 msgid "API block cancellation request"
 msgstr "API block cancellation request"
 
@@ -125,8 +128,8 @@ msgstr "Access Client ID"
 msgid "Access Client Secret"
 msgstr "Access Client Secret"
 
-msgid "Access is allowed during enhanced monitoring; a failure blocks it again"
-msgstr "Access is allowed during enhanced monitoring; a failure blocks it again"
+msgid "Access is allowed during enhanced monitoring. A confirmed failure blocks access again."
+msgstr "Access is allowed during enhanced monitoring. A confirmed failure blocks access again."
 
 msgid "Access permit expired; Internet access is blocked pending proxy revalidation"
 msgstr "Access permit expired; Internet access is blocked pending proxy revalidation"
@@ -148,6 +151,9 @@ msgstr "Active block requests: "
 
 msgid "Active kernel flowtables"
 msgstr "Active kernel flowtables"
+
+msgid "Active timed API blocks apply to the updated protection scope until their original expiry."
+msgstr "Active timed API blocks apply to the updated protection scope until their original expiry."
 
 msgid "Active timed block requests: %s"
 msgstr "Active timed block requests: %s"
@@ -203,6 +209,9 @@ msgstr "Another configuration transaction is active"
 msgid "Another session is checking configuration"
 msgstr "Another session is checking configuration"
 
+msgid "Another settings operation is still in progress."
+msgstr "Another settings operation is still in progress."
+
 msgid "Any interruption during sensitive recovery restarts the wait and stability timer. Disabling this option still requires the original consecutive recovery checks."
 msgstr "Any interruption during sensitive recovery restarts the wait and stability timer. Disabling this option still requires the original consecutive recovery checks."
 
@@ -211,6 +220,9 @@ msgstr "Any service stops or restarts"
 
 msgid "Apply failed"
 msgstr "Apply failed"
+
+msgid "Applying the settings was interrupted."
+msgstr "Applying the settings was interrupted."
 
 msgid "At boot or activation, block Internet access for protected devices while waiting for TCP, UDP and DNS to start, then keep blocking for the configured delay without external probes. Validate the proxy before restoring access and starting enhanced monitoring. This replaces the fixed startup grace period. Router-originated traffic, LAN and DNS remain available."
 msgstr "At boot or activation, block Internet access for protected devices while waiting for TCP, UDP and DNS to start, then keep blocking for the configured delay without external probes. Validate the proxy before restoring access and starting enhanced monitoring. This replaces the fixed startup grace period. Router-originated traffic, LAN and DNS remain available."
@@ -259,9 +271,6 @@ msgstr "Automatically restart unresponsive plugin monitors"
 
 msgid "Awaiting verification"
 msgstr "Awaiting verification"
-
-msgid "Back"
-msgstr "Back"
 
 msgid "Backup HTTPS URL for exit verification"
 msgstr "Backup HTTPS URL for exit verification"
@@ -320,11 +329,17 @@ msgstr "Cancel"
 msgid "Cannot calculate the schedule window"
 msgstr "Cannot calculate the schedule window"
 
+msgid "Cannot clear the plugin logs"
+msgstr "Cannot clear the plugin logs"
+
 msgid "Cannot commit this session's plugin configuration; check the session and write permissions"
 msgstr "Cannot commit this session's plugin configuration; check the session and write permissions"
 
 msgid "Cannot complete self-check"
 msgstr "Cannot complete self-check"
+
+msgid "Cannot identify the installed firewall policy"
+msgstr "Cannot identify the installed firewall policy"
 
 msgid "Cannot open self-check journal lock"
 msgstr "Cannot open self-check journal lock"
@@ -344,8 +359,8 @@ msgstr "Cannot read client log; service and proxy checks continue"
 msgid "Cannot read firewall rules"
 msgstr "Cannot read firewall rules"
 
-msgid "Cannot read plugin logs:"
-msgstr "Cannot read plugin logs: "
+msgid "Cannot read plugin logs."
+msgstr "Cannot read plugin logs."
 
 msgid "Cannot read plugin status"
 msgstr "Cannot read plugin status"
@@ -356,6 +371,9 @@ msgstr "Cannot read plugin status or logs"
 msgid "Cannot read status; protection cannot be confirmed:"
 msgstr "Cannot read status; protection cannot be confirmed: "
 
+msgid "Cannot read the committed firewall configuration"
+msgstr "Cannot read the committed firewall configuration"
+
 msgid "Cannot read the current API UUID"
 msgstr "Cannot read the current API UUID"
 
@@ -364,6 +382,9 @@ msgstr "Cannot read this session's plugin configuration"
 
 msgid "Cannot remove plugin firewall rules"
 msgstr "Cannot remove plugin firewall rules"
+
+msgid "Cannot replace the API UUID"
+msgstr "Cannot replace the API UUID"
 
 msgid "Cannot synchronize system firewall protection rules"
 msgstr "Cannot synchronize system firewall protection rules"
@@ -425,6 +446,9 @@ msgstr "Check the selected client every second using its configured TCP, UDP and
 msgid "Checking the applied configuration and protection rules..."
 msgstr "Checking the applied configuration and protection rules..."
 
+msgid "Checking the proxy before the scheduled window ends"
+msgstr "Checking the proxy before the scheduled window ends"
+
 msgid "Checking unsaved settings without saving or probing the Internet..."
 msgstr "Checking unsaved settings without saving or probing the Internet..."
 
@@ -475,6 +499,12 @@ msgstr "Client lifecycle log indicates a service or rule change; Internet access
 
 msgid "Client listener configuration could not be verified"
 msgstr "Client listener configuration could not be verified"
+
+msgid "Client log has a gap. Local services, listeners and forwarding rules verified; checking proxy connectivity."
+msgstr "Client log has a gap. Local services, listeners and forwarding rules verified; checking proxy connectivity."
+
+msgid "Client log has a gap; waiting for a new completion entry"
+msgstr "Client log has a gap; waiting for a new completion entry"
 
 msgid "Client log monitoring is off"
 msgstr "Client log monitoring is off"
@@ -644,6 +674,9 @@ msgstr "Current protection reason"
 msgid "Current recovery event"
 msgstr "Current recovery event"
 
+msgid "DNS and proxy ports overlap after automatic detection:"
+msgstr "DNS and proxy ports overlap after automatic detection: "
+
 msgid "DNS redirect destination ports"
 msgstr "DNS redirect destination ports"
 
@@ -757,6 +790,9 @@ msgstr "Enhanced checks found an interruption; restarting the wait and stability
 
 msgid "Enhanced monitoring after recovery"
 msgstr "Enhanced monitoring after recovery"
+
+msgid "Enhanced monitoring began immediately after the scheduled window."
+msgstr "Enhanced monitoring began immediately after the scheduled window."
 
 msgid "Enhanced monitoring completed"
 msgstr "Enhanced monitoring completed"
@@ -872,8 +908,17 @@ msgstr "Fast checks are not ready; Internet access remains blocked"
 msgid "Fast checks cannot renew the firewall permit"
 msgstr "Fast checks cannot renew the firewall permit"
 
+msgid "Firewall busy; retrying the permit update"
+msgstr "Firewall busy; retrying the permit update"
+
 msgid "Firewall compatibility"
 msgstr "Firewall compatibility"
+
+msgid "Firewall rules"
+msgstr "Firewall rules"
+
+msgid "Firewall update"
+msgstr "Firewall update"
 
 msgid "Firewall update failed"
 msgstr "Firewall update failed"
@@ -907,6 +952,9 @@ msgstr "HTTPS check targets"
 
 msgid "HTTPS connectivity checks"
 msgstr "HTTPS connectivity checks"
+
+msgid "Health permit remaining"
+msgstr "Health permit remaining"
 
 msgid "Heartbeat"
 msgstr "Heartbeat"
@@ -1067,6 +1115,9 @@ msgstr "Interval during enhanced monitoring (seconds)"
 msgid "Invalid HTTPS URL"
 msgstr "Invalid HTTPS URL"
 
+msgid "Invalid IPv6 scope source"
+msgstr "Invalid IPv6 scope source"
+
 msgid "Invalid UCI syntax or configuration values."
 msgstr "Invalid UCI syntax or configuration values."
 
@@ -1169,8 +1220,14 @@ msgstr "Last check: "
 msgid "Last completed check"
 msgstr "Last completed check"
 
+msgid "Last probe attempt"
+msgstr "Last probe attempt"
+
 msgid "Last startup or recovery verification"
 msgstr "Last startup or recovery verification"
+
+msgid "Last successful check"
+msgstr "Last successful check"
 
 msgid "Latest connectivity check"
 msgstr "Latest connectivity check"
@@ -1180,6 +1237,9 @@ msgstr "Leave blank to use /f on the public heartbeat origin. Full responses use
 
 msgid "Link-local, multicast and the router's own management addresses remain accessible."
 msgstr "Link-local, multicast and the router's own management addresses remain accessible."
+
+msgid "Listener owner could not be verified"
+msgstr "Listener owner could not be verified"
 
 msgid "Load default template"
 msgstr "Load default template"
@@ -1319,8 +1379,11 @@ msgstr "Needs attention"
 msgid "Network check status expired; waiting and confirming stability again"
 msgstr "Network check status expired; waiting and confirming stability again"
 
-msgid "Next"
-msgstr "Next"
+msgid "New IPv6 prefixes detected. Review the protected addresses."
+msgstr "New IPv6 prefixes detected. Review the protected addresses."
+
+msgid "Next step"
+msgstr "Next step"
 
 msgid "No Cloudflare event check yet"
 msgstr "No Cloudflare event check yet"
@@ -1337,6 +1400,9 @@ msgstr "No eligible LAN device was found. Configure the existing network first; 
 msgid "No exit IP address in the response"
 msgstr "No exit IP address in the response"
 
+msgid "No exit IPv4 yet. The existing permit keeps its original expiry."
+msgstr "No exit IPv4 yet. The existing permit keeps its original expiry."
+
 msgid "No log entries"
 msgstr "No log entries"
 
@@ -1345,9 +1411,6 @@ msgstr "No recovery event recorded"
 
 msgid "No recovery is pending"
 msgstr "No recovery is pending"
-
-msgid "No schedule is prefilled. Set the time and repeat pattern before enabling scheduled protection. Blocking requires the main switch and protection mode. DNS, LAN and management remain available. With service protection enabled, the window ends into enhanced monitoring without an extra delay; otherwise recovery checks are required."
-msgstr "No schedule is prefilled. Set the time and repeat pattern before enabling scheduled protection. Blocking requires the main switch and protection mode. DNS, LAN and management remain available. With service protection enabled, the window ends into enhanced monitoring without an extra delay; otherwise recovery checks are required."
 
 msgid "No startup or recovery verification yet"
 msgstr "No startup or recovery verification yet"
@@ -1396,6 +1459,9 @@ msgstr "Official HTTPS monitor heartbeat expired"
 
 msgid "Official HTTPS recovery is pending"
 msgstr "Official HTTPS recovery is pending"
+
+msgid "Official HTTPS request timed out before a result was available"
+msgstr "Official HTTPS request timed out before a result was available"
 
 msgid "Official HTTPS settings"
 msgstr "Official HTTPS settings"
@@ -1472,6 +1538,9 @@ msgstr "Pattern confidence"
 msgid "Per-target timeout"
 msgstr "Per-target timeout"
 
+msgid "Persistent firewall rules have not been cleared"
+msgstr "Persistent firewall rules have not been cleared"
+
 msgid "Plain-text or trace response"
 msgstr "Plain-text or trace response"
 
@@ -1532,8 +1601,17 @@ msgstr "Previous exit mismatch; routine verification has since passed"
 msgid "Previous restart did not complete"
 msgstr "Previous restart did not complete"
 
+msgid "Previous step"
+msgstr "Previous step"
+
+msgid "Probe activity"
+msgstr "Probe activity"
+
 msgid "Probe observation"
 msgstr "Probe observation"
+
+msgid "Probe result expired after configuration or service changes"
+msgstr "Probe result expired after configuration or service changes"
 
 msgid "Process count"
 msgstr "Process count"
@@ -1631,6 +1709,9 @@ msgstr "Proxy Guard Radar"
 msgid "Proxy check failed"
 msgstr "Proxy check failed"
 
+msgid "Proxy check in progress"
+msgstr "Proxy check in progress"
+
 msgid "Proxy check passed"
 msgstr "Proxy check passed"
 
@@ -1658,11 +1739,17 @@ msgstr "Proxy exit verification failed: unexpected exit or unreachable verificat
 msgid "Proxy failure (monitor only)"
 msgstr "Proxy failure (monitor only)"
 
+msgid "Proxy forwarding rules could not be verified"
+msgstr "Proxy forwarding rules could not be verified"
+
 msgid "Proxy healthy"
 msgstr "Proxy healthy"
 
 msgid "Proxy probes passed; waiting for service protection to confirm access"
 msgstr "Proxy probes passed; waiting for service protection to confirm access"
+
+msgid "Proxy process"
+msgstr "Proxy process"
 
 msgid "Proxy programs stopped"
 msgstr "Proxy programs stopped"
@@ -1675,6 +1762,9 @@ msgstr "Proxy rules removed"
 
 msgid "Proxy startup failed"
 msgstr "Proxy startup failed"
+
+msgid "Proxy verification passed. Enhanced monitoring has started."
+msgstr "Proxy verification passed. Enhanced monitoring has started."
 
 msgid "Proxy verification passed; access restored with enhanced monitoring"
 msgstr "Proxy verification passed; access restored with enhanced monitoring"
@@ -1772,8 +1862,17 @@ msgstr "Repeated connection attempts"
 msgid "Repeated plugin execution errors"
 msgstr "Repeated plugin execution errors"
 
+msgid "Replace UUID"
+msgstr "Replace UUID"
+
 msgid "Replace the editor draft with the default template? Changes take effect after Save & Apply."
 msgstr "Replace the editor draft with the default template? Changes take effect after Save & Apply."
+
+msgid "Replacing API UUID…"
+msgstr "Replacing API UUID…"
+
+msgid "Replacing the UUID immediately revokes the current one."
+msgstr "Replacing the UUID immediately revokes the current one."
 
 msgid "Replayed control request rejected"
 msgstr "Replayed control request rejected"
@@ -1811,8 +1910,8 @@ msgstr "Restarting"
 msgid "Restarting this plugin"
 msgstr "Restarting this plugin"
 
-msgid "Restore Internet access after proxy validation. During enhanced monitoring, start each round one second after the previous round completes; request time is additional. Any failed round blocks access and restarts the delay. Disabling enhanced monitoring still requires recovery validation."
-msgstr "Restore Internet access after proxy validation. During enhanced monitoring, start each round one second after the previous round completes; request time is additional. Any failed round blocks access and restarts the delay. Disabling enhanced monitoring still requires recovery validation."
+msgid "Restore Internet access after proxy validation. Enhanced monitoring uses the configured shorter interval after each completed check. A confirmed failure blocks access and restarts the delay. When an official HTTPS timeout leaves the result uncertain, the current permit keeps its original expiry. Recovery still requires validation when enhanced monitoring is turned off."
+msgstr "Restore Internet access after proxy validation. Enhanced monitoring uses the configured shorter interval after each completed check. A confirmed failure blocks access and restarts the delay. When an official HTTPS timeout leaves the result uncertain, the current permit keeps its original expiry. Recovery still requires validation when enhanced monitoring is turned off."
 
 msgid "Restore defaults and set up again"
 msgstr "Restore defaults and set up again"
@@ -1934,6 +2033,12 @@ msgstr "Scheduled protection window "
 msgid "Scheduled window ended"
 msgstr "Scheduled window ended"
 
+msgid "Scheduled window ended. The verified proxy is under enhanced monitoring."
+msgstr "Scheduled window ended. The verified proxy is under enhanced monitoring."
+
+msgid "Scheduled window ended. Waiting for a fresh successful check."
+msgstr "Scheduled window ended. Waiting for a fresh successful check."
+
 msgid "Scheduled window ended; observation begins"
 msgstr "Scheduled window ended; observation begins"
 
@@ -2042,6 +2147,9 @@ msgstr "Service unavailable"
 msgid "Services"
 msgstr "Services"
 
+msgid "Set the start time, end time and repeat pattern. Scheduled blocking applies when Internet protection is active. DNS, LAN and router administration remain available. Proxy Guard checks the proxy before the window ends. Access can resume at the scheduled end when a recent check has passed and all other block reasons have cleared."
+msgstr "Set the start time, end time and repeat pattern. Scheduled blocking applies when Internet protection is active. DNS, LAN and router administration remain available. Proxy Guard checks the proxy before the window ends. Access can resume at the scheduled end when a recent check has passed and all other block reasons have cleared."
+
 msgid "Set up later"
 msgstr "Set up later"
 
@@ -2059,6 +2167,9 @@ msgstr "Sign out of LuCI and sign in again to use updated permissions."
 
 msgid "Some damaged log entries were skipped:"
 msgstr "Some damaged log entries were skipped: "
+
+msgid "Some plugin logs could not be written or cleared."
+msgstr "Some plugin logs could not be written or cleared."
 
 msgid "Specify IPv6 addresses or prefixes"
 msgstr "Specify IPv6 addresses or prefixes"
@@ -2095,6 +2206,9 @@ msgstr "Startup wait begins"
 
 msgid "Status refreshes automatically every second. Last update:"
 msgstr "Status refreshes automatically every second. Last update: "
+
+msgid "Status sampled at"
+msgstr "Status sampled at"
 
 msgid "Status updates are delayed; retrying automatically. Protection cannot be confirmed."
 msgstr "Status updates are delayed; retrying automatically. Protection cannot be confirmed."
@@ -2144,14 +2258,23 @@ msgstr "Tests the current form through SOCKS. Apply the settings separately to c
 msgid "The API is disabled"
 msgstr "The API is disabled"
 
+msgid "The HTTPS response began before the request timed out."
+msgstr "The HTTPS response began before the request timed out."
+
 msgid "The Worker did not confirm this update."
 msgstr "The Worker did not confirm this update."
 
 msgid "The Worker observed the proxy exit. Configure a direct connection before synchronizing."
 msgstr "The Worker observed the proxy exit. Configure a direct connection before synchronizing."
 
+msgid "The applied protection settings could not be verified."
+msgstr "The applied protection settings could not be verified."
+
 msgid "The basic endpoint does not require a nonce. Full verification sends a fresh nonce to the diagnostics endpoint and checks its echo."
 msgstr "The basic endpoint does not require a nonce. Full verification sends a fresh nonce to the diagnostics endpoint and checks its echo."
+
+msgid "The confirmation period expired."
+msgstr "The confirmation period expired."
 
 msgid "The detailed diagnostic could not run"
 msgstr "The detailed diagnostic could not run"
@@ -2171,6 +2294,12 @@ msgstr "The official HTTPS request used TLS 1.2. TLS 1.3 is recommended."
 msgid "The original 06:00 maintenance window is prefilled. Blocking requires the main switch and protection mode. DNS, LAN and management remain available. After the window, consecutive successful checks are required again."
 msgstr "The original 06:00 maintenance window is prefilled. Blocking requires the main switch and protection mode. DNS, LAN and management remain available. After the window, consecutive successful checks are required again."
 
+msgid "The package operation was interrupted."
+msgstr "The package operation was interrupted."
+
+msgid "The plugin service stopped before confirmation."
+msgstr "The plugin service stopped before confirmation."
+
 msgid "The previous settings are loaded into the form. Review them and use Save & Apply to activate them."
 msgstr "The previous settings are loaded into the form. Review them and use Save & Apply to activate them."
 
@@ -2179,6 +2308,12 @@ msgstr "The proxy has remained stable; restoring access and gradually reducing c
 
 msgid "The proxy test could not run"
 msgstr "The proxy test could not run"
+
+msgid "The router could not verify the applied settings in time."
+msgstr "The router could not verify the applied settings in time."
+
+msgid "The router restarted before confirmation."
+msgstr "The router restarted before confirmation."
 
 msgid "The router restores the previous configuration if you do not confirm. Closing this page does not stop the rollback timer."
 msgstr "The router restores the previous configuration if you do not confirm. Closing this page does not stop the rollback timer."
@@ -2194,6 +2329,9 @@ msgstr "These legacy options are ignored: "
 
 msgid "These networks remain reachable during failures. Do not enter 0.0.0.0/0."
 msgstr "These networks remain reachable during failures. Do not enter 0.0.0.0/0."
+
+msgid "These settings were already confirmed."
+msgstr "These settings were already confirmed."
 
 msgid "Third-party HTTPS"
 msgstr "Third-party HTTPS"
@@ -2212,6 +2350,9 @@ msgstr "This report contains only state names and measurements. It excludes IP a
 
 msgid "This request must bypass the proxy. The plugin does not change PassWall or routing settings. A detected proxy exit is rejected."
 msgstr "This request must bypass the proxy. The plugin does not change PassWall or routing settings. A detected proxy exit is rejected."
+
+msgid "This settings operation has ended."
+msgstr "This settings operation has ended."
 
 msgid "This sing-box version has a confirmed TUN IPv6 UDP fault; use a verified forwarding mode or a fixed core"
 msgstr "This sing-box version has a confirmed TUN IPv6 UDP fault; use a verified forwarding mode or a fixed core"
@@ -2251,6 +2392,9 @@ msgstr "UCI syntax is valid, but activation parameters are incomplete or invalid
 
 msgid "UDP check port"
 msgstr "UDP check port"
+
+msgid "UDP check skipped because HTTPS did not pass"
+msgstr "UDP check skipped because HTTPS did not pass"
 
 msgid "UDP check support library"
 msgstr "UDP check support library"
@@ -2387,6 +2531,12 @@ msgstr "Validate configuration"
 msgid "Validating the proxy before restoring access"
 msgstr "Validating the proxy before restoring access"
 
+msgid "Verified"
+msgstr "Verified"
+
+msgid "Verified after the log gap"
+msgstr "Verified after the log gap"
+
 msgid "Verify UDP through the proxy"
 msgstr "Verify UDP through the proxy"
 
@@ -2401,6 +2551,9 @@ msgstr "Verify proxy exit IPv4"
 
 msgid "Verify with Cloudflare after startup or an interruption"
 msgstr "Verify with Cloudflare after startup or an interruption"
+
+msgid "Verifying proxy services and reachability after a log gap"
+msgstr "Verifying proxy services and reachability after a log gap"
 
 msgid "View sanitized diagnostic report"
 msgstr "View sanitized diagnostic report"
@@ -2453,6 +2606,9 @@ msgstr "Waiting for startup"
 msgid "Waiting for the API UUID after settings are confirmed"
 msgstr "Waiting for the API UUID after settings are confirmed"
 
+msgid "Waiting for the next probe"
+msgstr "Waiting for the next probe"
+
 msgid "Waiting for the required successful proxy checks"
 msgstr "Waiting for the required successful proxy checks"
 
@@ -2464,6 +2620,15 @@ msgstr "Waiting for this PassWall startup and TCP, UDP and DNS recovery"
 
 msgid "Waiting for this restart to finish"
 msgstr "Waiting for this restart to finish"
+
+msgid "Waiting for timed API blocks to expire or be canceled"
+msgstr "Waiting for timed API blocks to expire or be canceled"
+
+msgid "Waiting for valid system time"
+msgstr "Waiting for valid system time"
+
+msgid "Waiting for verified firewall rules"
+msgstr "Waiting for verified firewall rules"
 
 msgid "Waiting to verify after proxy recovery"
 msgstr "Waiting to verify after proxy recovery"

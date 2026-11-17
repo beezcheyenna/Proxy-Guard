@@ -89,6 +89,9 @@ msgstr "Необходимая служба прокси-клиента оста
 msgid "API UUID"
 msgstr "UUID API"
 
+msgid "API UUID replaced"
+msgstr "UUID API заменён"
+
 msgid "API block cancellation request"
 msgstr "Запрос отмены блокировки через API"
 
@@ -125,8 +128,8 @@ msgstr "Идентификатор клиента Access"
 msgid "Access Client Secret"
 msgstr "Секрет клиента Access"
 
-msgid "Access is allowed during enhanced monitoring; a failure blocks it again"
-msgstr "Доступ разрешен при усиленном мониторинге; отказ снова блокирует его."
+msgid "Access is allowed during enhanced monitoring. A confirmed failure blocks access again."
+msgstr "Во время усиленного контроля доступ разрешён. Подтверждённый сбой снова блокирует доступ."
 
 msgid "Access permit expired; Internet access is blocked pending proxy revalidation"
 msgstr "Срок действия разрешения на доступ истек; доступ в Интернет заблокирован в ожидании проверки прокси"
@@ -148,6 +151,9 @@ msgstr "Активные запросы блокировки: "
 
 msgid "Active kernel flowtables"
 msgstr "Активные таблицы разгрузки потоков в ядре"
+
+msgid "Active timed API blocks apply to the updated protection scope until their original expiry."
+msgstr "Действующие временные блокировки API применяются к обновлённой области защиты до истечения первоначального срока."
 
 msgid "Active timed block requests: %s"
 msgstr "Активные запросы временной блокировки: %s"
@@ -203,6 +209,9 @@ msgstr "Уже выполняется подтверждение другой к
 msgid "Another session is checking configuration"
 msgstr "Конфигурацию проверяет другой сеанс"
 
+msgid "Another settings operation is still in progress."
+msgstr "Другая операция с настройками ещё выполняется."
+
 msgid "Any interruption during sensitive recovery restarts the wait and stability timer. Disabling this option still requires the original consecutive recovery checks."
 msgstr "Любое прерывание во время чувствительного восстановления перезапускает таймер ожидания и стабильности. Отключение этой опции по-прежнему требует первоначальных последовательных проверок восстановления."
 
@@ -211,6 +220,9 @@ msgstr "Остановка или перезапуск любой службы"
 
 msgid "Apply failed"
 msgstr "Не удалось применить настройки"
+
+msgid "Applying the settings was interrupted."
+msgstr "Применение настроек было прервано."
 
 msgid "At boot or activation, block Internet access for protected devices while waiting for TCP, UDP and DNS to start, then keep blocking for the configured delay without external probes. Validate the proxy before restoring access and starting enhanced monitoring. This replaces the fixed startup grace period. Router-originated traffic, LAN and DNS remain available."
 msgstr "При загрузке или включении Интернет для защищаемых устройств блокируется до запуска TCP, UDP и DNS. Затем продолжается настроенное ожидание без внешних запросов. Перед восстановлением доступа и усиленным наблюдением проверяется прокси. Это заменяет фиксированное ожидание запуска. Трафик самого маршрутизатора, LAN и DNS сохраняется."
@@ -259,9 +271,6 @@ msgstr "Автоматически перезапускать не отвеча�
 
 msgid "Awaiting verification"
 msgstr "Ожидание проверки"
-
-msgid "Back"
-msgstr "Назад"
 
 msgid "Backup HTTPS URL for exit verification"
 msgstr "Резервный HTTPS-адрес для проверки выхода"
@@ -320,11 +329,17 @@ msgstr "Отмена"
 msgid "Cannot calculate the schedule window"
 msgstr "Не удалось рассчитать период расписания"
 
+msgid "Cannot clear the plugin logs"
+msgstr "Не удалось очистить журналы плагина"
+
 msgid "Cannot commit this session's plugin configuration; check the session and write permissions"
 msgstr "Не удалось зафиксировать конфигурацию плагина для этого сеанса; проверьте сеанс и права записи"
 
 msgid "Cannot complete self-check"
 msgstr "Невозможно пройти самопроверку"
+
+msgid "Cannot identify the installed firewall policy"
+msgstr "Не удалось определить установленную политику межсетевого экрана"
 
 msgid "Cannot open self-check journal lock"
 msgstr "Невозможно открыть блокировку журнала самостоятельной проверки"
@@ -344,8 +359,8 @@ msgstr "Невозможно прочитать журнал клиента; п�
 msgid "Cannot read firewall rules"
 msgstr "Не удалось прочитать правила межсетевого экрана"
 
-msgid "Cannot read plugin logs:"
-msgstr "Не удалось прочитать журналы плагина: "
+msgid "Cannot read plugin logs."
+msgstr "Не удалось прочитать журналы плагина."
 
 msgid "Cannot read plugin status"
 msgstr "Не удалось прочитать состояние плагина"
@@ -356,6 +371,9 @@ msgstr "Не удалось прочитать состояние или жур�
 msgid "Cannot read status; protection cannot be confirmed:"
 msgstr "Статус не может быть прочитан; защита не может быть подтверждена: "
 
+msgid "Cannot read the committed firewall configuration"
+msgstr "Не удалось прочитать сохранённую конфигурацию межсетевого экрана"
+
 msgid "Cannot read the current API UUID"
 msgstr "Не удалось получить текущий UUID API"
 
@@ -364,6 +382,9 @@ msgstr "Не удалось прочитать конфигурацию плаг
 
 msgid "Cannot remove plugin firewall rules"
 msgstr "Невозможно удалить правила плагина firewall"
+
+msgid "Cannot replace the API UUID"
+msgstr "Не удалось заменить UUID API"
 
 msgid "Cannot synchronize system firewall protection rules"
 msgstr "Невозможно синхронизировать правила защиты брандмауэра системы"
@@ -425,6 +446,9 @@ msgstr "Выбранный клиент проверяется каждую се
 msgid "Checking the applied configuration and protection rules..."
 msgstr "Проверка применённой конфигурации и правил защиты…"
 
+msgid "Checking the proxy before the scheduled window ends"
+msgstr "Проверка прокси перед окончанием периода по расписанию"
+
 msgid "Checking unsaved settings without saving or probing the Internet..."
 msgstr "Проверка несохранённых настроек без сохранения и внешних запросов…"
 
@@ -475,6 +499,12 @@ msgstr "Журнал жизненного цикла клиента указыв
 
 msgid "Client listener configuration could not be verified"
 msgstr "Не удалось проверить конфигурацию прослушиваемых портов клиента"
+
+msgid "Client log has a gap. Local services, listeners and forwarding rules verified; checking proxy connectivity."
+msgstr "В журнале клиента есть пропуск. Локальные службы, порты и правила перенаправления проверены. Проверяется соединение через прокси."
+
+msgid "Client log has a gap; waiting for a new completion entry"
+msgstr "В журнале клиента есть пропуск, ожидается новая запись о завершении запуска"
 
 msgid "Client log monitoring is off"
 msgstr "Наблюдение за журналом клиента отключено"
@@ -644,6 +674,9 @@ msgstr "Текущая причина защиты"
 msgid "Current recovery event"
 msgstr "Текущее восстановительное событие"
 
+msgid "DNS and proxy ports overlap after automatic detection:"
+msgstr "После автоопределения порты DNS и прокси пересекаются: "
+
 msgid "DNS redirect destination ports"
 msgstr "Порты назначения перенаправленных DNS-запросов"
 
@@ -757,6 +790,9 @@ msgstr "Усовершенствованные проверки нашли пе�
 
 msgid "Enhanced monitoring after recovery"
 msgstr "Усиленное наблюдение после восстановления"
+
+msgid "Enhanced monitoring began immediately after the scheduled window."
+msgstr "Период защиты по расписанию завершён. Усиленное наблюдение началось сразу."
 
 msgid "Enhanced monitoring completed"
 msgstr "Усиленное наблюдение завершено"
@@ -872,8 +908,17 @@ msgstr "Быстрые проверки не готовы, доступ в ин�
 msgid "Fast checks cannot renew the firewall permit"
 msgstr "Быстрые проверки не могут продлить разрешение брандмауэра"
 
+msgid "Firewall busy; retrying the permit update"
+msgstr "Межсетевой экран занят. Повторяется обновление разрешения"
+
 msgid "Firewall compatibility"
 msgstr "Совместимость межсетевого экрана"
+
+msgid "Firewall rules"
+msgstr "Правила межсетевого экрана"
+
+msgid "Firewall update"
+msgstr "Обновление межсетевого экрана"
 
 msgid "Firewall update failed"
 msgstr "Обновление Firewall провалилось"
@@ -907,6 +952,9 @@ msgstr "Цели проверки HTTPS"
 
 msgid "HTTPS connectivity checks"
 msgstr "Проверка подключения HTTPS"
+
+msgid "Health permit remaining"
+msgstr "Оставшееся время разрешения"
 
 msgid "Heartbeat"
 msgstr "Heartbeat"
@@ -1067,6 +1115,9 @@ msgstr "Интервал усиленного мониторинга (секун
 msgid "Invalid HTTPS URL"
 msgstr "Недействительный HTTPS URL"
 
+msgid "Invalid IPv6 scope source"
+msgstr "Недопустимый источник диапазона IPv6"
+
 msgid "Invalid UCI syntax or configuration values."
 msgstr "Недопустимый синтаксис UCI или значения настроек."
 
@@ -1169,8 +1220,14 @@ msgstr "Последняя проверка: "
 msgid "Last completed check"
 msgstr "Последняя завершенная проверка"
 
+msgid "Last probe attempt"
+msgstr "Последняя попытка проверки"
+
 msgid "Last startup or recovery verification"
 msgstr "Последняя проверка при запуске или восстановлении"
+
+msgid "Last successful check"
+msgstr "Последняя успешная проверка"
 
 msgid "Latest connectivity check"
 msgstr "Последняя проверка подключения"
@@ -1181,11 +1238,14 @@ msgstr "Оставьте пустым для /f на том же узле пуб
 msgid "Link-local, multicast and the router's own management addresses remain accessible."
 msgstr "Адреса link-local, многоадресной рассылки и управления самим маршрутизатором остаются доступны."
 
+msgid "Listener owner could not be verified"
+msgstr "Не удалось определить процесс, который слушает порт"
+
 msgid "Load default template"
 msgstr "Загрузить шаблон по умолчанию"
 
 msgid "Load previous confirmed settings"
-msgstr "Загрузить предыдущую подтверждённую конфигурацию"
+msgstr "Загрузить принятые настройки"
 
 msgid "Local SOCKS listener"
 msgstr "Локальная служба SOCKS"
@@ -1319,7 +1379,10 @@ msgstr "Требует внимания"
 msgid "Network check status expired; waiting and confirming stability again"
 msgstr "Статус проверки сети истек; ожидание и подтверждение стабильности снова"
 
-msgid "Next"
+msgid "New IPv6 prefixes detected. Review the protected addresses."
+msgstr "Обнаружены новые префиксы IPv6. Проверьте защищаемые адреса."
+
+msgid "Next step"
 msgstr "Далее"
 
 msgid "No Cloudflare event check yet"
@@ -1337,6 +1400,9 @@ msgstr "Подходящее входное устройство LAN не най
 msgid "No exit IP address in the response"
 msgstr "В ответе нет исходящего IP-адреса"
 
+msgid "No exit IPv4 yet. The existing permit keeps its original expiry."
+msgstr "Выходной IPv4 ещё не получен. Срок действующего разрешения сохранён."
+
 msgid "No log entries"
 msgstr "Никаких записей"
 
@@ -1345,9 +1411,6 @@ msgstr "Не зафиксировано ни одного события вос�
 
 msgid "No recovery is pending"
 msgstr "Восстановление не ожидается"
-
-msgid "No schedule is prefilled. Set the time and repeat pattern before enabling scheduled protection. Blocking requires the main switch and protection mode. DNS, LAN and management remain available. With service protection enabled, the window ends into enhanced monitoring without an extra delay; otherwise recovery checks are required."
-msgstr "Расписание по умолчанию не задано. Перед включением защиты по расписанию укажите время и режим повторения. Блокировка требует включения основного переключателя и режима защиты. DNS, локальная сеть и доступ к управлению сохраняются. При включённом мониторинге служб после окончания периода сразу начинается усиленный мониторинг без дополнительного ожидания; иначе требуется проверка восстановления."
 
 msgid "No startup or recovery verification yet"
 msgstr "Проверок при запуске или восстановлении пока нет"
@@ -1397,6 +1460,9 @@ msgstr "Истекло время ожидания сигнала процесс
 msgid "Official HTTPS recovery is pending"
 msgstr "Восстановление официальной проверки HTTPS пока не подтверждено"
 
+msgid "Official HTTPS request timed out before a result was available"
+msgstr "Время ожидания официального HTTPS-запроса истекло. Результат не получен"
+
 msgid "Official HTTPS settings"
 msgstr "Настройки официальной проверки HTTPS"
 
@@ -1407,7 +1473,7 @@ msgid "On boot or initial activation, keep protected clients blocked until TCP, 
 msgstr "При загрузке или первом включении защищаемые клиенты блокируются до запуска TCP, UDP и DNS. Затем действуют указанные ниже ожидание и период стабильности. При обрыве проверка начинается заново. Это заменяет фиксированное ожидание запуска. Трафик самого маршрутизатора, LAN и DNS сохраняется. Блокировка требует режима защиты."
 
 msgid "On proxy failure, block Internet traffic in both directions for selected devices where traffic actually passes through this router or proxy. LAN access remains available. Return traffic bypassing this device cannot be blocked. Disabled on first install; start with monitoring, then test one device."
-msgstr "При сбое прокси блокируйте интернет-трафик в обоих направлениях для выбранных устройств, где трафик фактически проходит через этот маршрутизатор или прокси. Доступ к локальной сети остается доступным. Возврат трафика в обход этого устройства не может быть заблокирован. Отключен при первой установке; начните с мониторинга, затем протестируйте одно устройство."
+msgstr "При сбое прокси Proxy Guard блокирует в обоих направлениях интернет-трафик выбранных устройств, проходящий через этот маршрутизатор или прокси. Локальная сеть остаётся доступной. Защита охватывает обратный трафик, который проходит через это устройство. При первой установке защита выключена. Начните с режима наблюдения и проверьте подключение с одного устройства."
 
 msgid "Only IPv6 was returned"
 msgstr "Получен только адрес IPv6"
@@ -1472,6 +1538,9 @@ msgstr "Уверенность в совпадении с шаблоном"
 msgid "Per-target timeout"
 msgstr "Тайм-аут каждой цели"
 
+msgid "Persistent firewall rules have not been cleared"
+msgstr "Постоянные правила межсетевого экрана ещё не удалены"
+
 msgid "Plain-text or trace response"
 msgstr "Ответ обычным текстом или в формате trace"
 
@@ -1532,8 +1601,17 @@ msgstr "Ранее адрес выхода не совпадал; последу
 msgid "Previous restart did not complete"
 msgstr "Предыдущий перезапуск не завершился"
 
+msgid "Previous step"
+msgstr "Назад"
+
+msgid "Probe activity"
+msgstr "Ход проверки"
+
 msgid "Probe observation"
 msgstr "Наблюдение за зондом"
+
+msgid "Probe result expired after configuration or service changes"
+msgstr "После изменения настроек или служб результат проверки устарел"
 
 msgid "Process count"
 msgstr "Число процессов"
@@ -1631,6 +1709,9 @@ msgstr "Proxy Guard Radar"
 msgid "Proxy check failed"
 msgstr "Прокси-проверка провалилась"
 
+msgid "Proxy check in progress"
+msgstr "Идёт проверка прокси"
+
 msgid "Proxy check passed"
 msgstr "Проверка прокси успешна"
 
@@ -1658,11 +1739,17 @@ msgstr "Прокси-проверка выхода не удалась: неож
 msgid "Proxy failure (monitor only)"
 msgstr "Сбой прокси (только наблюдение)"
 
+msgid "Proxy forwarding rules could not be verified"
+msgstr "Не удалось проверить правила перенаправления прокси"
+
 msgid "Proxy healthy"
 msgstr "Прокси работает"
 
 msgid "Proxy probes passed; waiting for service protection to confirm access"
 msgstr "Прокси-зонды прошли; ожидание защиты сервиса для подтверждения доступа"
+
+msgid "Proxy process"
+msgstr "Процесс прокси"
 
 msgid "Proxy programs stopped"
 msgstr "Прокси-программы остановлены"
@@ -1675,6 +1762,9 @@ msgstr "Правила прокси удалены"
 
 msgid "Proxy startup failed"
 msgstr "Не удалось запустить прокси"
+
+msgid "Proxy verification passed. Enhanced monitoring has started."
+msgstr "Проверка прокси пройдена. Начато усиленное наблюдение."
 
 msgid "Proxy verification passed; access restored with enhanced monitoring"
 msgstr "Проверка прокси успешна; доступ восстановлен, усиленное наблюдение продолжается"
@@ -1772,8 +1862,17 @@ msgstr "Повторяющиеся попытки соединения"
 msgid "Repeated plugin execution errors"
 msgstr "Повторяющиеся ошибки выполнения плагина"
 
+msgid "Replace UUID"
+msgstr "Заменить UUID"
+
 msgid "Replace the editor draft with the default template? Changes take effect after Save & Apply."
 msgstr "Заменить черновик в редакторе шаблоном по умолчанию? Изменения вступят в силу после сохранения и применения."
+
+msgid "Replacing API UUID…"
+msgstr "Замена UUID API…"
+
+msgid "Replacing the UUID immediately revokes the current one."
+msgstr "После замены текущий UUID сразу становится недействительным."
 
 msgid "Replayed control request rejected"
 msgstr "Повторный запрос на контроль отклонен"
@@ -1811,8 +1910,8 @@ msgstr "Перезапуск"
 msgid "Restarting this plugin"
 msgstr "Перезапуск этого плагина"
 
-msgid "Restore Internet access after proxy validation. During enhanced monitoring, start each round one second after the previous round completes; request time is additional. Any failed round blocks access and restarts the delay. Disabling enhanced monitoring still requires recovery validation."
-msgstr "Доступ в Интернет восстанавливается после проверки прокси. При усиленном наблюдении каждая проверка начинается через секунду после завершения предыдущей; время запросов добавляется. Любая неудачная проверка блокирует доступ и заново запускает ожидание. Даже при отключении усиленного наблюдения проверка восстановления обязательна."
+msgid "Restore Internet access after proxy validation. Enhanced monitoring uses the configured shorter interval after each completed check. A confirmed failure blocks access and restarts the delay. When an official HTTPS timeout leaves the result uncertain, the current permit keeps its original expiry. Recovery still requires validation when enhanced monitoring is turned off."
+msgstr "После проверки прокси доступ в Интернет восстанавливается. При усиленном контроле следующая проверка начинается через заданный короткий интервал после окончания предыдущей. Подтверждённый сбой блокирует доступ и запускает ожидание заново. Если официальный запрос HTTPS завершился по тайм-ауту и результат неизвестен, текущее разрешение действует до прежнего срока. Проверка восстановления обязательна и при выключенном усиленном контроле."
 
 msgid "Restore defaults and set up again"
 msgstr "Восстановить настройки по умолчанию и настроить заново"
@@ -1934,6 +2033,12 @@ msgstr "Запланированное окно защиты "
 msgid "Scheduled window ended"
 msgstr "Период защиты по расписанию завершён"
 
+msgid "Scheduled window ended. The verified proxy is under enhanced monitoring."
+msgstr "Период по расписанию закончился. Усиленный контроль проверенного прокси включён."
+
+msgid "Scheduled window ended. Waiting for a fresh successful check."
+msgstr "Период по расписанию закончился. Ожидается новая успешная проверка."
+
 msgid "Scheduled window ended; observation begins"
 msgstr "Период по расписанию завершён; начинается наблюдение"
 
@@ -2042,6 +2147,9 @@ msgstr "Сервис недоступен"
 msgid "Services"
 msgstr "Правила служб"
 
+msgid "Set the start time, end time and repeat pattern. Scheduled blocking applies when Internet protection is active. DNS, LAN and router administration remain available. Proxy Guard checks the proxy before the window ends. Access can resume at the scheduled end when a recent check has passed and all other block reasons have cleared."
+msgstr "Укажите время начала, окончания и режим повторения. Блокировка по расписанию действует при включённой защите доступа в Интернет. DNS, локальная сеть и управление маршрутизатором остаются доступны. Proxy Guard проверяет прокси до окончания периода. Доступ может восстановиться в заданное время, если недавняя проверка прошла успешно и все остальные причины блокировки устранены."
+
 msgid "Set up later"
 msgstr "Настроить позже"
 
@@ -2059,6 +2167,9 @@ msgstr "Выйдите из LuCI и войдите снова, чтобы исп
 
 msgid "Some damaged log entries were skipped:"
 msgstr "Некоторые поврежденные записи журнала были пропущены: "
+
+msgid "Some plugin logs could not be written or cleared."
+msgstr "Не удалось записать или очистить часть журналов плагина."
 
 msgid "Specify IPv6 addresses or prefixes"
 msgstr "Указать адреса или префиксы IPv6"
@@ -2095,6 +2206,9 @@ msgstr "Началось ожидание при загрузке"
 
 msgid "Status refreshes automatically every second. Last update:"
 msgstr "Состояние обновляется автоматически каждую секунду. Последнее обновление: "
+
+msgid "Status sampled at"
+msgstr "Время получения состояния"
 
 msgid "Status updates are delayed; retrying automatically. Protection cannot be confirmed."
 msgstr "Обновление состояния задерживается; повторная попытка выполняется автоматически. Защита не подтверждена."
@@ -2144,14 +2258,23 @@ msgstr "Проверяет настройки формы через SOCKS. Чт�
 msgid "The API is disabled"
 msgstr "API отключён"
 
+msgid "The HTTPS response began before the request timed out."
+msgstr "Ответ HTTPS начал поступать, затем истекло время ожидания запроса."
+
 msgid "The Worker did not confirm this update."
 msgstr "Worker не подтвердил это обновление."
 
 msgid "The Worker observed the proxy exit. Configure a direct connection before synchronizing."
 msgstr "Worker обнаружил адрес выхода прокси. Перед синхронизацией настройте прямое соединение."
 
+msgid "The applied protection settings could not be verified."
+msgstr "Не удалось проверить применённые настройки защиты."
+
 msgid "The basic endpoint does not require a nonce. Full verification sends a fresh nonce to the diagnostics endpoint and checks its echo."
 msgstr "Базовому адресу nonce не нужен. Полная проверка отправляет новый nonce диагностическому адресу и проверяет его возврат."
+
+msgid "The confirmation period expired."
+msgstr "Срок подтверждения истёк."
 
 msgid "The detailed diagnostic could not run"
 msgstr "Не удалось запустить подробную диагностику"
@@ -2171,6 +2294,12 @@ msgstr "Запрос к официальной службе HTTPS использ
 msgid "The original 06:00 maintenance window is prefilled. Blocking requires the main switch and protection mode. DNS, LAN and management remain available. After the window, consecutive successful checks are required again."
 msgstr "Оригинальное окно обслуживания 06:00 предварительно заполнено. Блокировка требует основного переключателя и режима защиты. DNS, LAN и управление остаются доступными. После окна снова требуются последовательные успешные проверки."
 
+msgid "The package operation was interrupted."
+msgstr "Операция с пакетом была прервана."
+
+msgid "The plugin service stopped before confirmation."
+msgstr "Служба плагина остановилась до подтверждения."
+
 msgid "The previous settings are loaded into the form. Review them and use Save & Apply to activate them."
 msgstr "Предыдущая конфигурация загружена в форму. Проверьте её и нажмите «Сохранить и применить»."
 
@@ -2179,6 +2308,12 @@ msgstr "Прокси остается стабильным, восстанавл
 
 msgid "The proxy test could not run"
 msgstr "Не удалось запустить проверку прокси"
+
+msgid "The router could not verify the applied settings in time."
+msgstr "Маршрутизатор не успел проверить применённые настройки."
+
+msgid "The router restarted before confirmation."
+msgstr "Маршрутизатор перезапустился до подтверждения."
 
 msgid "The router restores the previous configuration if you do not confirm. Closing this page does not stop the rollback timer."
 msgstr "Если вы не подтвердите настройки, роутер восстановит предыдущую конфигурацию. Закрытие страницы не останавливает таймер восстановления."
@@ -2194,6 +2329,9 @@ msgstr "Эти устаревшие параметры игнорируются:
 
 msgid "These networks remain reachable during failures. Do not enter 0.0.0.0/0."
 msgstr "Эти сети остаются доступными во время сбоев. Не вводите 0.0.0.0/0."
+
+msgid "These settings were already confirmed."
+msgstr "Эти настройки уже подтверждены."
 
 msgid "Third-party HTTPS"
 msgstr "Сторонняя проверка HTTPS"
@@ -2212,6 +2350,9 @@ msgstr "Отчёт содержит только названия состоян
 
 msgid "This request must bypass the proxy. The plugin does not change PassWall or routing settings. A detected proxy exit is rejected."
 msgstr "Этот запрос должен обойти прокси. Плагин не меняет настройки PassWall или маршрутизации. Обнаруженный выход прокси отклоняется."
+
+msgid "This settings operation has ended."
+msgstr "Эта операция с настройками завершилась."
 
 msgid "This sing-box version has a confirmed TUN IPv6 UDP fault; use a verified forwarding mode or a fixed core"
 msgstr "В этой версии sing-box подтверждён сбой TUN IPv6 UDP; используйте проверенный режим перенаправления или исправленное ядро"
@@ -2251,6 +2392,9 @@ msgstr "Синтаксис UCI корректен, но параметры вк�
 
 msgid "UDP check port"
 msgstr "Порт проверки UDP"
+
+msgid "UDP check skipped because HTTPS did not pass"
+msgstr "Проверка UDP пропущена из-за сбоя проверки HTTPS"
 
 msgid "UDP check support library"
 msgstr "Библиотека для проверки UDP"
@@ -2387,6 +2531,12 @@ msgstr "Проверить настройки"
 msgid "Validating the proxy before restoring access"
 msgstr "Проверка прокси перед восстановлением доступа"
 
+msgid "Verified"
+msgstr "Проверено"
+
+msgid "Verified after the log gap"
+msgstr "Проверка после пропуска в журнале прошла успешно"
+
 msgid "Verify UDP through the proxy"
 msgstr "Проверить UDP через прокси"
 
@@ -2401,6 +2551,9 @@ msgstr "Проверять IPv4-адрес выхода прокси"
 
 msgid "Verify with Cloudflare after startup or an interruption"
 msgstr "Проверка с помощью Cloudflare после запуска или перерыва"
+
+msgid "Verifying proxy services and reachability after a log gap"
+msgstr "Проверка служб прокси и доступности после пропуска в журнале"
 
 msgid "View sanitized diagnostic report"
 msgstr "Показать диагностический отчёт без конфиденциальных данных"
@@ -2453,6 +2606,9 @@ msgstr "Ожидание запуска"
 msgid "Waiting for the API UUID after settings are confirmed"
 msgstr "UUID API появится после подтверждения настроек"
 
+msgid "Waiting for the next probe"
+msgstr "Ожидание следующей проверки"
+
 msgid "Waiting for the required successful proxy checks"
 msgstr "Ожидание необходимых успешных проверок прокси"
 
@@ -2464,6 +2620,15 @@ msgstr "В ожидании запуска PassWall и восстановлен�
 
 msgid "Waiting for this restart to finish"
 msgstr "Ожидание завершения текущего перезапуска"
+
+msgid "Waiting for timed API blocks to expire or be canceled"
+msgstr "Ожидается истечение срока или отмена временных блокировок API"
+
+msgid "Waiting for valid system time"
+msgstr "Ожидается корректное системное время"
+
+msgid "Waiting for verified firewall rules"
+msgstr "Ожидание проверки правил брандмауэра"
 
 msgid "Waiting to verify after proxy recovery"
 msgstr "Ожидание проверки после восстановления прокси"
@@ -2505,7 +2670,7 @@ msgid "processes; memory log bytes:"
 msgstr " процессов; объём журналов в памяти, байт: "
 
 msgid "seconds"
-msgstr " секунды"
+msgstr " с"
 
 msgid "· Boot protection"
 msgstr " · Защита при загрузке"

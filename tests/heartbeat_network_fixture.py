@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Private-network fixture for native_heartbeat_api.py, never for a real router."""
 from pathlib import Path
-import subprocess,socket,threading,sys,time,json,os,signal
+import subprocess,socket,threading,sys,time,json,os,signal,concurrent.futures
 assert Path('/etc/pgvm-fixture').exists()
 def cmd(*a):subprocess.run(a,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 def cleanup():
  for f in Path('/proc').glob('[0-9]*/cmdline'):
   try:
    argv=f.read_bytes().split(b'\0')
-   if len(argv)>2 and argv[1].endswith(b'/heartbeat_network_fixture.py') and argv[2] in (b'serve',b'flow'):
+   if len(argv)>2 and argv[1].endswith(b'/heartbeat_network_fixture.py') and argv[2] in (b'serve',b'flow',b'batch'):
     os.kill(int(f.parent.name),signal.SIGTERM)
   except (OSError,ValueError):pass
 def setup():
@@ -30,10 +30,20 @@ def setup():
   cmd('ip','-n',ns,'-6','route','add','default','via','2001:db8:'+subnet+'::1')
  Path('/proc/sys/net/ipv4/ip_forward').write_text('1')
  Path('/proc/sys/net/ipv6/conf/all/forwarding').write_text('1')
- # A flushed fw4 input chain still retains its DROP policy. Establish the
- # disconnected fixture baseline explicitly before testing the plugin.
- for chain in ['input','output','forward']:
-  cmd('nft','add','rule','inet','fw4',chain,'counter','accept')
+ # The fixture zone persists when setup/rollback or a test reloads fw4.
+ # Any remaining drop is attributable to a recorded kernel rule rather than
+ # the vendor default for interfaces unknown to the main firewall.
+ config="""set firewall.pg_test_veth=zone
+set firewall.pg_test_veth.name='pghbtest'
+set firewall.pg_test_veth.input='ACCEPT'
+set firewall.pg_test_veth.output='ACCEPT'
+set firewall.pg_test_veth.forward='ACCEPT'
+add_list firewall.pg_test_veth.device='hb-in'
+add_list firewall.pg_test_veth.device='hb-out'
+commit firewall
+"""
+ subprocess.run(['uci','batch'],input=config,text=True,check=True)
+ cmd('/etc/init.d/firewall','reload')
  for ns in ['hblan','hbwan']:
   subprocess.Popen(['ip','netns','exec',ns,'python3',__file__,'serve'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
 def serve():
@@ -78,9 +88,18 @@ def flow(family,proto):
   except OSError:pass
   with path.open('a')as f:f.write(json.dumps({'t':time.monotonic(),'ok':ok})+'\n')
   time.sleep(.3)
+def batch():
+    print('READY',flush=True)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        for line in sys.stdin:
+            rows=json.loads(line)
+            results=list(pool.map(lambda row:probe(*row),rows))
+            print(json.dumps(results),flush=True)
+
 if __name__=='__main__':
  if sys.argv[1]=='setup':setup()
  elif sys.argv[1]=='cleanup':cleanup()
  elif sys.argv[1]=='serve':serve()
+ elif sys.argv[1]=='batch':batch()
  elif sys.argv[1]=='probe':sys.exit(0 if probe(*sys.argv[2:])else 1)
  elif sys.argv[1]=='flow':flow(*sys.argv[2:])

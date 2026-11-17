@@ -89,6 +89,9 @@ msgstr "必須のプロキシサービスの停止または再起動を検出し
 msgid "API UUID"
 msgstr "API UUID"
 
+msgid "API UUID replaced"
+msgstr "API UUID を再発行しました"
+
 msgid "API block cancellation request"
 msgstr "API 遮断の取り消し要求"
 
@@ -125,8 +128,8 @@ msgstr "Access クライアント ID"
 msgid "Access Client Secret"
 msgstr "Access クライアントシークレット"
 
-msgid "Access is allowed during enhanced monitoring; a failure blocks it again"
-msgstr "安定性の確認中は通信を許可し、再び異常があれば遮断します"
+msgid "Access is allowed during enhanced monitoring. A confirmed failure blocks access again."
+msgstr "重点監視中は通信を許可します。障害が確認されたら再び遮断します。"
 
 msgid "Access permit expired; Internet access is blocked pending proxy revalidation"
 msgstr "通信許可の有効期限が切れたため、インターネットを遮断してプロキシの状態を再確認します"
@@ -148,6 +151,9 @@ msgstr "有効な遮断要求数："
 
 msgid "Active kernel flowtables"
 msgstr "カーネルで有効なフローオフロード"
+
+msgid "Active timed API blocks apply to the updated protection scope until their original expiry."
+msgstr "有効な API の一時遮断は、元の期限まで更新後の保護範囲に適用されます。"
 
 msgid "Active timed block requests: %s"
 msgstr "有効な一時遮断リクエスト：%s 件"
@@ -203,6 +209,9 @@ msgstr "別の設定確認が進行中です"
 msgid "Another session is checking configuration"
 msgstr "別のログインセッションで設定を確認しています"
 
+msgid "Another settings operation is still in progress."
+msgstr "別の設定操作がまだ実行中です。"
+
 msgid "Any interruption during sensitive recovery restarts the wait and stability timer. Disabling this option still requires the original consecutive recovery checks."
 msgstr "復旧確認中に中断があれば待機・安定時間を数え直します。無効にしても従来の連続成功回数を満たす必要があります。"
 
@@ -211,6 +220,9 @@ msgstr "いずれかのサービスが停止または再起動"
 
 msgid "Apply failed"
 msgstr "適用に失敗しました"
+
+msgid "Applying the settings was interrupted."
+msgstr "設定の適用が中断されました。"
 
 msgid "At boot or activation, block Internet access for protected devices while waiting for TCP, UDP and DNS to start, then keep blocking for the configured delay without external probes. Validate the proxy before restoring access and starting enhanced monitoring. This replaces the fixed startup grace period. Router-originated traffic, LAN and DNS remain available."
 msgstr "起動時または保護の有効化時から対象端末のインターネット通信を遮断します。TCP・UDP・DNS の起動後も設定した待機時間は遮断を維持し、外部への検証は行いません。その後プロキシを検証し、成功したら通信を再開して重点監視に移ります。固定の起動待機時間は加算しません。ルーター自身の通信、LAN、DNS は維持します。"
@@ -259,9 +271,6 @@ msgstr "監視処理が応答しない場合にプラグインを自動再起動
 
 msgid "Awaiting verification"
 msgstr "検証待ち"
-
-msgid "Back"
-msgstr "戻る"
 
 msgid "Backup HTTPS URL for exit verification"
 msgstr "出口検証用の予備 HTTPS URL"
@@ -320,11 +329,17 @@ msgstr "キャンセル"
 msgid "Cannot calculate the schedule window"
 msgstr "スケジュール時間帯を計算できません"
 
+msgid "Cannot clear the plugin logs"
+msgstr "プラグインのログを消去できません"
+
 msgid "Cannot commit this session's plugin configuration; check the session and write permissions"
 msgstr "このセッションのプラグイン設定を確定できません。セッションと書き込み権限を確認してください"
 
 msgid "Cannot complete self-check"
 msgstr "自己診断を完了できません"
+
+msgid "Cannot identify the installed firewall policy"
+msgstr "インストール済みファイアウォールポリシーを識別できません"
 
 msgid "Cannot open self-check journal lock"
 msgstr "自己診断ログのロックを開けません"
@@ -344,8 +359,8 @@ msgstr "クライアントログを読み取れません。サービスとプロ
 msgid "Cannot read firewall rules"
 msgstr "ファイアウォールルールを読み取れません"
 
-msgid "Cannot read plugin logs:"
-msgstr "プラグインのログを読み取れません："
+msgid "Cannot read plugin logs."
+msgstr "プラグインのログを読み取れません。"
 
 msgid "Cannot read plugin status"
 msgstr "プラグインの状態を読み取れません"
@@ -356,6 +371,9 @@ msgstr "プラグインの状態またはログを読み取れません"
 msgid "Cannot read status; protection cannot be confirmed:"
 msgstr "状態を読み取れないため、保護を確認できません："
 
+msgid "Cannot read the committed firewall configuration"
+msgstr "適用済みのファイアウォール設定を読み取れません"
+
 msgid "Cannot read the current API UUID"
 msgstr "現在の API UUID を取得できません"
 
@@ -364,6 +382,9 @@ msgstr "このセッションのプラグイン設定を読み取れません"
 
 msgid "Cannot remove plugin firewall rules"
 msgstr "プラグインのファイアウォールルールを削除できません"
+
+msgid "Cannot replace the API UUID"
+msgstr "API UUID を再発行できません"
 
 msgid "Cannot synchronize system firewall protection rules"
 msgstr "システムファイアウォールの保護ルールを同期できません"
@@ -425,6 +446,9 @@ msgstr "選択したクライアントの設定済み TCP・UDP・DNS 機能を�
 msgid "Checking the applied configuration and protection rules..."
 msgstr "適用した設定と保護ルールを確認しています…"
 
+msgid "Checking the proxy before the scheduled window ends"
+msgstr "予定期間の終了前にプロキシを確認しています"
+
 msgid "Checking unsaved settings without saving or probing the Internet..."
 msgstr "編集中の設定を確認しています。保存や外部への接続テストは行いません…"
 
@@ -475,6 +499,12 @@ msgstr "クライアントの実行ログでサービスまたはルールの変
 
 msgid "Client listener configuration could not be verified"
 msgstr "クライアントのリスナー設定を確認できません"
+
+msgid "Client log has a gap. Local services, listeners and forwarding rules verified; checking proxy connectivity."
+msgstr "クライアントのログに欠落があります。ローカルサービス、リスナー、転送ルールを確認し、プロキシの接続を検証します。"
+
+msgid "Client log has a gap; waiting for a new completion entry"
+msgstr "クライアントのログに欠落があり、新しい起動完了の記録を待っています"
 
 msgid "Client log monitoring is off"
 msgstr "クライアントのログ監視は無効です"
@@ -644,6 +674,9 @@ msgstr "現在の保護動作の理由"
 msgid "Current recovery event"
 msgstr "現在の復旧イベント"
 
+msgid "DNS and proxy ports overlap after automatic detection:"
+msgstr "自動検出後に DNS とプロキシのポートが重複しています："
+
 msgid "DNS redirect destination ports"
 msgstr "DNS リダイレクト先ポート"
 
@@ -757,6 +790,9 @@ msgstr "重点チェックで中断を検出したため待機と安定確認を
 
 msgid "Enhanced monitoring after recovery"
 msgstr "復旧後の重点監視"
+
+msgid "Enhanced monitoring began immediately after the scheduled window."
+msgstr "定時保護の終了後、直ちに重点監視を開始しました"
 
 msgid "Enhanced monitoring completed"
 msgstr "重点監視が完了"
@@ -872,8 +908,17 @@ msgstr "サービス監視未準備のためインターネット遮断を維持
 msgid "Fast checks cannot renew the firewall permit"
 msgstr "サービス監視でファイアウォールの許可を更新できません"
 
+msgid "Firewall busy; retrying the permit update"
+msgstr "ファイアウォールが使用中のため、許可の更新を再試行しています"
+
 msgid "Firewall compatibility"
 msgstr "ファイアウォールの互換性"
+
+msgid "Firewall rules"
+msgstr "ファイアウォールルール"
+
+msgid "Firewall update"
+msgstr "ファイアウォールの更新"
 
 msgid "Firewall update failed"
 msgstr "ファイアウォールの更新に失敗しました"
@@ -907,6 +952,9 @@ msgstr "HTTPS 接続確認先"
 
 msgid "HTTPS connectivity checks"
 msgstr "HTTPS 接続チェック"
+
+msgid "Health permit remaining"
+msgstr "通信許可の残り時間"
 
 msgid "Heartbeat"
 msgstr "ハートビート"
@@ -1067,6 +1115,9 @@ msgstr "強化監視中の検査間隔（秒）"
 msgid "Invalid HTTPS URL"
 msgstr "HTTPS URL が不正です"
 
+msgid "Invalid IPv6 scope source"
+msgstr "IPv6 の範囲指定元が無効です"
+
 msgid "Invalid UCI syntax or configuration values."
 msgstr "UCI の構文または設定値が無効です。"
 
@@ -1169,8 +1220,14 @@ msgstr "最終確認："
 msgid "Last completed check"
 msgstr "前回のチェック完了時刻"
 
+msgid "Last probe attempt"
+msgstr "最後に開始した接続確認"
+
 msgid "Last startup or recovery verification"
 msgstr "前回の起動・復旧時検証"
+
+msgid "Last successful check"
+msgstr "最後に成功した確認"
 
 msgid "Latest connectivity check"
 msgstr "直近の疎通確認"
@@ -1180,6 +1237,9 @@ msgstr "空欄では公開ハートビートと同じオリジンの /f を使�
 
 msgid "Link-local, multicast and the router's own management addresses remain accessible."
 msgstr "リンクローカル、マルチキャスト、ルーター自身の管理アドレスへのアクセスは維持します。"
+
+msgid "Listener owner could not be verified"
+msgstr "待受ポートを使用するプロセスを確認できませんでした"
 
 msgid "Load default template"
 msgstr "既定のテンプレートを読み込む"
@@ -1319,7 +1379,10 @@ msgstr "対応が必要"
 msgid "Network check status expired; waiting and confirming stability again"
 msgstr "ネットワーク確認の状態が期限切れのため、待機して安定性を再確認します"
 
-msgid "Next"
+msgid "New IPv6 prefixes detected. Review the protected addresses."
+msgstr "新しい IPv6 プレフィックスが検出されました。保護対象アドレスを確認してください。"
+
+msgid "Next step"
 msgstr "次へ"
 
 msgid "No Cloudflare event check yet"
@@ -1337,6 +1400,9 @@ msgstr "利用できる LAN 入口がありません。先に既存のネット�
 msgid "No exit IP address in the response"
 msgstr "応答に出口 IP アドレスがありません"
 
+msgid "No exit IPv4 yet. The existing permit keeps its original expiry."
+msgstr "出口 IPv4 を取得できていません。元の許可の期限を維持します。"
+
 msgid "No log entries"
 msgstr "ログはありません"
 
@@ -1345,9 +1411,6 @@ msgstr "復旧イベントはまだ記録されていません"
 
 msgid "No recovery is pending"
 msgstr "現在、復旧待ちはありません"
-
-msgid "No schedule is prefilled. Set the time and repeat pattern before enabling scheduled protection. Blocking requires the main switch and protection mode. DNS, LAN and management remain available. With service protection enabled, the window ends into enhanced monitoring without an extra delay; otherwise recovery checks are required."
-msgstr "スケジュールは初期設定されていません。有効にする前に時刻と繰り返しを設定してください。遮断にはメインスイッチと保護モードの有効化が必要です。DNS、LAN、管理アクセスは維持されます。サービス監視が有効な場合、終了後は追加の待機なしで強化監視に移行します。それ以外の場合は復旧確認が必要です。"
 
 msgid "No startup or recovery verification yet"
 msgstr "起動・復旧時の検証記録はまだありません"
@@ -1396,6 +1459,9 @@ msgstr "公式 HTTPS 監視プロセスのハートビートがタイムアウ�
 
 msgid "Official HTTPS recovery is pending"
 msgstr "公式 HTTPS の復旧確認を待っています"
+
+msgid "Official HTTPS request timed out before a result was available"
+msgstr "公式 HTTPS リクエストがタイムアウトし、結果を取得できませんでした"
 
 msgid "Official HTTPS settings"
 msgstr "公式 HTTPS の設定"
@@ -1472,6 +1538,9 @@ msgstr "パターン一致の確信度"
 msgid "Per-target timeout"
 msgstr "対象ごとのタイムアウト"
 
+msgid "Persistent firewall rules have not been cleared"
+msgstr "永続ファイアウォールルールの消去が完了していません"
+
 msgid "Plain-text or trace response"
 msgstr "プレーンテキストまたは trace 応答"
 
@@ -1532,8 +1601,17 @@ msgstr "以前は出口 IP が不一致でしたが、その後の通常検証�
 msgid "Previous restart did not complete"
 msgstr "前回のプラグイン再起動が完了していません"
 
+msgid "Previous step"
+msgstr "戻る"
+
+msgid "Probe activity"
+msgstr "接続確認の進み具合"
+
 msgid "Probe observation"
 msgstr "プローブ動作の観測"
+
+msgid "Probe result expired after configuration or service changes"
+msgstr "設定またはサービスの変更により、前回の確認結果は無効になりました"
 
 msgid "Process count"
 msgstr "プロセス数"
@@ -1631,6 +1709,9 @@ msgstr "Proxy Guard Radar"
 msgid "Proxy check failed"
 msgstr "プロキシの確認に失敗しました"
 
+msgid "Proxy check in progress"
+msgstr "プロキシを確認中"
+
 msgid "Proxy check passed"
 msgstr "プロキシの確認に成功しました"
 
@@ -1658,11 +1739,17 @@ msgstr "プロキシ出口の検証に失敗しました。出口が一致しな
 msgid "Proxy failure (monitor only)"
 msgstr "プロキシ障害（監視のみ）"
 
+msgid "Proxy forwarding rules could not be verified"
+msgstr "プロキシの転送ルールを確認できませんでした"
+
 msgid "Proxy healthy"
 msgstr "プロキシ正常"
 
 msgid "Proxy probes passed; waiting for service protection to confirm access"
 msgstr "プロキシ検証に成功し、サービス障害時保護の通信再開確認を待っています"
+
+msgid "Proxy process"
+msgstr "プロキシプロセス"
 
 msgid "Proxy programs stopped"
 msgstr "プロキシプログラムが停止しました"
@@ -1675,6 +1762,9 @@ msgstr "プロキシルールが削除されました"
 
 msgid "Proxy startup failed"
 msgstr "プロキシの起動に失敗"
+
+msgid "Proxy verification passed. Enhanced monitoring has started."
+msgstr "プロキシの確認に成功し、重点監視を開始しました"
 
 msgid "Proxy verification passed; access restored with enhanced monitoring"
 msgstr "プロキシ検証に成功し、通信を再開して重点監視に入りました"
@@ -1772,8 +1862,17 @@ msgstr "短時間に繰り返された接続試行"
 msgid "Repeated plugin execution errors"
 msgstr "プラグインで実行エラーが繰り返し発生しました"
 
+msgid "Replace UUID"
+msgstr "UUID を再発行"
+
 msgid "Replace the editor draft with the default template? Changes take effect after Save & Apply."
 msgstr "編集中の内容を既定のテンプレートに置き換えますか？変更は「保存して適用」で有効になります。"
+
+msgid "Replacing API UUID…"
+msgstr "API UUID を再発行中…"
+
+msgid "Replacing the UUID immediately revokes the current one."
+msgstr "UUID を再発行すると、現在の UUID はすぐに無効になります。"
 
 msgid "Replayed control request rejected"
 msgstr "制御リクエストのリプレイを拒否しました"
@@ -1811,8 +1910,8 @@ msgstr "再起動中"
 msgid "Restarting this plugin"
 msgstr "このプラグインを再起動中"
 
-msgid "Restore Internet access after proxy validation. During enhanced monitoring, start each round one second after the previous round completes; request time is additional. Any failed round blocks access and restarts the delay. Disabling enhanced monitoring still requires recovery validation."
-msgstr "プロキシの検証に成功すると通信を再開します。重点監視中は前のチェック完了から1秒後に次のチェックを開始するため、リクエスト時間は別途かかります。1回でも失敗したら遮断し、待機をやり直します。重点監視を無効にしても復旧確認は必要です。"
+msgid "Restore Internet access after proxy validation. Enhanced monitoring uses the configured shorter interval after each completed check. A confirmed failure blocks access and restarts the delay. When an official HTTPS timeout leaves the result uncertain, the current permit keeps its original expiry. Recovery still requires validation when enhanced monitoring is turned off."
+msgstr "プロキシの確認後にインターネット接続を再開します。重点監視中は、各チェックの完了から設定された短い間隔を空けて次のチェックを開始します。障害を確認すると通信を遮断し、待機時間を最初から数えます。公式 HTTPS がタイムアウトして結果が未確定の場合、既存の許可は元の有効期限まで維持されます。重点監視を無効にした場合も、復旧確認は必要です。"
 
 msgid "Restore defaults and set up again"
 msgstr "初期設定に戻して再設定"
@@ -1934,6 +2033,12 @@ msgstr "スケジュール保護時間帯 "
 msgid "Scheduled window ended"
 msgstr "保護時間帯が終了"
 
+msgid "Scheduled window ended. The verified proxy is under enhanced monitoring."
+msgstr "予定期間が終了しました。確認済みのプロキシを詳細監視しています。"
+
+msgid "Scheduled window ended. Waiting for a fresh successful check."
+msgstr "予定期間が終了しました。新しい確認の成功を待っています。"
+
 msgid "Scheduled window ended; observation begins"
 msgstr "保護時間帯終了・重点監視を開始"
 
@@ -2042,6 +2147,9 @@ msgstr "サービスを利用できません"
 msgid "Services"
 msgstr "サービスルール"
 
+msgid "Set the start time, end time and repeat pattern. Scheduled blocking applies when Internet protection is active. DNS, LAN and router administration remain available. Proxy Guard checks the proxy before the window ends. Access can resume at the scheduled end when a recent check has passed and all other block reasons have cleared."
+msgstr "開始時刻、終了時刻、繰り返しを設定してください。インターネット保護が有効な場合に、設定した時間帯の通信を遮断します。DNS、LAN、ルーターの管理画面には引き続きアクセスできます。Proxy Guard は時間帯の終了前にプロキシを確認します。直近の確認に成功し、ほかの遮断理由もすべて解消していれば、終了時刻に通信を再開できます。"
+
 msgid "Set up later"
 msgstr "後で設定"
 
@@ -2059,6 +2167,9 @@ msgstr "更新された権限を使用するには、LuCI からログアウト�
 
 msgid "Some damaged log entries were skipped:"
 msgstr "破損したログをスキップしました："
+
+msgid "Some plugin logs could not be written or cleared."
+msgstr "一部のプラグインログの書き込みまたは消去に失敗しました。"
 
 msgid "Specify IPv6 addresses or prefixes"
 msgstr "IPv6 アドレスまたはプレフィックスを指定"
@@ -2095,6 +2206,9 @@ msgstr "起動待機の開始"
 
 msgid "Status refreshes automatically every second. Last update:"
 msgstr "状態は毎秒自動更新されます。最終更新："
+
+msgid "Status sampled at"
+msgstr "状態の取得時刻"
 
 msgid "Status updates are delayed; retrying automatically. Protection cannot be confirmed."
 msgstr "状態の更新が遅れています。自動再試行中のため、保護状態を確認できません。"
@@ -2144,14 +2258,23 @@ msgstr "フォームの接続設定を SOCKS 経由でテストします。保�
 msgid "The API is disabled"
 msgstr "API は無効です"
 
+msgid "The HTTPS response began before the request timed out."
+msgstr "HTTPS 応答の受信開始後に要求がタイムアウトしました"
+
 msgid "The Worker did not confirm this update."
 msgstr "Workerから更新完了の確認を受信できませんでした。"
 
 msgid "The Worker observed the proxy exit. Configure a direct connection before synchronizing."
 msgstr "Workerがプロキシの出口IPを検出しました。直接接続を設定してから同期してください。"
 
+msgid "The applied protection settings could not be verified."
+msgstr "適用済みの保護設定を確認できませんでした。"
+
 msgid "The basic endpoint does not require a nonce. Full verification sends a fresh nonce to the diagnostics endpoint and checks its echo."
 msgstr "基本エンドポイントに nonce は不要です。完全検証では診断エンドポイントに新しい nonce を送り、応答の値を照合します。"
+
+msgid "The confirmation period expired."
+msgstr "確認の期限が過ぎました。"
 
 msgid "The detailed diagnostic could not run"
 msgstr "詳細診断を実行できませんでした"
@@ -2171,6 +2294,12 @@ msgstr "公式 HTTPS リクエストは TLS 1.2 を使用しました。TLS 1.3 
 msgid "The original 06:00 maintenance window is prefilled. Blocking requires the main switch and protection mode. DNS, LAN and management remain available. After the window, consecutive successful checks are required again."
 msgstr "元の 6 時のメンテナンス時間帯を入力済みです。保護の有効設定が有効で保護モードの場合に遮断します。DNS、LAN、管理アクセスは維持します。終了後は、所定回数の連続成功を再確認してから接続を許可します。"
 
+msgid "The package operation was interrupted."
+msgstr "パッケージの処理が中断されました。"
+
+msgid "The plugin service stopped before confirmation."
+msgstr "確認する前にプラグインのサービスが停止しました。"
+
 msgid "The previous settings are loaded into the form. Review them and use Save & Apply to activate them."
 msgstr "以前の設定をフォームに読み込みました。確認後、「保存して適用」で反映してください。"
 
@@ -2179,6 +2308,12 @@ msgstr "プロキシの安定を継続して確認できたため、通信を再
 
 msgid "The proxy test could not run"
 msgstr "プロキシのテストを実行できませんでした"
+
+msgid "The router could not verify the applied settings in time."
+msgstr "ルーターは期限内に適用済みの設定を確認できませんでした。"
+
+msgid "The router restarted before confirmation."
+msgstr "確認する前にルーターが再起動しました。"
 
 msgid "The router restores the previous configuration if you do not confirm. Closing this page does not stop the rollback timer."
 msgstr "期限内に確認しない場合、以前の設定へ自動的に戻ります。ページを閉じても復元のタイマーは止まりません。"
@@ -2194,6 +2329,9 @@ msgstr "次の旧オプションは無視されます： "
 
 msgid "These networks remain reachable during failures. Do not enter 0.0.0.0/0."
 msgstr "障害時もこれらのネットワークにアクセスできます。0.0.0.0/0 は指定しないでください。"
+
+msgid "These settings were already confirmed."
+msgstr "この設定はすでに確認されています。"
 
 msgid "Third-party HTTPS"
 msgstr "外部 HTTPS"
@@ -2212,6 +2350,9 @@ msgstr "状態名と測定値のみを含み、IP、URL、設定、元のログ�
 
 msgid "This request must bypass the proxy. The plugin does not change PassWall or routing settings. A detected proxy exit is rejected."
 msgstr "同期要求はプロキシを経由しない設定が必要です。このプラグインはPassWallやルーティング設定を変更しません。プロキシの出口IPを検出した場合は同期を拒否します。"
+
+msgid "This settings operation has ended."
+msgstr "この設定操作はすでに終了しています。"
 
 msgid "This sing-box version has a confirmed TUN IPv6 UDP fault; use a verified forwarding mode or a fixed core"
 msgstr "この sing-box バージョンでは TUN の IPv6 UDP 障害を確認済みです。検証済みの転送モードまたは修正済みコアを使用してください"
@@ -2251,6 +2392,9 @@ msgstr "UCI 構文は有効ですが、有効化パラメーターに不足ま�
 
 msgid "UDP check port"
 msgstr "UDP 検査ポート"
+
+msgid "UDP check skipped because HTTPS did not pass"
+msgstr "HTTPS の確認に失敗したため、この回の UDP 検査を省略しました"
 
 msgid "UDP check support library"
 msgstr "UDP 検証用の追加ライブラリ"
@@ -2387,6 +2531,12 @@ msgstr "設定を検証"
 msgid "Validating the proxy before restoring access"
 msgstr "通信再開前にプロキシを検証中"
 
+msgid "Verified"
+msgstr "確認済み"
+
+msgid "Verified after the log gap"
+msgstr "ログの欠落後に検証が完了しました"
+
 msgid "Verify UDP through the proxy"
 msgstr "プロキシ経由で UDP を検証"
 
@@ -2401,6 +2551,9 @@ msgstr "プロキシ出口 IPv4 を照合"
 
 msgid "Verify with Cloudflare after startup or an interruption"
 msgstr "起動時と切断からの復旧時に Cloudflare で検証する"
+
+msgid "Verifying proxy services and reachability after a log gap"
+msgstr "ログの欠落後、プロキシサービスと接続を確認しています"
 
 msgid "View sanitized diagnostic report"
 msgstr "機密情報を除いた診断レポートを表示"
@@ -2453,6 +2606,9 @@ msgstr "起動を待機"
 msgid "Waiting for the API UUID after settings are confirmed"
 msgstr "設定を確定すると API UUID が表示されます"
 
+msgid "Waiting for the next probe"
+msgstr "次の接続確認を待機中"
+
 msgid "Waiting for the required successful proxy checks"
 msgstr "プロキシの疎通確認が復旧条件を満たすまで待機します"
 
@@ -2464,6 +2620,15 @@ msgstr "今回の PassWall 起動完了と TCP・UDP・DNS の復旧を待機中
 
 msgid "Waiting for this restart to finish"
 msgstr "今回の再起動の完了を待機中"
+
+msgid "Waiting for timed API blocks to expire or be canceled"
+msgstr "API による一時遮断の期限切れか取り消しを待っています"
+
+msgid "Waiting for valid system time"
+msgstr "有効なシステム時刻を待っています"
+
+msgid "Waiting for verified firewall rules"
+msgstr "ファイアウォールルールの確認を待機中"
 
 msgid "Waiting to verify after proxy recovery"
 msgstr "プロキシの復旧後に検証します"
