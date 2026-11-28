@@ -116,6 +116,15 @@ class DocumentationChecks(unittest.TestCase):
         errors = docs.check_release(self.root, self.release)
         self.assertTrue(any("Latest stable Release must be v1.0.0" in error for error in errors))
 
+    def test_revisioned_release_requires_apk_public_key(self):
+        release = self.standalone_release()
+        release["tag_name"] = "v1.0.0-r8"
+        self.assertEqual(docs.check_release(self.root, release), [
+            "Stable Release missing asset: proxy-guard-local.pem",
+        ])
+        release["assets"].append({"name": "proxy-guard-local.pem"})
+        self.assertEqual(docs.check_release(self.root, release), [])
+
     def test_localized_changelog_links_and_english_entries(self):
         self.standalone_release()
         self.write("docs/CHANGELOG.ru.md", "# Changelog\n\n[Home](../README.md)\n\n## 1.0.0\n\n- Different note.\n")

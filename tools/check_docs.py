@@ -463,9 +463,14 @@ def check_release(root, release):
     standard = f"{version}-{revision}"
     tag = f"v{standard}-pro-{pro}" if pro else f"v{version}"
     valid = expected_assets(standard, pro) if pro else standalone_assets(version, revision)
+    release_tag = release.get("tag_name")
+    if not pro and release_tag == f"{tag}-r{revision}":
+        # Revisioned releases include the key for the signed APK.
+        tag = release_tag
+        valid.add("proxy-guard-local.pem")
     errors = []
-    if release.get("tag_name") != tag:
-        errors.append(f"Latest stable Release must be {tag}; found {release.get('tag_name')!r}")
+    if release_tag != tag:
+        errors.append(f"Latest stable Release must be {tag}; found {release_tag!r}")
     if release.get("draft") is not False or release.get("prerelease") is not False:
         errors.append("Expected a published stable Release, not draft/prerelease/unknown")
     names = {a.get("name") for a in release.get("assets", []) if isinstance(a, dict)}

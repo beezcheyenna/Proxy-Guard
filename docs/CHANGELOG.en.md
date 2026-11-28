@@ -4,7 +4,7 @@
 
 [Home](../README.md) · [User guide](USER-GUIDE.en.md)
 
-## 1.0.0 (unreleased)
+## 1.0.0 (r15)
 
 ### r15
 
