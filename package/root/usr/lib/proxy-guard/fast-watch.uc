@@ -127,26 +127,39 @@ function verify_heartbeat_renewal(c, snapshot, previous, control) {
     return verified;
 };
 
-let cleared_stamp,gate_until=0,gate_epoch,clock_offset,clock_revoke=false;
+let cleared_stamp,gate_until=0,gate_epoch,clock_offset,clock_revoke;
+let clock_path=run+'/clock-epoch';
 let ready_since=0,checked_rules=0,log_context,log_readiness;
 function watch_clock(c,snapshot,up,control) {
-    if (!c || !c.clock_watch || !snapshot.enabled) {
-        clock_offset=null;clock_revoke=false;return;
+    if (!c || c.mode!='guard' || !snapshot.enabled) {
+        clock_offset=null;clock_revoke=null;return;
     }
-    let offset=time()-up;
-    let delta=clock_offset==null ? 0 : offset-clock_offset;
-    if (delta>2 || delta< -2) {
-        write(run+'/clock-epoch',generation+':'+monotonic_ms());
-        clock_revoke=true;
+    // A restart must finish a published revocation before a new proof can commit.
+    if (clock_revoke==null) {
+        let record=readfile(clock_path);
+        clock_revoke=record && substr(record,0,8)=='pending:' ? record : false;
     }
-    clock_offset=offset;
-    // The new epoch invalidates queued permits. Wait for any gate that
-    // already checked the old epoch, then revoke after its last possible write.
+    if (c.clock_watch) {
+        let offset=time()-up;
+        let delta=clock_offset==null ? 0 : offset-clock_offset;
+        if (delta>2 || delta< -2) {
+            clock_revoke='pending:'+generation+':'+monotonic_ms();
+            write(clock_path,clock_revoke);
+        }
+        clock_offset=offset;
+    } else clock_offset=null;
+
     if (!clock_revoke || !firewall_lock.lock('xn')) return;
-    if (control==trim(readfile(run+'/control-generation') || 'initial') && readfile(run+'/stopped')==null) {
+    if (readfile(clock_path)!=clock_revoke) clock_revoke=null;
+    else if (control==trim(readfile(run+'/control-generation') || 'initial') &&
+             readfile(run+'/stopped')==null && readfile(run+'/removing')==null) {
         let path=run+'/clock-transaction.nft';
         write(path,'flush set inet proxy_guard healthy_ifaces\n');
-        clock_revoke=system(['nft','-f',path])!=0;
+        if (system(['nft','-f',path])==0) {
+            // Publish readiness while still exclusive, after all older writes drained.
+            write(clock_path,substr(clock_revoke,8));
+            clock_revoke=false;
+        }
         unlink(path);
     }
     firewall_lock.lock('u');

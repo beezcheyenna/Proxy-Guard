@@ -48,7 +48,10 @@ def main():
             key=path.relative_to(root).as_posix()
             mode=0o755 if key.startswith(('etc/init.d/','etc/hotplug.d/','usr/libexec/','www/cgi-bin/')) else 0o644
             if key in ('etc/config/proxy_guard_access','etc/config/proxy_guard'):mode=0o600
-            files.append(('./'+key,path.read_bytes(),mode))
+            content=path.read_bytes()
+            if key=='www/luci-static/resources/view/proxy-guard/overview.js':
+                content=content.replace(b'@PROXY_GUARD_VERSION@',PACKAGE_VERSION.encode('ascii'))
+            files.append(('./'+key,content,mode))
         control=(f'Package: {name}\nVersion: {version}\nArchitecture: all\nMaintainer: Proxy Guard contributors\n'
                  f'Section: luci\nPriority: optional\nLicense: MIT\nDepends: {dependencies}\n'
                  f'Installed-Size: {sum(len(x[1]) for x in files)}\nDescription: {description}\n').encode()

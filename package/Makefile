@@ -1,8 +1,8 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-proxy-guard
-PKG_VERSION:=1.0.0
-PKG_RELEASE:=15
+PKG_VERSION:=1.0.1
+PKG_RELEASE:=1
 
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Proxy Guard contributors
@@ -44,6 +44,7 @@ endef
 
 define Package/luci-app-proxy-guard/install
 	$(CP) ./root/* $(1)/
+	sed -i 's/@PROXY_GUARD_VERSION@/$(PKG_VERSION)/' $(1)/www/luci-static/resources/view/proxy-guard/overview.js
 	$(call ProxyGuard/FixPermissions,$(1))
 	chmod 600 $(1)/etc/config/proxy_guard
 endef

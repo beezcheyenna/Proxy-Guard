@@ -901,7 +901,9 @@ const messages = {
     "代理验证通过，进入敏感观察": "Proxy verification passed. Enhanced monitoring has started.",
     "定时保护结束，直接进入敏感观察": "Enhanced monitoring began immediately after the scheduled window.",
     "已收到 HTTPS 响应头，请求随后超时": "The HTTPS response began before the request timed out.",
-    "代理日志存在缺口，已核验本机服务、监听和转发规则，开始联网复核": "Client log has a gap. Local services, listeners and forwarding rules verified; checking proxy connectivity."
+    "代理日志存在缺口，已核验本机服务、监听和转发规则，开始联网复核": "Client log has a gap. Local services, listeners and forwarding rules verified; checking proxy connectivity.",
+    "健康许可不可用，外网已阻断，重新确认代理状态": "Access permit unavailable. Internet access is blocked while the proxy is checked again.",
+    "代理验证未通过，已撤销联网许可": "Proxy verification failed. The access permit was revoked."
 };
 const pattern = new RegExp(Object.keys(messages).sort((a, b) => b.length - a.length).map(value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
 

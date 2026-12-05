@@ -19,7 +19,9 @@ const rpc = { declare: spec => { declarations.push(spec); return async (...args)
     calls.push(spec.method);
     if (spec.method === 'status') {
         statusArgs.push(args);
+        const snapshot = status;
         if (delayedStatus) await delayedStatus;
+        if (!fail) return snapshot;
     }
     if (spec.method === 'api_credentials') {
         const snapshot = credential;
@@ -36,7 +38,6 @@ const rpc = { declare: spec => { declarations.push(spec); return async (...args)
         if (!fail) return snapshot;
     }
     if (fail) throw new Error('offline');
-    if (spec.method === 'status') return status;
     if (spec.method === 'logs') return logs;
     if (spec.method === 'apply') return applyResult;
     if (spec.method === 'test_proxy') return {ok:true,connectivity_ok:true,milliseconds:1,complete:true};
@@ -85,7 +86,9 @@ const translations = Object.fromEntries(fs.readFileSync(root+'/package/i18n/mess
 const gettext = key => translations[key] || key;
 const i18nSource = fs.readFileSync(root+'/package/root/www/luci-static/resources/proxy_guard_i18n.js','utf8');
 const pgI18n = new Function('baseclass','_','E',i18nSource)({extend:x=>x},gettext,E);
-const source = fs.readFileSync(root + '/package/root/www/luci-static/resources/view/proxy-guard/overview.js', 'utf8');
+const packageVersion = fs.readFileSync(root + '/package/Makefile', 'utf8').match(/^PKG_VERSION:=(\S+)$/m)[1];
+const source = fs.readFileSync(root + '/package/root/www/luci-static/resources/view/proxy-guard/overview.js', 'utf8')
+    .replace('@PROXY_GUARD_VERSION@', packageVersion);
 const pollers = [];
 const document = E('document');
 document.hidden = false;
@@ -193,7 +196,12 @@ const screen = new Function('view','form','rpc','poll','ui','uci','E','_','pgI18
     ui.hideModal();
     assert.equal(modal,null);
     const recoveryHistory = layout.children.at(-2);
-    const clearLogs = layout.children.at(-1).children[0];
+    const logActions = layout.children.at(-1);
+    const [clearLogs, clearDescription, versionLine] = logActions.children;
+    assert.strictEqual(clearDescription.textContent, gettext('Clears plugin events, connection check details and recovery history.'));
+    assert.strictEqual(versionLine.tag, 'p');
+    assert.strictEqual(versionLine.attrs.dir, 'ltr');
+    assert.strictEqual(versionLine.textContent, packageVersion);
     assert.strictEqual(clearLogs.tag,'button');
     assert.strictEqual(clearLogs.attrs.type,'button');
     assert.deepStrictEqual(clearLogs.children,[gettext('Clear logs and recovery history')]);
@@ -413,6 +421,24 @@ const screen = new Function('view','form','rpc','poll','ui','uci','E','_','pgI18
         assert(statusRow('Observed proxy exit').children[1].children[0].includes(gettext('Exit IPv4 differs from the expected address')));
         assert.equal(screen.statusBox.children[0].children[0],gettext('Internet access blocked'));
     }
+    // Independent heartbeat or UDP evidence can arrive while the main detector
+    // still reports its startup delay. Retain real scheduling and service waits.
+    const starting = {phase:'starting', reason:'等待代理启动', probe_waiting:'startup',
+        enforcement:'blocked', mode:'guard'};
+    for (const [changes, expected] of [
+        [{block_reasons:['exit_mismatch']}, 'Exit IPv4 differs from the expected address'],
+        [{block_reasons:['exit_unavailable']}, 'Exit IPv4 could not be verified'],
+        [{block_reasons:['udp']}, 'UDP proxy path check failed'],
+        [{block_reasons:['connectivity']}, 'Connectivity check failed'],
+        [{block_reasons:['api','exit_mismatch']}, 'API timed block is active'],
+        [{schedule:{active:true},block_reasons:['schedule','api','exit_mismatch']}, 'Scheduled protection active'],
+        [{block_reasons:['permit']}, 'Waiting for proxy startup'],
+        [{block_reasons:['services'],fast_watch:{phase:'boot_wait'}}, 'Waiting for configured proxy services to start'],
+        [{enforcement:'off',mode:'monitor',block_reasons:[]}, 'Waiting for proxy startup']
+    ]) {
+        screen.updateStatus({...starting,...changes});
+        assert.equal(statusRow('Current protection reason').children[1].textContent,gettext(expected));
+    }
     status={phase:'disabled',enforcement:'off',stale:false}; await screen.refresh();
     assert(screen.statusBox.className.includes('notice'));
     assert(JSON.stringify(screen.statusBox).includes('总开关关闭，定时保护不执行'));
@@ -475,6 +501,7 @@ const screen = new Function('view','form','rpc','poll','ui','uci','E','_','pgI18
     assert(JSON.stringify(screen.statusBox).includes('automatic status transition'),'slow logs cannot block automatic status updates');
     logs={entries:[]}; delayedLogs=null; releaseLogs(); await waitingLogs;
     let releaseStatus;
+    status={phase:'healthy',enforcement:'allowing'};
     delayedStatus=new Promise(resolve=>{releaseStatus=resolve;});
     calls.length=0;
     screen.statusWarningAt=performance.now()-1000;
@@ -483,7 +510,7 @@ const screen = new Function('view','form','rpc','poll','ui','uci','E','_','pgI18
     assert(screen.statusBox.className.includes('danger'));
     assert(screen.statusBox.textContent.includes('状态更新延迟'));
     const waitingStatus=screen.statusRequest;
-    status={phase:'healthy',enforcement:'allowing'}; delayedStatus=null; releaseStatus(); await waitingStatus;
+    delayedStatus=null; releaseStatus(); await waitingStatus;
     assert(screen.statusBox.className.includes('notice'),'a fresh response automatically restores the status display');
     calls.length=0;
     document.hidden=true;
@@ -548,5 +575,40 @@ const screen = new Function('view','form','rpc','poll','ui','uci','E','_','pgI18
     screen.lastStatus={phase:'blocked',enforcement:'blocked',supervision:{state:'limited',last_reason:'main_heartbeat',last_restart_result:'queued',restart_limit:3,restart_count:3}};
     const limited=screen.diagnosticData();
     assert.strictEqual(limited.recovery.state,'limited');assert.strictEqual(limited.recovery.reason,'main_heartbeat');assert.strictEqual(limited.recovery.restart_limit,3);
+    // The firmware can sample the old status before an RPC response is delayed.
+    const updateStatus = screen.updateStatus.bind(screen);
+    const paints = [];
+    screen.updateStatus = sample => {
+        paints.push(sample.enforcement);
+        updateStatus(sample);
+    };
+    for (const action of ['resume', 'apply']) {
+        calls.length = 0;
+        paints.length = 0;
+        status = {phase:'healthy', enforcement:'allowing'};
+        delayedStatus = new Promise(resolve => { releaseStatus=resolve; });
+        pollers[0].fn();
+        const pending = screen.statusRequest;
+        status = {phase:'blocked', enforcement:'blocked'};
+        let applied;
+        if (action === 'resume') {
+            document.hidden = true;
+            document.dispatchEvent({type:'visibilitychange'});
+            document.hidden = false;
+            document.dispatchEvent({type:'visibilitychange'});
+        } else {
+            applyResult = {ok:true};
+            applied = screen.handleSaveApply();
+            await new Promise(resolve => setImmediate(resolve));
+        }
+        pollers[0].fn();
+        assert.equal(calls.filter(call => call === 'status').length,1,action+' must drain the in-flight request first');
+        delayedStatus = null;
+        releaseStatus();
+        await pending;
+        await applied;
+        assert.equal(calls.filter(call => call === 'status').length,2,action+' immediately requests one new sample');
+        assert.deepStrictEqual(paints,['blocked'],action+' must never render the superseded sample');
+    }
     console.log('PASS UI automatic refresh/retry, independent slow/error logs, stale display, no overlapping requests, draft/save/apply, schedule and errors (LuCI API stubs)');
 })().catch(e=>{console.error(e);process.exit(1);});

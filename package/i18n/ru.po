@@ -137,6 +137,9 @@ msgstr "Срок действия разрешения на доступ ист�
 msgid "Access permit expired; awaiting proxy health verification"
 msgstr "Срок разрешения доступа истёк; ожидание проверки прокси"
 
+msgid "Access permit unavailable. Internet access is blocked while the proxy is checked again."
+msgstr "Разрешение на доступ недоступно. Доступ в интернет заблокирован до повторной проверки прокси."
+
 msgid "Access recovery"
 msgstr "Условия восстановления доступа"
 
@@ -1762,6 +1765,9 @@ msgstr "Правила прокси удалены"
 
 msgid "Proxy startup failed"
 msgstr "Не удалось запустить прокси"
+
+msgid "Proxy verification failed. The access permit was revoked."
+msgstr "Проверка прокси не пройдена. Разрешение на доступ отозвано."
 
 msgid "Proxy verification passed. Enhanced monitoring has started."
 msgstr "Проверка прокси пройдена. Начато усиленное наблюдение."

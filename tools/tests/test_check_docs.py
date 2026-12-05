@@ -116,6 +116,16 @@ class DocumentationChecks(unittest.TestCase):
         errors = docs.check_release(self.root, self.release)
         self.assertTrue(any("Latest stable Release must be v1.0.0" in error for error in errors))
 
+    def test_standalone_release_keeps_changelog_in_the_body(self):
+        release = self.standalone_release()
+        release["body"] = "The overview now shows the version number."
+        release["assets"].append({"name": "proxy-guard-local.pem"})
+        self.assertEqual(docs.check_release(self.root, release), [])
+        release["assets"].append({"name": "CHANGELOG.en.md"})
+        self.assertEqual(docs.check_release(self.root, release), [
+            "Unexpected standalone Release asset: CHANGELOG.en.md",
+        ])
+
     def test_revisioned_release_requires_apk_public_key(self):
         release = self.standalone_release()
         release["tag_name"] = "v1.0.0-r8"

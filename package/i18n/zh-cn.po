@@ -137,6 +137,9 @@ msgstr "健康许可已过期，外网已阻断，重新确认代理状态"
 msgid "Access permit expired; awaiting proxy health verification"
 msgstr "放行许可已到期，等待重新确认代理状态"
 
+msgid "Access permit unavailable. Internet access is blocked while the proxy is checked again."
+msgstr "健康许可不可用，外网已阻断，重新确认代理状态"
+
 msgid "Access recovery"
 msgstr "恢复联网条件"
 
@@ -1762,6 +1765,9 @@ msgstr "代理规则已删除"
 
 msgid "Proxy startup failed"
 msgstr "代理启动失败"
+
+msgid "Proxy verification failed. The access permit was revoked."
+msgstr "代理验证未通过，已撤销联网许可"
 
 msgid "Proxy verification passed. Enhanced monitoring has started."
 msgstr "代理验证通过，进入敏感观察"

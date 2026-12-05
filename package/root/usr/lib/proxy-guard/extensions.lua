@@ -76,27 +76,40 @@ local function valid_sample(c,stamp,s)
  return s and s.raw_stamp==c._raw_stamp and same_sample_context(c,stamp,s)
 end
 
-local function current_sample(c,stamp,s,snapshot)
+local function current_sample(c,stamp,s,snapshot,gate)
  if not same_sample_context(c,stamp,s,snapshot) then return nil end
  if s.raw_stamp==c._raw_stamp then return s end
  local proof=s.committed_lease
- if c.mode~='guard' or not c._heartbeat_settings_stamp or s.settings_stamp~=c._heartbeat_settings_stamp or
+ if c.mode~='guard' or
     s.allowed~=true or s.pending=='revoke' or type(proof)~='table' or proof.revoked_at~=s.revoked_at or
     type(proof.checked_uptime)~='number' or type(proof.success_deadline)~='number' or type(proof.gate_expires_uptime)~='number' or
     not proof.policy_instance or stopped() or read(run..'/recovery-hold.json') or read(run..'/update-guard.active') then
+  return nil
+ end
+ if gate then
+  -- A new main probe may use this committed official observation only while
+  -- both original kernel permits remain live after a display/log-only edit.
+  if gate.prearm or s.last_ok~=true or s.checked_uptime~=proof.checked_uptime or
+     not W().only_observation_changed(gate.raw,s.raw_stamp,s.observer_values) then return nil end
+ elseif not c._heartbeat_settings_stamp or s.settings_stamp~=c._heartbeat_settings_stamp then
   return nil
  end
  -- An observation edit can keep the already verified gate until its original
  -- deadline. A queued grant still requires the exact raw configuration.
  local deadline=math.min(proof.success_deadline,proof.gate_expires_uptime)
  if deadline<=now() then return nil end
- local fw=W().table_state(stamp)
+ local fw=gate and gate.firewall or W().table_state(stamp)
  if not fw.complete or fw.epoch~=proof.policy_epoch or fw.instance~=proof.policy_instance or deadline<=now() then
   return nil
  end
  for _,iface in ipairs(c.interfaces) do
   if not fw.heartbeat_alive[iface] then return nil end
+  if gate then
+   if not fw.alive[iface] or fw.sampled_uptime+(fw.remaining[iface] or 0)<=now() then return nil end
+   deadline=math.min(deadline,fw.sampled_uptime+(fw.heartbeat_remaining[iface] or 0))
+  end
  end
+ if deadline<=now() then return nil end
  if s.checked_uptime~=proof.checked_uptime then
   s.checked_uptime=proof.checked_uptime;s.checked_at=proof.checked_at
   s.started_uptime=proof.started_uptime;s.started_at=proof.started_at
@@ -114,9 +127,9 @@ local function inconclusive_heartbeat(curl_code,exit)
  return (curl_code==28 or exit.outcome=='timeout') and exit.outcome~='mismatch' and not exit.mismatch_pending
 end
 
-function M.heartbeat_state(c,stamp,snapshot)
+function M.heartbeat_state(c,stamp,snapshot,gate)
  if not c.heartbeat_enabled then return {enabled=false,allowed=true} end
- local s=current_sample(c,stamp,decode(run..'/heartbeat.json'),snapshot)
+ local s=current_sample(c,stamp,decode(run..'/heartbeat.json'),snapshot,gate)
  local progress=decode(run..'/heartbeat-progress.json') or {}
  local health=decode(run..'/heartbeat-health.json') or {}
  if not s then
@@ -126,6 +139,12 @@ function M.heartbeat_state(c,stamp,snapshot)
  end
  local allowed=s.allowed==true and (s.success_deadline or 0)>now()
  local inconclusive=inconclusive_heartbeat(s.curl_code,s.exit_check or {})
+ local proof=s.committed_lease
+ local observed_until
+ if s.last_ok and proof and proof.checked_uptime==s.checked_uptime and proof.revoked_at==s.revoked_at and
+     type(proof.success_deadline)=='number' and type(proof.gate_expires_uptime)=='number' then
+  observed_until=math.min(proof.success_deadline,proof.gate_expires_uptime)
+ end
  return {enabled=true,allowed=allowed,phase=s.phase,last_ok=s.last_ok,inconclusive=inconclusive,checked_at=s.checked_at,
     checked_uptime=s.checked_uptime,next_probe=s.next_probe,failures=s.failures,successes=s.successes,
     http_code=s.http_code,curl_code=s.curl_code,milliseconds=s.milliseconds,provider=c.check_mode,
@@ -133,16 +152,32 @@ function M.heartbeat_state(c,stamp,snapshot)
     started_at=progress.stamp==stamp and progress.started_at or s.started_at,
     last_success_at=s.last_success_at,last_success_uptime=s.last_success_uptime,
     expires_uptime=s.success_deadline,timings=s.timings,retry=s.retry,lease_write=s.lease_write,
+    committed_until=s.raw_stamp~=c._raw_stamp and s.success_deadline or nil,
+    observed_until=observed_until,
     received_http_status=s.received_http_status,
     revoked_at=s.revoked_at,
-    waiting=health.waiting,probing=progress.stamp==stamp and progress.running or nil}
+    waiting=health.waiting,probing=progress.stamp==stamp and progress.running or nil},s.policy_epoch,s.policy_instance
+end
+
+local function current_revocation(s)
+ local saved=decode(run..'/heartbeat.json')
+ return saved and saved.pending=='revoke' and saved.checked_uptime==s.checked_uptime and
+    saved.boot==s.boot and saved.generation==s.generation and saved.raw_stamp==s.raw_stamp and
+    saved.policy_epoch==s.policy_epoch and saved.policy_instance==s.policy_instance and
+    saved.fast_trip==s.fast_trip and saved.fast_generation==s.fast_generation
 end
 
 function M.heartbeat_gate()
- local raw=require('proxy-guard.settings').proxy()
+ local settings=require 'proxy-guard.settings'
+ local raw=settings.proxy()
  local s=decode(run..'/heartbeat.json')
  if not s or not s.pending or stopped() then return {ok=true,result='cancelled'} end
- if not raw or W().raw_stamp(raw)~=s.raw_stamp then return {ok=true,result='cancelled'} end
+ local block=s.pending=='revoke'
+ local function matches_config(values)
+  return values and (W().raw_stamp(values)==s.raw_stamp or
+      block and W().only_observation_changed(values,s.raw_stamp,s.observer_values))
+ end
+ if not matches_config(raw) then return {ok=true,result='cancelled'} end
  local c=core.load_config(raw);c._raw_stamp=s.raw_stamp
  if not c.enabled or not c.heartbeat_enabled or c.mode~='guard' then return {ok=true,result='cancelled'} end
  local observed_at=now()
@@ -152,13 +187,19 @@ function M.heartbeat_gate()
     s.policy_instance and fw.instance~=s.policy_instance or read(run..'/update-guard.active') then
   return {ok=true,result='policy_changed'}
  end
- local block=s.pending=='revoke'
  local script='flush set inet proxy_guard heartbeat_ifaces\n'
  -- A confirmed or expired official incident invalidates the other health
  -- proof. The first new official permit cannot reuse that previous proof.
  local reset_health=block or s.reset_health==true
  if reset_health then script=script..'flush set inet proxy_guard healthy_ifaces\n' end
  if block then
+  -- The nft read can take time. Recheck ownership of the confirmed incident
+  -- immediately before touching either permit, including after a lock retry.
+  if not s.policy_epoch or not s.policy_instance or stopped() or not matches_config(settings.proxy()) or
+     not current_revocation(s) then return {ok=true,result='cancelled'} end
+  local fast=current_fast(c,s.stamp)
+  if c.passwall_watch and not fast then return {ok=true,result='generation_wait'} end
+  if not same_sample_context(c,s.stamp,s,fast) then return {ok=true,result='cancelled'} end
   if (next(fw.heartbeat_alive) or next(fw.alive)) and not nft(script,'heartbeat') then
    return {ok=false,error='firewall_failed'}
   end
@@ -194,10 +235,13 @@ end
 
 local function submit_heartbeat(s)
  if not s.pending then return true end
+ local revoking=s.pending=='revoke'
+ if revoking and not current_revocation(s) then return true end
  local at=now()
  if s.pending=='grant' and (s.retry_uptime or 0)>at then return true end
  local rc,out=W().command('ucode /usr/lib/proxy-guard/extension-lock.uc heartbeat_gate')
  local completed=now()
+ if revoking and not current_revocation(s) then return true end
  local ok,value=pcall(json.parse,out)
  local label=rc==75 and 'busy' or rc==0 and ok and value and value.result or 'failed'
  s.lease_write={result=label,checked_uptime=completed,checked_at=os.time(),
@@ -217,7 +261,7 @@ local function submit_heartbeat(s)
   if label=='revoked' then s.committed_lease=nil end
  end
  if label=='applied' then s.reset_health=nil end
- if rc~=75 and label~='failed' and not s.retry_uptime then s.pending=nil end
+ if rc~=75 and label~='failed' and label~='generation_wait' and not s.retry_uptime then s.pending=nil end
  save(run..'/heartbeat.json',s)
  return rc==0 or rc==75
 end
@@ -416,7 +460,9 @@ function M.heartbeat()
  end
  local next_probe,interval,strict=next_heartbeat_probe(c,s,fast)
  local up=now()
- if up<next_probe then return waiting('interval') end
+ local edited=c.mode=='guard' and s.raw_stamp~=c._raw_stamp and
+    W().only_observation_changed(raw,s.raw_stamp,s.observer_values)
+ if up<next_probe and not edited then return waiting('interval') end
  -- Give a grant already carrying fresh evidence a short independent lock
  -- retry before a new curl can occupy this worker for several seconds.
  if s.pending=='grant' and s.lock_busy_since and up-s.lock_busy_since<2 and
@@ -456,11 +502,13 @@ function M.heartbeat()
   if c.exit_provider=='public' then exit=public
   elseif public.ok then exit=W().text_exit_probe(c) end
  end
- save(run..'/heartbeat-progress.json',{stamp=stamp,running=false,started_uptime=started,started_at=started_at,completed_uptime=now()})
+ local completed,completed_wall=now(),os.time()
+ save(run..'/heartbeat-progress.json',{stamp=stamp,running=false,started_uptime=started,started_at=started_at,completed_uptime=completed})
  local raw=require('proxy-guard.settings').proxy()
  local current_policy=decode(run..'/firewall.json')
  local latest_fast=current_fast(c,stamp)
- if not raw or W().raw_stamp(raw)~=c._raw_stamp or stopped() or gen~=generation() or
+ local valid,observation_edit=W().settle_probe_config(c,raw)
+ if not valid or stopped() or gen~=generation() or
     c.mode=='guard' and (not current_policy or epoch~=current_policy.epoch or
        instance~=current_policy.instance) or read(run..'/recovery-hold.json') or
     (c.passwall_watch and (not fast_ready(latest_fast) or latest_fast.trip~=fast.trip or
@@ -469,6 +517,8 @@ function M.heartbeat()
  end
  local exit_check,exit_ok=M.exit_result(c,exit)
  local good=public.ok and exit_ok and exit_check.outcome~='timeout'
+ local result_deadline=observation_edit and math.min(completed,public.checked_uptime or completed)+c.heartbeat_lease or nil
+ if good and result_deadline and result_deadline<=now() then return waiting('superseded') end
  local old,old_tls=s.phase,s.last_tls_version
  local old_exit=s.exit_check and s.exit_check.outcome
  local old_exit_reason=s.exit_check and s.exit_check.reason
@@ -479,8 +529,11 @@ function M.heartbeat()
   if s.last_success_uptime and now()-s.last_success_uptime>=c.heartbeat_lease then s.successes=0 end
  end
  s.last_tls_version=public.tls_version or old_tls
- s.started_uptime=started;s.started_at=started_at;s.checked_uptime=now();s.checked_at=os.time();s.next_probe=s.checked_uptime+interval
- s.last_ok=good;s.curl_code=public.rc;s.http_code=public.code;s.milliseconds=math.floor((now()-started)*1000)
+ s.started_uptime=started;s.started_at=started_at
+ s.checked_uptime=observation_edit and completed or now()
+ s.checked_at=observation_edit and completed_wall or os.time()
+ s.next_probe=s.checked_uptime+interval
+ s.last_ok=good;s.curl_code=public.rc;s.http_code=public.code;s.milliseconds=math.floor((s.checked_uptime-started)*1000)
  s.provider=c.check_mode;s.exit_check=exit_check;s.retry=retry
  -- A successful retry also supplies the final result. Publish independent
  -- copies so luci.jsonc does not drop one reference as a cycle.
@@ -490,14 +543,14 @@ function M.heartbeat()
  s.received_http_status=public.received_http_status
  s.public={ok=public.ok,reason=public.reason,source=public.source,checked_at=public.checked_at,
      checked_uptime=public.checked_uptime,metadata=public.metadata}
- s.raw_stamp=c._raw_stamp;s.settings_stamp=c._heartbeat_settings_stamp
+ s.raw_stamp=c._raw_stamp;s.settings_stamp=c._heartbeat_settings_stamp;s.observer_values=c._observer_values
  s.policy_epoch=epoch;s.policy_instance=instance
  s.fast_trip=fast and fast.trip;s.fast_generation=fast and fast.generation
  s.pending=nil;s.retry_uptime=nil;s.lock_busy_since=nil
  if good then
   s.failures=0;s.successes=math.min(s.successes+1,c.public_hb_recover)
   s.last_success_at=s.checked_at;s.last_success_uptime=s.checked_uptime
-  s.success_deadline=s.checked_uptime+c.heartbeat_lease
+  s.success_deadline=result_deadline or s.checked_uptime+c.heartbeat_lease
   if s.allowed or s.successes>=c.public_hb_recover then
    s.allowed=true;s.phase='healthy'
    if c.mode=='guard' then s.pending='grant' end
@@ -529,7 +582,9 @@ function M.heartbeat()
   event(c,'heartbeat',notice,s.phase=='blocked' and 'warning' or 'info',nil,
     {probe_uptime=s.checked_uptime,ok=good,connectivity_ok=public.ok,exit_outcome=exit_check.outcome,
      curl_code=s.curl_code,http_code=s.http_code,timings=s.timings,received_http_status=s.received_http_status,
-     last_success_at=s.last_success_at,permit_seconds=math.max(0,(s.success_deadline or 0)-now()),lease_write=s.lease_write})
+     last_success_at=s.last_success_at,
+     permit_seconds=c.mode=='guard' and math.max(0,math.min(s.success_deadline or 0,s.gate_expires_uptime or 0)-now()) or nil,
+     lease_write=s.lease_write})
  end
  if exit_notice and exit_notice~=notice and (old_exit~=exit_check.outcome or old_exit_reason~=exit_check.reason) then
   event(c,'heartbeat',exit_notice)

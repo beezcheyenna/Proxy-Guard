@@ -847,6 +847,12 @@ def stability_case(case,private_flow,traffic_cases):
    retain('exit-mismatch-event.jsonl',row)
    check(row['message']=='出口 IPv4 与预期不符' and row['details']['connectivity_ok'] is True and row['details']['http_code']==200,
          'published mismatch event records that the actual HTTPS request succeeded')
+  event_rows=[json.loads(line) for line in (runtime/'heartbeat-events.jsonl').read_text().splitlines()]
+  mismatch=next(row for row in reversed(event_rows) if (row.get('details') or {}).get('exit_outcome')=='mismatch')
+  write=mismatch['details'].get('lease_write') or {}
+  if write.get('result')=='revoked':
+   check(mismatch['details'].get('permit_seconds')==0,
+         'a committed heartbeat revocation reports zero kernel permit time in its event')
   streams(False,'known wrong exit blocks both families and transport protocols in both directions')
   evidence=sample('after mismatch traffic')
   check(any(row['reason']=='official_https' and row['packets']>0 for rows in evidence['permit']['counters'].values() for row in rows),
@@ -1030,6 +1036,33 @@ def stability_case(case,private_flow,traffic_cases):
   mode['public']='good'
   until(allowing,'new matching evidence is required to restore after revocation',55)
   streams(True,'actual data recovers after new matching evidence')
+ elif case=='web_exit_timeout':
+  apply({'check_mode':'web','interval':'5','timeout':'2','recover_threshold':'1','fail_threshold':'1',
+         'exit_check':'1','exit_provider':'text','expected_exit4':'203.0.113.7',
+         'exit_url':'https://web-one.test/ip','exit_fallback_url':'https://web-one.test/backup'})
+  until(lambda s:allowing(s) and (s.get('exit_check') or {}).get('outcome')=='match',
+        'web and separate exit endpoints provide fresh healthy evidence')
+  streams(True,'real forwarding before the incomplete exit query')
+  mode['primary_ip']=mode['backup_ip']='timeout'
+  def incomplete():
+   s=runtime_json('status.json')
+   e=s.get('exit_check') or {}
+   return s if s.get('last_connectivity_ok') and len(s.get('probes') or [])==2 and all(
+      p.get('curl_code')==0 and p.get('http_code')==204 for p in s['probes']) and e.get('outcome')=='timeout' else None
+  observed=wait(incomplete,45)
+  check(observed.get('last_probe_inconclusive') is True and not observed.get('last_probe_ok') and
+        (observed.get('lease_write') or {}).get('probe')!=observed['last_probe_id'],
+        'two healthy websites and an incomplete separate IP query do not create a new permit or a confirmed fault')
+  mode['primary_ip']=mode['backup_ip']='good'
+  mode['web-one']=mode['web-two']='deny'
+  until(lambda s:s.get('enforcement')=='blocked' and s.get('last_connectivity_ok') is False,
+        'actual failed web targets enter protection')
+  failed=runtime_json('status.json')
+  check(not failed.get('last_probe_inconclusive'),'a definitive web failure remains a fault')
+  streams(False,'real forwarding blocks for the failed web targets')
+  mode['web-one']=mode['web-two']='good'
+  until(allowing,'new matching web and IP replies restore the permit')
+  streams(True,'all real forwarding paths return')
  elif case=='reload':
   streams(True,'traffic passes before rule reload')
   before=sample('before missing table');old=policy()['epoch']
@@ -1212,6 +1245,9 @@ def stability_case(case,private_flow,traffic_cases):
   until(lambda s:allowing(s) and s.get('heartbeat',{}).get('last_success_uptime',0)>first['heartbeat']['last_success_uptime'],
         'restoring compatibility requires new official HTTPS evidence',60)
   streams(True,'normal forwarding resumes after both runtime and the proxy are verified')
+ elif case=='clock_recovery_order':
+  from native_clock_recovery_order import exercise
+  exercise(apply,until,streams,run,wait,check,clock,runtime)
  elif case=='clock_shared_grant':
   apply({'check_mode':'web','interval':'5','timeout':'2',
          'passwall_watch':'0','schedule_enabled':'1','schedule_repeat':'daily',

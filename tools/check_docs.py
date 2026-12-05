@@ -332,7 +332,6 @@ def standalone_assets(version, release):
         f"luci-app-proxy-guard_{version}-{release}_all.ipk",
         f"luci-app-proxy-guard-{version}-r{release}.apk",
         f"proxy-guard-source-{version}-r{release}.tar.gz",
-        "CHANGELOG.en.md",
         "SHA256SUMS",
     }
 
@@ -477,7 +476,9 @@ def check_release(root, release):
     for missing in sorted(valid - names):
         errors.append(f"Stable Release missing asset: {missing}")
     if not pro:
-        for extra in sorted(names - valid):
+        # A signed APK may also accompany a plain version tag.
+        allowed = valid | {"proxy-guard-local.pem"}
+        for extra in sorted(names - allowed):
             errors.append(f"Unexpected standalone Release asset: {extra}")
     locales = page_locales()
     locales[ENGLISH_HOME_ALIAS] = "en"

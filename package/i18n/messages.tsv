@@ -899,3 +899,5 @@ HTTPS 未通过，本轮跳过 UDP 检测	UDP check skipped because HTTPS did no
 定时保护结束，直接进入敏感观察	Enhanced monitoring began immediately after the scheduled window.	定時保護の終了後、直ちに重点監視を開始しました
 已收到 HTTPS 响应头，请求随后超时	The HTTPS response began before the request timed out.	HTTPS 応答の受信開始後に要求がタイムアウトしました
 代理日志存在缺口，已核验本机服务、监听和转发规则，开始联网复核	Client log has a gap. Local services, listeners and forwarding rules verified; checking proxy connectivity.	クライアントのログに欠落があります。ローカルサービス、リスナー、転送ルールを確認し、プロキシの接続を検証します。
+健康许可不可用，外网已阻断，重新确认代理状态	Access permit unavailable. Internet access is blocked while the proxy is checked again.	通信許可を確認できないため、インターネット通信を遮断してプロキシの状態を再確認します。
+代理验证未通过，已撤销联网许可	Proxy verification failed. The access permit was revoked.	プロキシの確認に失敗したため、通信許可を取り消しました。

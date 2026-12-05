@@ -137,6 +137,9 @@ msgstr "通信許可の有効期限が切れたため、インターネットを
 msgid "Access permit expired; awaiting proxy health verification"
 msgstr "接続許可が期限切れです。プロキシの正常性確認を待機しています"
 
+msgid "Access permit unavailable. Internet access is blocked while the proxy is checked again."
+msgstr "通信許可を確認できないため、インターネット通信を遮断してプロキシの状態を再確認します。"
+
 msgid "Access recovery"
 msgstr "通信再開の条件"
 
@@ -1762,6 +1765,9 @@ msgstr "プロキシルールが削除されました"
 
 msgid "Proxy startup failed"
 msgstr "プロキシの起動に失敗"
+
+msgid "Proxy verification failed. The access permit was revoked."
+msgstr "プロキシの確認に失敗したため、通信許可を取り消しました。"
 
 msgid "Proxy verification passed. Enhanced monitoring has started."
 msgstr "プロキシの確認に成功し、重点監視を開始しました"

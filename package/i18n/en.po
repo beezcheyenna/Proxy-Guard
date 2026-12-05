@@ -137,6 +137,9 @@ msgstr "Access permit expired; Internet access is blocked pending proxy revalida
 msgid "Access permit expired; awaiting proxy health verification"
 msgstr "Access permit expired; awaiting proxy health verification"
 
+msgid "Access permit unavailable. Internet access is blocked while the proxy is checked again."
+msgstr "Access permit unavailable. Internet access is blocked while the proxy is checked again."
+
 msgid "Access recovery"
 msgstr "Access recovery"
 
@@ -1762,6 +1765,9 @@ msgstr "Proxy rules removed"
 
 msgid "Proxy startup failed"
 msgstr "Proxy startup failed"
+
+msgid "Proxy verification failed. The access permit was revoked."
+msgstr "Proxy verification failed. The access permit was revoked."
 
 msgid "Proxy verification passed. Enhanced monitoring has started."
 msgstr "Proxy verification passed. Enhanced monitoring has started."

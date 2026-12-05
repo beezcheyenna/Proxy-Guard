@@ -137,6 +137,9 @@ msgstr "مجوز دسترسی منقضی شد؛ اینترنت تا اعتبار
 msgid "Access permit expired; awaiting proxy health verification"
 msgstr "مجوز دسترسی منقضی شد؛ در انتظار تأیید سلامت پراکسی"
 
+msgid "Access permit unavailable. Internet access is blocked while the proxy is checked again."
+msgstr "مجوز دسترسی در دسترس نیست. تا بررسی دوبارهٔ پراکسی، دسترسی به اینترنت مسدود است."
+
 msgid "Access recovery"
 msgstr "شرایط برقراری دسترسی"
 
@@ -1762,6 +1765,9 @@ msgstr "قواعد پراکسی حذف شده‌اند"
 
 msgid "Proxy startup failed"
 msgstr "راه‌اندازی پراکسی ناموفق بود"
+
+msgid "Proxy verification failed. The access permit was revoked."
+msgstr "پراکسی تأیید نشد. مجوز دسترسی لغو شد."
 
 msgid "Proxy verification passed. Enhanced monitoring has started."
 msgstr "پروکسی تأیید شد و پایش ویژه آغاز شد."

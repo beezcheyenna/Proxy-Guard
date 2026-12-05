@@ -132,6 +132,13 @@ function activityText(s) {
             (monitor ? _("Monitoring only; confirming proxy recovery") : _("Validating the proxy before restoring access")) :
             (monitor ? _("Monitoring only; observing proxy stability: ") : _("Internet restored; enhanced monitoring: ")) + Math.min(f.stable_elapsed, f.stable_required) + '/' + f.stable_required + _(" seconds");
     }
+    if (!monitor && s.enforcement === 'blocked') {
+        // The worker may still report its startup wait after another detector
+        // has established the cause of the current block.
+        const fault = s.block_reasons?.find(code =>
+            ['exit_mismatch', 'exit_unavailable', 'udp', 'connectivity'].includes(code));
+        if (fault) return blockLabels[fault];
+    }
     if (s.probe_waiting === 'startup') return phases.starting;
     // Kernel permits can expire before the next worker/watch snapshot is published.
     // Completed check results stay historical; current access text follows enforcement.
@@ -382,7 +389,17 @@ return view.extend({
         return request;
     },
 
-    refreshStatus: function() {
+    refreshStatus: function(fresh = false) {
+        if (document.hidden) return this.statusRequest;
+        if (fresh && this.statusRequest) {
+            // The router may already have sampled the previous state. Drain that
+            // response and request one new sample before showing a result.
+            this.statusSuperseded = true;
+            if (performance.now() <= this.statusWarningAt) {
+                this.statusBox.className = 'alert-message notice';
+                setText(this.statusBox, _("Awaiting verification"));
+            }
+        }
         // The poll callback remains runnable during slow RPCs. Only one
         // status request is in flight; stale success must not remain green.
         if (performance.now() > this.statusWarningAt) {
@@ -393,13 +410,19 @@ return view.extend({
             }
         }
         if (this.statusRequest) return this.statusRequest;
+        this.statusSuperseded = false;
         this.statusRequest = readStatus(true).then(s => {
+            if (this.statusSuperseded || document.hidden) return;
             this.updateStatus(s);
             this.statusWarningAt = performance.now() + statusWarningAfterMs;
         }).catch(err => {
+            if (this.statusSuperseded || document.hidden) return;
             this.statusBox.className = 'alert-message danger';
             setText(this.statusBox, _("Cannot read status; protection cannot be confirmed: ") + pgI18n.runtime(err.message));
-        }).finally(() => { this.statusRequest = null; });
+        }).finally(() => {
+            this.statusRequest = null;
+            if (this.statusSuperseded && !document.hidden) return this.refreshStatus();
+        });
         return this.statusRequest;
     },
 
@@ -437,8 +460,8 @@ return view.extend({
         return this.clearLogsRequest;
     },
 
-    refresh: function() {
-        return Promise.all([this.refreshStatus(), this.refreshLogs()]);
+    refresh: function(freshStatus = false) {
+        return Promise.all([this.refreshStatus(freshStatus), this.refreshLogs()]);
     },
 
     currentDraft: function() {
@@ -954,7 +977,7 @@ return view.extend({
                     this.statusBox.textContent = _("Awaiting verification");
                     this.statusWarningAt = now + statusWarningAfterMs;
                 }
-                this.refreshStatus();
+                this.refreshStatus(true);
             });
             this.savedFormSnapshot = this.formSnapshot();
             this.updateDraftIndicator();
@@ -982,6 +1005,9 @@ return view.extend({
                     '.pg-guard summary{cursor:pointer}' +
                     '.pg-guard .pg-log-actions{margin-block:.9em}' +
                     '@media(max-width:600px){.pg-guard[dir=rtl] .cbi-value-title{flex-basis:100%}' +
+                    '.pg-guard .cbi-tabmenu>li{box-sizing:border-box;height:auto;min-height:25px;max-width:100%}' +
+                    '.pg-guard .cbi-tabmenu>li>a{white-space:normal;overflow-wrap:anywhere;line-height:1.3}' +
+                    '.pg-guard .pg-log-actions button,.pg-guard .right button{box-sizing:border-box;max-width:100%;min-width:0;height:auto;white-space:normal;overflow-wrap:anywhere}' +
                     '.pg-guard .pg-tools-row{flex-wrap:wrap}}'
                 ]),
                 E('h2', {}, [_("Proxy Guard")]), this.statusBox,
@@ -1015,7 +1041,8 @@ return view.extend({
                 E('details', {id:'pg-recovery-history'}, [E('summary', {}, [_("Recovery history")]), this.incidentBox]),
                 E('div', {class:'pg-log-actions'}, [
                     E('button', {type:'button', class:'cbi-button cbi-button-neutral', click:ui.createHandlerFn(this,this.clearLogs)}, [_("Clear logs and recovery history")]),
-                    E('p', {}, [_("Clears plugin events, connection check details and recovery history.")])
+                    E('p', {}, [_("Clears plugin events, connection check details and recovery history.")]),
+                    E('p', {dir:'ltr'}, ['@PROXY_GUARD_VERSION@'])
                 ])
             ]));
         });
@@ -1061,7 +1088,7 @@ return view.extend({
             pgSetup.begin(result);
             // Reload the indicator from rpcd: other pages may still have
             // pending changes, so never clear the global counter blindly.
-            return Promise.all([this.refresh(), this.refreshApiCredentials(), ui.changes.init()]);
+            return Promise.all([this.refresh(true), this.refreshApiCredentials(), ui.changes.init()]);
         }).catch(err => this.showActionError(err));
     }
 });

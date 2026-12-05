@@ -1,6 +1,6 @@
 -- Pure configuration, state and firewall policy; no network or filesystem effects.
 local M = {}
-M.VERSION = '1.0.0'
+M.VERSION = '1.0.1'
 M.FAST_LEASE_SECONDS = 6
 local official_host = 'hb.pghb.app'
 local official_url = 'https://' .. official_host .. '/'
@@ -406,7 +406,10 @@ function M.initial(c, now)
 end
 
 function M.health_commit_reserve(c)
-    return math.max(10,math.min(24,c.probe_budget+8))
+    -- Official HTTPS runs independently, so its transfer/recheck budget is
+    -- absent from the main probe cost. Include it when scheduling a renewal.
+    local budget=math.max(c.probe_budget,c.heartbeat_enabled and c.heartbeat_probe_budget or 0)
+    return math.max(10,math.min(24,budget+8))
 end
 
 -- The daemon sleeps to a monotonic deadline. Include time for a full web
