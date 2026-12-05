@@ -4,6 +4,17 @@
 
 [Home](../README.md) · [User guide](USER-GUIDE.en.md)
 
+## 1.0.1
+
+### r1
+
+- Official HTTPS checks now start renewing access earlier, leaving time for a retry when the firewall is busy. The permit still expires at the deadline set by the successful check.
+- Saving changes to debug logging, the log size limit or the resource display lets a valid check finish. Changing the SOCKS connection, expected exit IPv4 or protected scope starts a fresh check.
+- With scheduled protection enabled, Proxy Guard clears the old permits after a clock jump before restoring access. A delayed cleanup can no longer cut off a connection that has just recovered. The recovery history keeps events in the order they happened even if the clock moves backward.
+- When the proxy check has passed and access is waiting on a firewall permit, the overview shows **Waiting for a new access permit**. A block event records zero seconds remaining once the permit has been revoked.
+- Returning to the overview now loads the router’s current status and discards a reply left over from the previous view. Long tab names and buttons wrap on narrow screens.
+- The overview shows the installed version below the clear-log button, even when the monitoring service is stopped.
+
 ## 1.0.0 (r15)
 
 ### r15

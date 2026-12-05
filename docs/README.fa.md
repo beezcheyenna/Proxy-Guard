@@ -12,9 +12,11 @@ Proxy Guard برنامه‌ای برای LuCI روی OpenWrt و iStoreOS است.
 
 <a id="guide-editions"></a>
 
-## نسخهٔ ۱٫۰٫۰
+## نسخهٔ ۱٫۰٫۱
 
-بستهٔ متناسب با میان‌افزار را انتخاب کنید. برای opkg از IPK (`1.0.0-15`) و برای apk از APK (`1.0.0-r15`) استفاده کنید. [انتشارها در GitHub](https://github.com/beezcheyenna/Proxy-Guard/releases) · [راهنمای نصب](USAGE.fa.md) · [تغییرات](CHANGELOG.fa.md)
+بستهٔ متناسب با میان‌افزار را انتخاب کنید. برای opkg از IPK (`1.0.1-1`) و برای apk از APK (`1.0.1-r1`) استفاده کنید. [انتشارها در GitHub](https://github.com/beezcheyenna/Proxy-Guard/releases/tag/v1.0.1) · [راهنمای نصب](USAGE.fa.md) · [تغییرات](CHANGELOG.fa.md)
+
+در حالت HTTPS رسمی، تمدید مجوز دسترسی زودتر آغاز می‌شود. پیام «در انتظار مجوز دسترسی جدید» در نمای کلی یعنی بررسی پراکسی موفق بوده و روتر منتظر مجوز دیوارهٔ آتش است.
 
 <a id="guide-setup"></a>
 

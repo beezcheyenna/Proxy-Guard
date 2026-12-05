@@ -10,9 +10,11 @@ Proxy Guard 是 OpenWrt 和 iStoreOS 的 LuCI 插件。启用保护后，确认�
 
 <a id="guide-editions"></a>
 
-## 1.0.0 版本
+## 1.0.1 版本
 
-按固件选择安装包。opkg 使用 IPK（`1.0.0-15`），apk 使用 APK（`1.0.0-r15`）。[GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases) · [安装指南](USAGE.md) · [更新日志](CHANGELOG.zh-CN.md)
+按固件选择安装包。opkg 使用 IPK（`1.0.1-1`），apk 使用 APK（`1.0.1-r1`）。[GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases/tag/v1.0.1) · [安装指南](USAGE.md) · [更新日志](CHANGELOG.zh-CN.md)
+
+官方 HTTPS 模式会更早续期。总览显示「等待新的联网许可」时，表示代理检测已经通过，正在等防火墙放行。
 
 <a id="guide-setup"></a>
 

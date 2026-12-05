@@ -4,6 +4,15 @@
 
 This matrix lists router firmware, proxy clients and forwarding modes for Proxy Guard. The full combination tables carry forward the isolated compatibility results from 2026-11-11 (UTC). The sections below record the integration and API checks for the 1.0 packages.
 
+## 1.0.1 upgrade and LuCI checks
+
+On 2026-12-05, two isolated x86_64 routers were upgraded from the public r15 packages. Both preserved a modified configuration and reported version `1.0.1` after the upgrade.
+
+- **iStoreOS 24.10.8, Linux 6.6.144.** opkg upgraded the IPK to `1.0.1-1`. The installed overview file was also checked through a temporary web server on the guest’s loopback interface.
+- **OpenWrt 25.12.6, Linux 6.12.112.** apk verified the `1.0.1-r1` package with the r15 signing key already installed. The firmware’s web server served the updated overview.
+
+The overview and local API screenshots in this documentation were taken on OpenWrt 25.12.6 ARM64 with the signed 1.0.1 package.
+
 ## Router systems
 
 All six guests are `x86_64` and each exercises the 12 client/mode combinations below. Kernel versions are from the guests.

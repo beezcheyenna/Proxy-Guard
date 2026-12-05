@@ -8,13 +8,13 @@ Install Proxy Guard on a router that uses LuCI and firewall4/nftables. Choose th
 
 Download the package and its checksum file from the same release. Use the IPK on opkg firmware or the APK on apk firmware. Check that your chosen filename prints OK. Install dependencies from feeds that match your firmware.
 
-[GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases)
+[GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases/tag/v1.0.1)
 
 Use the filename you downloaded. The first line below selects IPK. For APK, use the filename in the following commented line.
 
 ```sh
-PG_PACKAGE=luci-app-proxy-guard_1.0.0-15_all.ipk
-# PG_PACKAGE=luci-app-proxy-guard-1.0.0-r15.apk
+PG_PACKAGE=luci-app-proxy-guard_1.0.1-1_all.ipk
+# PG_PACKAGE=luci-app-proxy-guard-1.0.1-r1.apk
 awk -v f="$PG_PACKAGE" '$2 == f { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.selected &&
 sha256sum -c SHA256SUMS.selected
 ```
@@ -25,6 +25,11 @@ SHA256 checks file integrity against this list. Verify the publisher separately 
 
 For APK, also download `proxy-guard-local.pem` from the same release and compare its SHA-256 digest with the corresponding line in `SHA256SUMS`. The package manager uses this public key to verify the APK signature during installation.
 
+```sh
+awk '$2 == "proxy-guard-local.pem" { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.key &&
+sha256sum -c SHA256SUMS.key
+```
+
 <a id="installation"></a>
 
 ## Install and remove
@@ -32,14 +37,14 @@ For APK, also download `proxy-guard-local.pem` from the same release and compare
 Use the command for your package manager. For APK, copy the verified public key and package to `/tmp`. Install the key before adding the package. For an offline installation with dependencies already available locally, use `apk --no-network add`. Keep a separate way to manage the router while testing protection.
 
 ```sh
-opkg install /tmp/luci-app-proxy-guard_1.0.0-15_all.ipk
+opkg install /tmp/luci-app-proxy-guard_1.0.1-1_all.ipk
 ```
 
 ```sh
 mkdir -p /etc/apk/keys &&
 cp /tmp/proxy-guard-local.pem /etc/apk/keys/proxy-guard-local.pem &&
 chmod 0644 /etc/apk/keys/proxy-guard-local.pem &&
-apk add /tmp/luci-app-proxy-guard-1.0.0-r15.apk
+apk add /tmp/luci-app-proxy-guard-1.0.1-r1.apk
 ```
 
 ```sh

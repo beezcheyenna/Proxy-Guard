@@ -10,9 +10,11 @@ Proxy Guard is a LuCI application for OpenWrt and iStoreOS. With protection enab
 
 <a id="guide-editions"></a>
 
-## Version 1.0.0
+## Version 1.0.1
 
-Download the package for your firmware. Use IPK (`1.0.0-15`) with opkg or APK (`1.0.0-r15`) with apk. [GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases) · [Installation guide](USAGE.en.md) · [Changelog](CHANGELOG.md)
+Download the package for your firmware. Use IPK (`1.0.1-1`) with opkg or APK (`1.0.1-r1`) with apk. [GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases/tag/v1.0.1) · [Installation guide](USAGE.en.md) · [Changelog](CHANGELOG.md)
+
+Official HTTPS checks now renew access earlier. **Waiting for a new access permit** on the overview means the proxy check passed and the firewall has yet to grant access.
 
 <a id="guide-setup"></a>
 

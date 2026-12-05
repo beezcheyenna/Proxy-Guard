@@ -10,9 +10,11 @@ Proxy Guard は OpenWrt と iStoreOS 向けの LuCI アプリです。保護を�
 
 <a id="guide-editions"></a>
 
-## バージョン 1.0.0
+## バージョン 1.0.1
 
-ファームウェアに合うパッケージを選びます。opkg には IPK（`1.0.0-15`）、apk には APK（`1.0.0-r15`）を使用します。[GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases) · [インストールガイド](USAGE.ja.md) · [更新履歴](CHANGELOG.ja.md)
+ファームウェアに合うパッケージを選びます。opkg には IPK（`1.0.1-1`）、apk には APK（`1.0.1-r1`）を使用します。[GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases/tag/v1.0.1) · [インストールガイド](USAGE.ja.md) · [更新履歴](CHANGELOG.ja.md)
+
+公式 HTTPS モードでは通信許可の更新を早めに始めます。概要の「新しい通信許可を待っています」は、プロキシのチェックが成功し、ファイアウォールの許可を待っていることを示します。
 
 <a id="guide-setup"></a>
 

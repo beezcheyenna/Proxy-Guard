@@ -10,9 +10,11 @@ Proxy Guard — приложение LuCI для OpenWrt и iStoreOS. При в�
 
 <a id="guide-editions"></a>
 
-## Версия 1.0.0
+## Версия 1.0.1
 
-Выберите пакет для своей прошивки. Для opkg используйте IPK (`1.0.0-15`), для apk — APK (`1.0.0-r15`). [GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases) · [Руководство по установке](USAGE.ru.md) · [Список изменений](CHANGELOG.ru.md)
+Выберите пакет для своей прошивки. Для opkg используйте IPK (`1.0.1-1`), для apk — APK (`1.0.1-r1`). [GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases/tag/v1.0.1) · [Руководство по установке](USAGE.ru.md) · [Список изменений](CHANGELOG.ru.md)
+
+В режиме официального HTTPS продление разрешения начинается раньше. Сообщение «Ожидание нового разрешения на доступ» в обзоре означает, что проверка прокси прошла и теперь требуется разрешение межсетевого экрана.
 
 <a id="guide-setup"></a>
 

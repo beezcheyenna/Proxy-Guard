@@ -8,13 +8,13 @@ Proxy Guard را روی روتری با LuCI و firewall4/nftables نصب کنی
 
 بسته و فایل مجموع بررسی را از یک انتشار دریافت کنید. برای opkg از IPK و برای apk از APK استفاده کنید. وابستگی‌ها را از مخزن سازگار با میان‌افزار بگیرید.
 
-[GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases)
+[GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases/tag/v1.0.1)
 
 نام فایل دانلودشده را وارد کنید. خط نخست IPK را انتخاب می‌کند. برای APK از نام فایل در توضیح خط بعد استفاده کنید.
 
 ```sh
-PG_PACKAGE=luci-app-proxy-guard_1.0.0-15_all.ipk
-# PG_PACKAGE=luci-app-proxy-guard-1.0.0-r15.apk
+PG_PACKAGE=luci-app-proxy-guard_1.0.1-1_all.ipk
+# PG_PACKAGE=luci-app-proxy-guard-1.0.1-r1.apk
 awk -v f="$PG_PACKAGE" '$2 == f { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.selected &&
 sha256sum -c SHA256SUMS.selected
 ```
@@ -25,6 +25,11 @@ SHA256 یکپارچگی فایل را با فهرست می‌سنجد. هویت 
 
 برای APK، فایل `proxy-guard-local.pem` را هم از همان انتشار دریافت کنید و هش SHA-256 آن را با سطر مربوط در `SHA256SUMS` بسنجید. مدیر بستهٔ apk هنگام نصب، امضای بسته را با این کلید عمومی بررسی می‌کند.
 
+```sh
+awk '$2 == "proxy-guard-local.pem" { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.key &&
+sha256sum -c SHA256SUMS.key
+```
+
 <a id="installation"></a>
 
 ## نصب و حذف
@@ -32,14 +37,14 @@ SHA256 یکپارچگی فایل را با فهرست می‌سنجد. هویت 
 فرمان متناسب با مدیر بستهٔ میان‌افزار را انتخاب کنید. برای APK، کلید عمومی و بستهٔ بررسی‌شده را به `/tmp` منتقل کنید. ابتدا کلید و سپس بسته را نصب کنید. اگر وابستگی‌ها به‌صورت محلی در دسترس‌اند، برای نصب آفلاین از `apk --no-network add` استفاده کنید. پیش از آزمایش محافظت، یک راه مستقل برای مدیریت روتر در نظر بگیرید.
 
 ```sh
-opkg install /tmp/luci-app-proxy-guard_1.0.0-15_all.ipk
+opkg install /tmp/luci-app-proxy-guard_1.0.1-1_all.ipk
 ```
 
 ```sh
 mkdir -p /etc/apk/keys &&
 cp /tmp/proxy-guard-local.pem /etc/apk/keys/proxy-guard-local.pem &&
 chmod 0644 /etc/apk/keys/proxy-guard-local.pem &&
-apk add /tmp/luci-app-proxy-guard-1.0.0-r15.apk
+apk add /tmp/luci-app-proxy-guard-1.0.1-r1.apk
 ```
 
 ```sh

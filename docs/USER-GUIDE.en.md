@@ -40,6 +40,8 @@ The service and log monitor can detect a client restart and start recovery check
 
 To see resource statistics, choose **Show plugin resource use** under **Plugin health, logs and recovery**. This setting is off on new installs and after restoring defaults.
 
+On the overview, **Waiting for a new access permit** means the proxy check passed but the firewall has yet to restore Internet access. You can find the installed version below the clear-log button, even when the monitoring service is stopped.
+
 <a id="advanced-settings"></a>
 
 ## Test current proxy

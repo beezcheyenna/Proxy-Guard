@@ -8,13 +8,13 @@
 
 从同一个 Release 下载安装包与校验清单。opkg 固件用 IPK，apk 固件用 APK。依赖请从与当前固件匹配的软件源安装。
 
-[GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases)
+[GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases/tag/v1.0.1)
 
 请选择实际下载的文件名。第一行选择 IPK。使用 APK 时，将变量改为下一行注释中的文件名。
 
 ```sh
-PG_PACKAGE=luci-app-proxy-guard_1.0.0-15_all.ipk
-# PG_PACKAGE=luci-app-proxy-guard-1.0.0-r15.apk
+PG_PACKAGE=luci-app-proxy-guard_1.0.1-1_all.ipk
+# PG_PACKAGE=luci-app-proxy-guard-1.0.1-r1.apk
 awk -v f="$PG_PACKAGE" '$2 == f { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.selected &&
 sha256sum -c SHA256SUMS.selected
 ```
@@ -25,6 +25,11 @@ SHA256 用于核对文件与清单是否一致。发布者身份需另行确认�
 
 使用 APK 时，从同一次发行下载 `proxy-guard-local.pem`，并将它的 SHA-256 摘要与 `SHA256SUMS` 中对应条目核对。安装时，apk 会用这份公钥核验安装包签名。
 
+```sh
+awk '$2 == "proxy-guard-local.pem" { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.key &&
+sha256sum -c SHA256SUMS.key
+```
+
 <a id="installation"></a>
 
 ## 安装与卸载
@@ -32,14 +37,14 @@ SHA256 用于核对文件与清单是否一致。发布者身份需另行确认�
 按固件的包管理器选择命令。使用 APK 时，把已核对的公钥和安装包上传到 `/tmp`，先导入公钥再安装。依赖已备齐时，可以用 `apk --no-network add` 离线安装。测试保护前，请保留一条独立的管理通路。
 
 ```sh
-opkg install /tmp/luci-app-proxy-guard_1.0.0-15_all.ipk
+opkg install /tmp/luci-app-proxy-guard_1.0.1-1_all.ipk
 ```
 
 ```sh
 mkdir -p /etc/apk/keys &&
 cp /tmp/proxy-guard-local.pem /etc/apk/keys/proxy-guard-local.pem &&
 chmod 0644 /etc/apk/keys/proxy-guard-local.pem &&
-apk add /tmp/luci-app-proxy-guard-1.0.0-r15.apk
+apk add /tmp/luci-app-proxy-guard-1.0.1-r1.apk
 ```
 
 ```sh

@@ -8,13 +8,13 @@ LuCI と firewall4/nftables を使うルーターに Proxy Guard をインスト
 
 同じリリースからパッケージとチェックサムを取得します。opkg を使う機種には IPK、apk を使う機種には APK を選びます。依存関係はファームウェアに合うフィードから取得してください。
 
-[GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases)
+[GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases/tag/v1.0.1)
 
 ダウンロードしたファイル名を指定します。最初の行は IPK 用です。APK の場合は次のコメント行にあるファイル名を使います。
 
 ```sh
-PG_PACKAGE=luci-app-proxy-guard_1.0.0-15_all.ipk
-# PG_PACKAGE=luci-app-proxy-guard-1.0.0-r15.apk
+PG_PACKAGE=luci-app-proxy-guard_1.0.1-1_all.ipk
+# PG_PACKAGE=luci-app-proxy-guard-1.0.1-r1.apk
 awk -v f="$PG_PACKAGE" '$2 == f { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.selected &&
 sha256sum -c SHA256SUMS.selected
 ```
@@ -25,6 +25,11 @@ SHA256 でファイルと一覧の一致を確認します。配布元の本人�
 
 APK を使う場合は、同じリリースから `proxy-guard-local.pem` も取得し、SHA-256 の値を `SHA256SUMS` の対応する行と照合します。インストール時に apk がこの公開鍵でパッケージの署名を確認します。
 
+```sh
+awk '$2 == "proxy-guard-local.pem" { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.key &&
+sha256sum -c SHA256SUMS.key
+```
+
 <a id="installation"></a>
 
 ## インストールと削除
@@ -32,14 +37,14 @@ APK を使う場合は、同じリリースから `proxy-guard-local.pem` も取
 パッケージマネージャーに合わせてコマンドを選びます。APK の場合は照合済みの公開鍵とパッケージを `/tmp` に転送し、公開鍵を登録してからインストールします。依存パッケージがローカルでそろっていれば、`apk --no-network add` でオフラインインストールできます。保護を試す前に、ルーターを操作できる別の手段を確保してください。
 
 ```sh
-opkg install /tmp/luci-app-proxy-guard_1.0.0-15_all.ipk
+opkg install /tmp/luci-app-proxy-guard_1.0.1-1_all.ipk
 ```
 
 ```sh
 mkdir -p /etc/apk/keys &&
 cp /tmp/proxy-guard-local.pem /etc/apk/keys/proxy-guard-local.pem &&
 chmod 0644 /etc/apk/keys/proxy-guard-local.pem &&
-apk add /tmp/luci-app-proxy-guard-1.0.0-r15.apk
+apk add /tmp/luci-app-proxy-guard-1.0.1-r1.apk
 ```
 
 ```sh

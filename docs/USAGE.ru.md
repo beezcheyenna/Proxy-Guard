@@ -8,13 +8,13 @@
 
 Скачайте пакет и контрольные суммы из одного релиза. Для opkg выберите IPK, для apk — APK. Установите зависимости из источников, соответствующих вашей прошивке.
 
-[GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases)
+[GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases/tag/v1.0.1)
 
 Укажите имя скачанного файла. Первая строка выбирает IPK. Для APK используйте имя из комментария в следующей строке.
 
 ```sh
-PG_PACKAGE=luci-app-proxy-guard_1.0.0-15_all.ipk
-# PG_PACKAGE=luci-app-proxy-guard-1.0.0-r15.apk
+PG_PACKAGE=luci-app-proxy-guard_1.0.1-1_all.ipk
+# PG_PACKAGE=luci-app-proxy-guard-1.0.1-r1.apk
 awk -v f="$PG_PACKAGE" '$2 == f { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.selected &&
 sha256sum -c SHA256SUMS.selected
 ```
@@ -25,6 +25,11 @@ SHA256 проверяет целостность по списку. Издате
 
 Для APK скачайте из того же релиза файл `proxy-guard-local.pem` и сверьте его хеш SHA-256 с соответствующей строкой в `SHA256SUMS`. При установке apk проверяет подпись пакета с помощью этого открытого ключа.
 
+```sh
+awk '$2 == "proxy-guard-local.pem" { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.key &&
+sha256sum -c SHA256SUMS.key
+```
+
 <a id="installation"></a>
 
 ## Установка и удаление
@@ -32,14 +37,14 @@ SHA256 проверяет целостность по списку. Издате
 Выберите команду для пакетного менеджера прошивки. Для APK скопируйте проверенный открытый ключ и пакет в `/tmp`. Сначала установите ключ, затем пакет. Для установки без сети при наличии зависимостей используйте `apk --no-network add`. Перед проверкой защиты предусмотрите отдельный способ управления роутером.
 
 ```sh
-opkg install /tmp/luci-app-proxy-guard_1.0.0-15_all.ipk
+opkg install /tmp/luci-app-proxy-guard_1.0.1-1_all.ipk
 ```
 
 ```sh
 mkdir -p /etc/apk/keys &&
 cp /tmp/proxy-guard-local.pem /etc/apk/keys/proxy-guard-local.pem &&
 chmod 0644 /etc/apk/keys/proxy-guard-local.pem &&
-apk add /tmp/luci-app-proxy-guard-1.0.0-r15.apk
+apk add /tmp/luci-app-proxy-guard-1.0.1-r1.apk
 ```
 
 ```sh
