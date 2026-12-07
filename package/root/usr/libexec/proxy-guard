@@ -1,0 +1,104 @@
+#!/bin/sh
+set -eu
+umask 077
+case "${1:-}" in
+    supervisor)
+        mkdir -p /var/run/proxy-guard
+        printf '%s\n' "$$" > /var/run/proxy-guard/supervisor.pid
+        failures=0
+        child_alive() {
+            [ -n "$1" ] && IFS= read -r pg_child_stat 2>/dev/null <"/proc/$1/stat" || return 1
+            set -- ${pg_child_stat##*) }
+            [ "$1" != Z ] && [ "$2" = "$$" ]
+        }
+        pw_reader=
+        pw_snapshot=
+        trap 'for child in "$pw_reader" "$pw_snapshot"; do child_alive "$child" || continue; kill "$child" 2>/dev/null || :; wait "$child" 2>/dev/null || :; done' EXIT
+        trap 'exit 0' HUP INT TERM
+        while [ ! -e /var/run/proxy-guard/removing ] && [ ! -e /var/run/proxy-guard/stopped ]; do
+            if [ -f /var/run/proxy-guard/pw-watch-request ] &&
+                ! child_alive "$pw_reader"; then
+                sh /usr/lib/proxy-guard/passwall-events.sh "$$" &
+                pw_reader=$!
+            fi
+            if [ -s /var/run/proxy-guard/pw-full-request ] &&
+                ! child_alive "$pw_snapshot"; then
+                if [ -n "$pw_snapshot" ]; then wait "$pw_snapshot" 2>/dev/null || :; fi
+                ucode /usr/lib/proxy-guard/passwall-path-sync.uc requested >/dev/null 2>&1 &
+                pw_snapshot=$!
+            fi
+            if "$0" supervise >/dev/null 2>&1; then failures=0; else failures=$((failures + 1)); fi
+            [ "$failures" -lt 3 ] || exit 1
+            sleep 5
+        done
+        ;;
+    recovery_check)
+        [ "$#" -eq 2 ] || exit 2
+        exec lua /usr/lib/proxy-guard/main.lua recovery_check "$2"
+        ;;
+    daemon)
+        mkdir -p /var/run/proxy-guard
+        printf '%s\n' "$$" > /var/run/proxy-guard/daemon.pid
+        while [ ! -e /var/run/proxy-guard/removing ]; do
+            delay=5
+            if "$0" tick >/dev/null 2>&1 &&
+                IFS= read -r wake 2>/dev/null < /var/run/proxy-guard/probe-wake &&
+                IFS=' ' read -r tick_uptime ignored < /proc/uptime; then
+                case "$wake" in
+                    ''|*[!0-9]*) ;;
+                    *)
+                        remaining=$((wake - ${tick_uptime%%.*}))
+                        [ "$remaining" -ge 1 ] || remaining=1
+                        [ "$remaining" -ge "$delay" ] || delay=$remaining
+                        ;;
+                esac
+            fi
+            if [ -e /var/run/proxy-guard/fast-poll ] || [ -e /var/run/proxy-guard/heartbeat-poll ] ||
+                [ -e /var/run/proxy-guard/health-poll ] || [ -e /var/run/proxy-guard/schedule-poll ]; then delay=1; fi
+            sleep "$delay"
+        done
+        ;;
+    heartbeat_watch)
+        mkdir -p /var/run/proxy-guard /var/lock
+        chmod 700 /var/run/proxy-guard
+        printf '%s\n' "$$" > /var/run/proxy-guard/heartbeat_watch.pid
+        while [ ! -e /var/run/proxy-guard/removing ] && [ ! -e /var/run/proxy-guard/stopped ]; do
+            ucode /usr/lib/proxy-guard/extension-lock.uc heartbeat >/dev/null 2>&1 || true
+            if [ -e /var/run/proxy-guard/heartbeat-poll ]; then sleep 1; else sleep 5; fi
+        done
+        ;;
+    fast_watch)
+        mkdir -p /var/run/proxy-guard /var/lock
+        chmod 700 /var/run/proxy-guard
+        printf '%s\n' "$$" > /var/run/proxy-guard/fast_watch.pid
+        exec ucode /usr/lib/proxy-guard/fast-watch.uc
+        ;;
+    tick|apply|try_apply|clear_logs|stop|cleanup|supervise)
+        mkdir -p /var/run/proxy-guard /var/lock
+        chmod 700 /var/run/proxy-guard
+        # BusyBox flock lacks -w. OpenWrt provides ucode via our dependencies.
+        if command -v ucode >/dev/null 2>&1; then
+            exec ucode /usr/lib/proxy-guard/locked.uc "$1"
+        fi
+        # Compatibility with non-OpenWrt test/development environments.
+        wait_seconds=120
+        action="$1"
+        if [ "$action" = try_apply ]; then wait_seconds=0; action=apply; fi
+        [ "$1" != clear_logs ] || wait_seconds=2
+        lock_path=/var/lock/proxy-guard.lock
+        if [ "$1" = supervise ]; then lock_path=/var/lock/proxy-guard-supervision.lock; wait_seconds=0; fi
+        if flock -w "$wait_seconds" -E 75 "$lock_path" lua /usr/lib/proxy-guard/main.lua "$action"; then
+            exit 0
+        else
+            code=$?
+            if [ "$code" = 75 ]; then
+                printf '%s\n' '{"ok":false,"error":"插件正在执行其他操作，本次操作未执行，请稍后重试"}'
+            fi
+            exit "$code"
+        fi
+        ;;
+    status|logs)
+        exec lua /usr/lib/proxy-guard/main.lua "$1"
+        ;;
+    *) exit 2 ;;
+esac
