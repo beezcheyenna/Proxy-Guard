@@ -8,7 +8,7 @@
 
 ### r1
 
-- On supported nftables configurations, fix a brief window where traffic that requires the proxy could go direct while PassWall or PassWall2 switches nodes. Protected Internet access resumes after Proxy Guard verifies the new forwarding rules and proxy connection. (#1)
+- On supported nftables configurations, fix a brief window where traffic that requires the proxy could go direct while PassWall or PassWall2 switches nodes. Protected Internet access resumes after Proxy Guard verifies the new forwarding rules and proxy connection.
 - When checking a first save, Proxy Guard gives a running firewall installation time to finish within the existing setup deadline. An explicit service stop still cancels an unconfirmed change.
 - If a service check runs late and its firewall permission is still valid, monitoring continues. If the permission has expired, traffic stays blocked until a new check succeeds.
 - On routers with large PassWall address lists, Proxy Guard now skips the address-list preamble when checking traffic rules. It also retries address-list updates if another rule check is running.
