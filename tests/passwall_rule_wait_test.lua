@@ -1,0 +1,156 @@
+-- Retain the real tick, probe reducer and grant preconditions. All firewall,
+-- clock, SOCKS, heartbeat and persistence inputs used here are deterministic.
+package.path=(os.getenv('PG_SOURCE') or '/src')..'/package/root/usr/lib/?.lua;'..package.path
+local core=require 'proxy-guard.core'
+local raw={enabled='1',mode='guard'}
+local config=core.config(raw)
+local state,fast,hb,path_ok,up,revokes,grants,web_checks
+local fw={complete=true,exists=true,path_tracked=true,epoch='epoch',instance=77,alive={['br-lan']=true}}
+local requested,planned
+for _,name in ipairs({'luci.jsonc','proxy-guard.clients','proxy-guard.journal'}) do package.loaded[name]={} end
+package.loaded['proxy-guard.settings']={proxy=function()return raw end}
+package.loaded['proxy-guard.passwall-path']={sync=function()return path_ok end}
+package.loaded['proxy-guard.extensions']={heartbeat_state=function()return hb end,
+    exit_result=function()return {enabled=false},true end}
+local w=require 'proxy-guard.worker'
+local function replace(fn,key,value)
+    for i=1,100 do
+        local actual=debug.getupvalue(fn,i)
+        assert(actual,'missing test boundary '..key)
+        if actual==key then debug.setupvalue(fn,i,value);return end
+    end
+end
+local function stub(k,v) replace(w.tick,k,v) end
+stub('now',function()return math.floor(up)end)
+stub('uptime',function()return up end)
+stub('config',function()return config end)
+stub('saved',function()return state end)
+stub('publish',function(_,s)state=s end)
+stub('read',function()end)
+stub('decoded',function(path)
+    if path:match('health%-intent%.json$') then return requested end
+    if path:match('firewall%.json$') then return {epoch='epoch'} end
+end)
+stub('compatibility',function()return true end)
+stub('update_guard_present',function()return false end)
+stub('persist_policy',function()end)
+stub('revoke_health',function()revokes=revokes+1;return 'revoked'end)
+stub('consider_grant',function(_,s)if s.evidence then grants=grants+1 end end)
+stub('schedule_state',function()return planned end)
+stub('table_state',function()return fw end)
+stub('policy_stamp',function()return 'policy'end)
+stub('control_generation',function()return 'activation'end)
+stub('sync_fast',function()return fast end)
+stub('clock_epoch',function()return 'clock'end)
+stub('event',function()end)
+w.devices=function()return {}end
+w.settle_probe_config=function()return true end
+w.https_probe=function()web_checks=web_checks+1; return {rc=0,code=204,milliseconds=1} end
+local function reset()
+    config.passwall_path='dual';config.heartbeat_enabled=true;config.passwall_watch=true;config.boot_guard=true;config._client_profile=nil
+    config.schedule_enabled=false;config.api_enabled=false;config.udp_check=false;config.exit_check=false
+    config.sensitive_interval=1;config.lease_seconds=40;config._raw_stamp=w.raw_stamp(raw);config.interfaces={'br-lan'}
+    config.targets={{host='test.invalid',url='https://test.invalid',code=204}};config.min_success=1
+    config.recover_threshold=1;config.check_mode='public'
+    up=100.5;revokes=0;grants=0;web_checks=0;path_ok=false;requested=nil;planned=nil
+    state={phase='healthy',blocked=false,config_stamp='policy',last_probe_id=10,last_probe=96,last_probe_ok=true,
+        last_success=96,last_success_at=1000,successes=1,failures=0,next_probe=125,heartbeat_probe_seen=96,
+        evidence={probe=10},schedule_prearmed=1000}
+    fast={phase='normal',holding=false,trip=2,generation='watcher',probe_after=40}
+    fw.alive={['br-lan']=true}
+    hb={enabled=true,allowed=true,phase='healthy',last_ok=true,checked_uptime=100.1,started_uptime=99.9,
+        last_success_uptime=100.1,exit_check={enabled=false},checked_at=1000}
+end
+local tests,failed=0,0
+local function check(condition,label)
+    tests=tests+1;if not condition then failed=failed+1 end
+    print((condition and 'PASS ' or 'FAIL ')..label)
+end
+reset();w.tick(false)
+check(state.phase=='recovering' and state.blocked and state.passwall_path_pending and revokes==1,'rule-only audit revokes without claiming a network fault')
+check(state.reason=='等待防火墙规则核验','rule wait names firewall verification while services remain available')
+check(state.last_probe_ok and state.last_probe==96 and state.last_probe_id==10,'no artificial failed probe')
+check(state.evidence==nil and not state.schedule_prearmed and state.successes==0 and grants==0,'old and pre-armed evidence retired')
+requested={allow=true,raw_stamp=config._raw_stamp,control='activation',clock='clock',stamp='policy',probe=10,expires=140}
+local gate=w.health_gate()
+check(gate.result=='cancelled','a previously queued grant cannot convert pending path audit into allow')
+requested=nil;path_ok=true;up=102.75;hb.started_uptime=102.4;hb.checked_uptime=102.7
+w.tick(false)
+check(state.blocked and not state.passwall_path_pending and state.passwall_probe_after==102.75 and state.last_probe_id==10 and grants==0,
+    'successful heartbeat begun before verified rule snapshot cannot reopen')
+check(state.reason=='等待新的联网许可','verified rules now show fresh access permit pending')
+requested={allow=true,raw_stamp=config._raw_stamp,control='activation',clock='clock',stamp='policy',probe=10,expires=140}
+gate=w.health_gate()
+check(gate.result=='cancelled','a retired grant cannot reopen during fresh-proof wait')
+requested=nil;up=105.1;hb.started_uptime=103.2;hb.checked_uptime=104.5;hb.last_success_uptime=104.5
+w.tick(false)
+check(state.phase=='healthy' and not state.blocked and not state.passwall_probe_after and state.last_probe_id==11 and grants==1,
+    'verified rules plus new successful SOCKS observation can reopen')
+reset();config._client_profile={json_core=true,available=false};w.tick(false)
+check(state.reason=='等待客户端本轮启动及已配置服务恢复','missing proxy runtime retains its service-specific reason')
+reset();state.phase='blocked';state.blocked=true;state.last_probe_ok=false;state.reason='confirmed proxy outage';w.tick(false)
+check(state.phase=='blocked' and state.reason=='confirmed proxy outage' and not state.last_probe_ok,'existing genuine outage survives concurrent audit')
+path_ok=true;up=102;hb.checked_uptime=96;w.tick(false)
+check(state.phase=='blocked' and state.reason=='confirmed proxy outage','completed rule verification preserves a known fault reason')
+reset();w.tick(false);path_ok=true;up=104;hb.last_ok=false;hb.allowed=false;hb.phase='blocked';hb.checked_uptime=103;hb.started_uptime=102
+w.tick(false)
+check(state.phase=='blocked' and state.blocked and not state.last_probe_ok and not state.evidence and grants==0,'a real new failed heartbeat still blocks')
+reset();config.heartbeat_enabled=false;config.check_mode='web';w.tick(false)
+check(web_checks==0 and state.blocked,'third-party HTTPS waits for verified rules')
+up=104.6;path_ok=true;w.tick(false)
+check(web_checks==1 and state.last_probe_ok and not state.blocked and state.last_probe_id==11 and grants==1,'third-party mode actively probes after rules are verified')
+reset();path_ok=true;fw.alive={};state.evidence=nil;state.applied_expires=99;hb.checked_uptime=96
+w.tick(false)
+check(state.phase=='blocked' and state.blocked,'real kernel health lease expiry still enters blocked phase')
+reset();w.tick(false);path_ok=true;up=110.5;w.tick(false)
+up=112;hb.last_ok=true;hb.checked_uptime=111.5;hb.started_uptime=nil;w.tick(false)
+check(state.blocked and state.last_probe_id==10 and state.passwall_probe_after==110.5 and grants==0,
+    'missing start time cannot qualify official proof after a rule hold')
+reset();w.tick(false);path_ok=true;up=105.6;w.tick(false)
+-- An accepted preflight can qualify the future recovery while the scheduled block stays active.
+planned={clock_valid=true,active=true,preflight=true,next_start=2000,last_start=800}
+core.schedule=function()return planned end
+up=108;hb.checked_uptime=107.5;hb.started_uptime=106.2;hb.last_success_uptime=107.5
+w.tick(false)
+check(state.blocked and not state.passwall_probe_after and state.evidence and state.evidence.prearm and grants==1,
+    'a fresh scheduled preflight clears only the completed rule recheck')
+assert(failed==0,failed..' of '..tests..' failed')
+-- Keep the real wait-path decision; only the local filesystem query and
+-- revocation writer are fixtures. Every uncertain case must use the writer.
+reset()
+local fs=require('nixio.fs')
+local original_lstat=fs.lstat
+local missing=require('nixio').const.ENOENT
+local present,errno=false,missing
+fs.lstat=function(path,...)
+    if path:match('/health%-intent%.json$') then
+        if present then return {type='reg'} end
+        return nil,errno
+    end
+    return original_lstat(path,...)
+end
+stub('revoke_health',function(s)
+    revokes=revokes+1
+    s.lease_write={revocation=true,result='revoked'}
+    return 'revoked'
+end)
+fw.alive={}
+w.tick(false)
+check(revokes==1,'the first path change always submits a real revocation')
+state.control_generation='activation';state.fast_config={policy_epoch='epoch',policy_instance=77}
+w.tick(false)
+check(revokes==1,'same verified empty kernel hold does not launch a second writer')
+present=true;w.tick(false);present=false
+check(revokes==2,'an outstanding intent must be synchronously revoked or superseded')
+errno=13;w.tick(false);errno=missing
+check(revokes==3,'an unreadable intent retains the conservative revocation')
+fw.alive={['br-lan']=true};w.tick(false);fw.alive={}
+check(revokes==4,'a live element always needs a real revocation')
+state.fast_config.policy_instance=99;w.tick(false);state.fast_config.policy_instance=77
+check(revokes==5,'replacement table identity must be checked by the writer')
+state.control_generation='new-control';w.tick(false);state.control_generation='activation'
+check(revokes==6,'a different control generation must be checked by the writer')
+state.lease_write.result='busy';w.tick(false)
+check(revokes==7,'a busy previous revocation remains pending')
+fs.lstat=original_lstat
+print('PASS '..tests..' rule-reload cases')
