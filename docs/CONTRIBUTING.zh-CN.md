@@ -4,10 +4,10 @@
 
 欢迎提交可复现的问题、兼容性结果、文档修正和目标明确的拉取请求。
 
-- [报告问题](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BBug%5D%20)
-- [反馈兼容性](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BCompatibility%5D%20)
-- [建议功能](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BFeature%5D%20)
-- [反馈文档](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BDocumentation%5D%20)
+- [报告问题](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=bug_report.yml)
+- [反馈兼容性](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=compatibility.yml)
+- [建议功能](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=feature_request.yml)
+- [反馈文档](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=documentation.yml)
 
 普通问题可在脱敏后公开反馈。请勿公开未修复的漏洞细节。
 

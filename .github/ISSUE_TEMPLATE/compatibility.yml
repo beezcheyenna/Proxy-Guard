@@ -1,0 +1,35 @@
+name: Compatibility report / 兼容性反馈
+description: Share the result of testing a firmware and proxy combination.
+title: "[Compatibility] "
+body:
+  - type: dropdown
+    id: evidence
+    attributes:
+      label: Test environment / 测试环境
+      options:
+        - Isolated VM with a native kernel / 原生内核隔离虚拟机
+        - Authorized deployment / 已获授权的实际部署
+        - Mock or unit test / 模拟或单元测试
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Exact versions / 精确版本
+      description: Include the firmware, kernel, architecture, package format, Proxy Guard version, proxy client version, and running core.
+    validations:
+      required: true
+  - type: textarea
+    id: traffic
+    attributes:
+      label: Forwarding mode and traffic path / 转发模式与流量路径
+      description: Include the forwarding mode, address family, and protocol. Use documentation addresses in examples.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Test date and result / 测试日期与结果
+      description: Describe what you tested, the expected result, and what passed or failed. If you reran a failed case, include the initial failure and the rerun result.
+    validations:
+      required: true

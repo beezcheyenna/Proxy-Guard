@@ -4,10 +4,10 @@
 
 Приветствуются воспроизводимые отчёты, результаты совместимости, исправления документации и небольшие тематические pull request.
 
-- [Сообщить об ошибке](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BBug%5D%20)
-- [Результат совместимости](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BCompatibility%5D%20)
-- [Предложить функцию](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BFeature%5D%20)
-- [Отзыв о документации](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BDocumentation%5D%20)
+- [Сообщить об ошибке](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=bug_report.yml)
+- [Результат совместимости](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=compatibility.yml)
+- [Предложить функцию](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=feature_request.yml)
+- [Отзыв о документации](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=documentation.yml)
 
 Обычные ошибки можно описывать в открытых Issue, исключив из отчёта конфиденциальные данные. Не публикуйте подробности неисправленных уязвимостей.
 

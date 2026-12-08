@@ -1,0 +1,24 @@
+name: Documentation feedback / 文档反馈
+description: Report an incorrect instruction, broken link, or translation issue.
+title: "[Documentation] "
+labels: [documentation]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page, section, and language / 页面、章节和语言
+      description: Provide the repository path or public URL, the section heading, and the language.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What needs correction / 需要更正的问题
+      description: Quote the relevant wording and describe the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested correction / 修改建议
+      description: Suggest replacement wording or the correct link if you have one.

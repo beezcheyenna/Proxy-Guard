@@ -1,0 +1,38 @@
+name: Bug report / 问题报告
+description: Report a reproducible problem with Proxy Guard.
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Proxy Guard version and package format / 插件版本与包格式
+      placeholder: 1.0.2-r1 (APK)
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Router and proxy environment / 固件与代理环境
+      description: Include the firmware version, kernel, architecture, proxy client version, running core, and forwarding mode.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      description: Describe the trigger and the shortest sequence that reproduces the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior / 预期与实际结果
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted logs / 脱敏日志
+      description: Share relevant excerpts with credentials and deployment addresses redacted.
+      render: text

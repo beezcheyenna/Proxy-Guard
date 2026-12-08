@@ -6,10 +6,10 @@
 
 گزارش بازتولیدپذیر، نتیجهٔ سازگاری، اصلاح مستندات و درخواست ادغام متمرکز پذیرفته می‌شوند.
 
-- [گزارش خطا](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BBug%5D%20)
-- [گزارش سازگاری](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BCompatibility%5D%20)
-- [پیشنهاد قابلیت](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BFeature%5D%20)
-- [بازخورد مستندات](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BDocumentation%5D%20)
+- [گزارش خطا](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=bug_report.yml)
+- [گزارش سازگاری](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=compatibility.yml)
+- [پیشنهاد قابلیت](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=feature_request.yml)
+- [بازخورد مستندات](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=documentation.yml)
 
 اشکال‌های عادی را پس از حذف اطلاعات حساس در Issue عمومی ثبت کنید. جزئیات آسیب‌پذیری‌های رفع‌نشده را منتشر نکنید.
 

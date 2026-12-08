@@ -4,10 +4,10 @@
 
 Proxy Guard welcomes reproducible bug reports, compatibility results, documentation fixes and focused pull requests.
 
-- [Bug report](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BBug%5D%20)
-- [Compatibility report](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BCompatibility%5D%20)
-- [Feature request](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BFeature%5D%20)
-- [Documentation feedback](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BDocumentation%5D%20)
+- [Bug report](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=bug_report.yml)
+- [Compatibility report](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=compatibility.yml)
+- [Feature request](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=feature_request.yml)
+- [Documentation feedback](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=documentation.yml)
 
 Use public issues for ordinary problems and share redacted evidence. Keep unpatched vulnerability details out of public issues.
 

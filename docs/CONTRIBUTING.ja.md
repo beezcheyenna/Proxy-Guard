@@ -4,10 +4,10 @@
 
 再現可能な問題、互換性の結果、文書修正、目的を絞ったプルリクエストを歓迎します。
 
-- [不具合の報告](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BBug%5D%20)
-- [互換性の報告](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BCompatibility%5D%20)
-- [機能の提案](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BFeature%5D%20)
-- [文書へのフィードバック](https://github.com/beezcheyenna/Proxy-Guard/issues/new?title=%5BDocumentation%5D%20)
+- [不具合の報告](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=bug_report.yml)
+- [互換性の報告](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=compatibility.yml)
+- [機能の提案](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=feature_request.yml)
+- [文書へのフィードバック](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=documentation.yml)
 
 一般的な不具合は機密情報を除いて公開 Issue に投稿できます。未修正の脆弱性の詳細は公開しないでください。
 
