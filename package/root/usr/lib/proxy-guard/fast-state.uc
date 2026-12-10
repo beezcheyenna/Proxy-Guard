@@ -86,6 +86,7 @@ export function step(c, old, o) {
     let remote_up = o.remote_ok == null || o.remote_ok == true;
     let remote_fell = s.remote_up != false && !remote_up;
     let was_holding = s.holding;
+    let hold_limit = c.hold_enabled == true && number(c.hold_seconds) && c.hold_seconds > 0 ? c.hold_seconds : 0;
     let required=o.required || {tcp:true,udp:true,dns:true};
     let all_down=true, all_up=remote_up && o.available!=false, count=0;
     for (let name in ['tcp','udp','dns']) if (required[name]!=false) {
@@ -156,9 +157,18 @@ export function step(c, old, o) {
     // Normal operation retains the original network failure threshold. After
     // a local outage, any local or network failure restarts sensitive recovery.
     let log_trip = log_trigger && !(s.phase == 'delay' && s.holding && s.must_wait);
-    let trigger = log_trip || (!schedule_started && (boot_start || reconfigured)) || restarted || (o.stale && !s.stale) ||
+    // After a bounded hold expires, protection stays open until a fresh
+    // successful probe proves the path is usable again. Otherwise the next
+    // failure would immediately re-block and defeat the limit.
+    let suspended = s.hold_suspended == true;
+    if (suspended && o.probe_ok == true && o.network_healthy != false && o.stale != true) {
+        suspended = false; s.hold_suspended = false;
+        s.phase = 'sensitive'; s.stable_since = o.up; s.stable_since_uptime = o.up;
+        s.probe_after = o.up; s.probe_floor = o.probe; s.notice = 'restored';
+    }
+    let trigger = !suspended && (log_trip || (!schedule_started && (boot_start || reconfigured)) || restarted || (o.stale && !s.stale) ||
         (schedule_release && !schedule_started && !s.holding) || (s.phase == 'normal' && (local_trigger || o.network_blocked)) ||
-        (s.phase != 'normal' && (local_fell || any_restart || (s.phase != 'delay' && s.phase != 'boot_wait' && bad_probe)));
+        (s.phase != 'normal' && (local_fell || any_restart || (s.phase != 'delay' && s.phase != 'boot_wait' && bad_probe))));
     if (trigger) {
         // A failure during the 60-second open observation always retains the
         // ordinary 15-second hold, even if a completion/schedule follows it.
@@ -168,6 +178,7 @@ export function step(c, old, o) {
         s.trip = (s.trip || 0) + 1;
         s.phase = s.boot_pending ? 'boot_wait' : s.log_recovery && !s.must_wait ? 'log_wait' : 'delay';
         s.holding = true; s.stable_since = null;
+        if (!number(s.hold_since)) s.hold_since = o.up;
         s.delay_until = s.phase == 'delay' ? o.up + (c.wait_enabled ? c.wait_seconds : 0) : null;
         s.probe_after = s.delay_until == null ? o.up : s.delay_until;
         s.probe_floor = o.probe;
@@ -180,6 +191,7 @@ export function step(c, old, o) {
         s.trip = (s.trip || 0) + 1;
         if (!s.holding) { s.cause = 'interruption'; episode(s.cause); s.notice = 'blocked'; }
         s.holding = true; s.stable_since = null;
+        if (!number(s.hold_since)) s.hold_since = o.up;
         if (s.phase != 'delay') {
             s.phase = 'log_wait'; s.delay_until = null; s.log_recovery = true;
         }
@@ -188,9 +200,26 @@ export function step(c, old, o) {
     } else if (proof_expired && !schedule_started) {
         s.holding = true;
         s.stable_since = null; s.delay_until = null;
+        if (!number(s.hold_since)) s.hold_since = o.up;
         s.probe_after = o.heartbeat_expiry; s.probe_floor = o.probe;
         s.notice = 'permit_expired';
         if (s.episode) s.episode.resets++;
+    }
+    // Optional upper bound on a continuous hold. This is a safety valve for
+    // installations where the proxy client never confirms after boot: traffic
+    // is opened and the guard waits for a proven recovery instead of blocking
+    // until a probe that may never come.
+    if (s.holding && hold_limit > 0) {
+        if (!number(s.hold_since)) s.hold_since = o.up;
+        if (o.up - s.hold_since >= hold_limit) {
+            s.holding = false; s.boot_pending = false; s.hold_suspended = true;
+            s.stable_since = null; s.stable_since_uptime = null;
+            s.delay_until = null; s.probe_after = o.up;
+            s.must_wait = false; s.log_recovery = false;
+            s.phase = 'normal'; s.notice = 'normal';
+        }
+    } else if (!s.holding) {
+        s.hold_since = null;
     }
     // Boot qualification always waits for all three services, even when the
     // ordinary trigger is "all" or the first sample already sees them running.
