@@ -222,6 +222,8 @@ function M.config(raw)
         fast_wait_seconds = number(raw.fast_wait_seconds,15,1,3600,'快速保护等待秒数'),
         fast_stable_enabled = raw.fast_stable_enabled == nil or raw.fast_stable_enabled == '1' or raw.fast_stable_enabled == true,
         fast_stable_seconds = number(raw.fast_stable_seconds,60,1,3600,'快速保护稳定秒数'),
+        fast_hold_enabled = raw.fast_hold_enabled == '1' or raw.fast_hold_enabled == true,
+        fast_hold_seconds = number(raw.fast_hold_seconds,300,10,86400,'快速保护最长阻断秒数'),
         schedule_enabled = raw.schedule_enabled == '1' or raw.schedule_enabled == true,
         schedule_start = raw.schedule_start or '',
         schedule_end = raw.schedule_end or '',

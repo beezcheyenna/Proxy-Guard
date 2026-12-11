@@ -555,3 +555,39 @@ s=step(c,null,service_gap_sample(10,'same',false));
 o=service_gap_sample(17,'same',true);o.service_gate_until=17;s=step(c,s,o);
 check(s.holding && s.probe_after>17,'a verified deadline expiring exactly now does not cover a late tick');
 print(sprintf('PASS %d fast state assertions\n',n));
+
+// Optional hold limit: after the configured maximum the gate opens and the
+// guard waits for a proven recovery before it arms again.
+let c2={...config(), hold_enabled:true, hold_seconds:30};
+let o2=observation(100); o2.tcp=o2.udp=o2.dns=false;
+o2.probe_ok=false; o2.network_healthy=false;
+let s2=step(c2,null,o2);
+check(s2.holding && s2.phase=='delay','hold limit starts from a blocked state');
+for (let t=101;t<130;t++) {
+    o2=observation(t); o2.probe_ok=false; o2.network_healthy=false;
+    s2=step(c2,s2,o2);
+    check(s2.holding,'traffic stays blocked until the hold limit');
+}
+o2=observation(130); o2.probe_ok=false; o2.network_healthy=false;
+s2=step(c2,s2,o2);
+check(!s2.holding && s2.phase=='normal','the hold limit opens traffic at its deadline');
+check(s2.hold_suspended==true,'an expired hold waits for proof before protecting again');
+for (let t=131;t<140;t++) {
+    o2=observation(t); o2.probe_ok=false; o2.network_healthy=false;
+    s2=step(c2,s2,o2);
+    check(!s2.holding,'failures after the limit do not immediately re-block');
+}
+o2=observation(140); s2=step(c2,s2,o2);
+check(!s2.holding && s2.phase=='sensitive' && !s2.hold_suspended,
+    'a fresh success re-arms observation after the limit');
+o2=observation(141); o2.tcp=false; s2=step(c2,s2,o2);
+check(s2.holding,'ordinary protection resumes once the path has recovered');
+// Disabled by default: the same failure sequence never releases on its own.
+let c3=config(); let o3=observation(300); o3.tcp=o3.udp=o3.dns=false;
+o3.probe_ok=false; o3.network_healthy=false;
+let s3=step(c3,null,o3);
+for (let t=301;t<=900;t++) {
+    o3=observation(t); o3.probe_ok=false; o3.network_healthy=false;
+    s3=step(c3,s3,o3);
+}
+check(s3.holding,'without the option a hold is never released by time alone');
