@@ -1,20 +1,20 @@
-# 首次设置
+# First configuration
 
-[English](GUIDED-SETUP.en.md) · [简体中文](GUIDED-SETUP.md) · [日本語](GUIDED-SETUP.ja.md) · [Русский](GUIDED-SETUP.ru.md) · [فارسی](GUIDED-SETUP.fa.md)
+[English](GUIDED-SETUP.md) · [简体中文](GUIDED-SETUP.zh-CN.md) · [日本語](GUIDED-SETUP.ja.md) · [Русский](GUIDED-SETUP.ru.md) · [فارسی](GUIDED-SETUP.fa.md)
 
-## 设置引导
+## Guided setup
 
-在 LuCI 打开「服务 → 代理连接保护」，启动设置引导。
+Open **Services → Proxy Guard** in LuCI to start the wizard.
 
-1. **局域网入口设备。** 选择受保护设备实际经过的 LAN 接口。多个物理口组成网桥时，核对实际入口，例如 `br-lan`。
-2. **保护预设。** 选择仅监测、故障时阻断，或开机和故障时都阻断。如果自动识别无法确定唯一的代理客户端，手动选择。
-3. **保护范围和例外。** 核对源 IPv4 范围及 IPv6 范围，确认是否启用 IPv6 保护。按实际配置检查局域网例外、DNS 端口和代理端口。
-4. **核对设置。** 确认 SOCKS 监听、保护范围和例外。应用后等自检通过，再在弹窗中确认。准备好启用阻断之前，可以使用仅监测。
+1. **LAN ingress devices.** Select the LAN interfaces that carry traffic from the devices to protect. Verify the real device, for example `br-lan`, when a bridge contains several physical ports.
+2. **Protection preset.** Choose monitoring, protection on proxy failure, or protection during startup and on failure. Select your proxy client if automatic detection cannot identify a single client.
+3. **Scope and exceptions.** Review the source IPv4 ranges and the IPv6 scope. Confirm whether IPv6 protection should apply. Check local network, DNS and proxy port exceptions against the actual setup.
+4. **Review settings.** Verify the SOCKS listener, selected scope and exceptions. Apply the settings and confirm in the dialog once the checks pass. Until you are ready to block, use the monitoring preset.
 
-可在「配置与诊断」重新运行引导，也可载入上次确认的配置或恢复默认值供核对。
+Run the wizard again from **Configuration and diagnostics**. You can also load the last confirmed settings or prepare defaults for review.
 
-打开「服务 → 代理连接保护」。通过引导核对入口设备、IPv4 和 IPv6 范围、局域网例外及 SOCKS 端口。先使用「仅监测」，保存并应用后系统自检，通过后有 30 秒确认。自检失败或未确认时会回退配置。
+Open Services → Proxy Guard. Use the wizard to review ingress devices, the IPv4 and IPv6 scope, local exceptions, and your SOCKS port. Enable Monitor only first. Save & Apply runs a self-check. After it passes, you have 30 seconds to confirm. A failed or unconfirmed change rolls back.
 
-保护覆盖实际经过路由器的流量。扩大范围前先用一台设备核对入口、IPv4 和 IPv6 路径、DNS 和管理访问。同网段旁路由的回程可能绕开本机。
+Only traffic that actually crosses the router can be protected. Verify your selected ingress, IPv4 and IPv6 paths, DNS and management access on one client before expanding the scope. Same-subnet routing may return directly around the router.
 
-[安装与使用](USAGE.md#test-current-proxy) · [故障排查与恢复](RECOVERY.md)
+[Installation and use](USAGE.md#test-current-proxy) · [Troubleshooting and recovery](RECOVERY.md)

@@ -60,4 +60,4 @@ PassWall, PassWall2, OpenClash, Nikki, HomeProxy, Xray, sing-box and Mihomo are 
 
 ## Licensing scope
 
-Original code uses MIT. Keep applicable third-party notices, copyright, and source records for the actual distribution. The original declarations for each component and file govern their terms. See [licensing scope](LICENSING.en.md).
+Original code uses MIT. Keep applicable third-party notices, copyright, and source records for the actual distribution. The original declarations for each component and file govern their terms. See [licensing scope](LICENSING.md).

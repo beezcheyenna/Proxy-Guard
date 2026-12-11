@@ -175,9 +175,10 @@ class DocumentationChecks(unittest.TestCase):
     def test_tagged_release_checks_the_path_and_anchor_at_the_tag(self):
         release = self.standalone_release()
         self.write("docs/USAGE.en.md", "# Install\n\n<a id=\"at-release\"></a>\n")
+        self.write("docs/USAGE.md", "# 安装与使用\n\n请先检查路由器的固件版本。\n")
         git = ["git", "-C", str(self.root)]
         subprocess.run([*git, "init", "-q"], check=True, capture_output=True)
-        subprocess.run([*git, "add", "docs/USAGE.en.md"], check=True)
+        subprocess.run([*git, "add", "docs/USAGE.en.md", "docs/USAGE.md"], check=True)
         subprocess.run(
             [*git, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
              "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
@@ -185,7 +186,8 @@ class DocumentationChecks(unittest.TestCase):
             check=True, capture_output=True,
         )
         subprocess.run([*git, "tag", "v1.0.0"], check=True)
-        self.write("docs/USAGE.en.md", "# Install\n\n<a id=\"main-only\"></a>\n")
+        self.write("docs/USAGE.md", "# Install\n\n<a id=\"main-only\"></a>\n")
+        self.write("docs/USAGE.en.md", "# Install\n\n[Installation](USAGE.md)\n")
         self.write("docs/PGHB.en.md", "# Guide\n")
         base = "https://github.com/beezcheyenna/Proxy-Guard/blob"
         release["body"] = f"[Install]({base}/v1.0.0/docs/USAGE.en.md#at-release)"
@@ -194,6 +196,7 @@ class DocumentationChecks(unittest.TestCase):
             ("v99.0.0/docs/USAGE.en.md", "missing document or Git ref"),
             ("v1.0.0/docs/PGHB.en.md", "missing document or Git ref"),
             ("v1.0.0/docs/USAGE.en.md#main-only", "missing anchor"),
+            ("v1.0.0/docs/USAGE.md", "non-English document"),
         ):
             with self.subTest(target=target):
                 release["body"] = f"[Install]({base}/{target})"
@@ -215,16 +218,16 @@ class DocumentationChecks(unittest.TestCase):
     def test_existing_link_to_wrong_language_fails(self):
         manual, destinations = self.language_fixture()
         page = self.root / manual["en"]
-        page.write_text(page.read_text() + "\n[Installation](TARGET.md)\n")
+        page.write_text(page.read_text() + "\n[Installation](TARGET.zh-CN.md)\n")
         self.assertEqual(docs.check_links(self.root)[0], [])
         self.assertEqual(docs.check_languages(self.root, (manual, destinations)), [
-            "manual/HELP.en.md: en link targets zh-CN page 'TARGET.md'; use manual/TARGET.en.md",
+            "manual/HELP.md: en link targets zh-CN page 'TARGET.zh-CN.md'; use manual/TARGET.md",
         ])
 
     def test_same_language_link_and_switcher_pass(self):
         manual, destinations = self.language_fixture()
         page = self.root / manual["en"]
-        page.write_text(page.read_text() + "\n[Installation](TARGET.en.md#install)\n")
+        page.write_text(page.read_text() + "\n[Installation](TARGET.md#install)\n")
         self.assertEqual(docs.check_languages(self.root, (manual, destinations)), [])
         self.assertEqual(docs.check_links(self.root)[0], [])
 
@@ -239,32 +242,42 @@ class DocumentationChecks(unittest.TestCase):
         page = self.root / manual["en"]
         page.write_text(page.read_text() + "\n这段内容是中文而不是对应的英文翻译。\n")
         errors = docs.check_languages(self.root, (manual, destinations))
-        self.assertIn("manual/HELP.en.md: unexpected han prose in en page", errors)
+        self.assertIn("manual/HELP.md: unexpected han prose in en page", errors)
 
     def test_switcher_must_open_the_corresponding_translation(self):
         manual, destinations = self.language_fixture()
         page = self.root / manual["en"]
-        page.write_text(page.read_text().replace("[English](HELP.en.md)", "[English](HELP.md)"))
+        page.write_text(page.read_text().replace("[English](HELP.md)", "[English](HELP.zh-CN.md)"))
         errors = docs.check_languages(self.root, (manual, destinations))
-        self.assertIn("manual/HELP.en.md: invalid five-language navigation", errors)
+        self.assertIn("manual/HELP.md: invalid five-language navigation", errors)
 
-    def test_english_release_cannot_link_to_chinese_main_document(self):
-        self.write("docs/USAGE.md", "# 安装与使用\n")
-        self.release["body"] = "[Installation](https://github.com/beezcheyenna/Proxy-Guard/blob/main/docs/USAGE.md)"
+    def test_english_release_cannot_link_to_chinese_translation(self):
+        self.write("docs/USAGE.zh-CN.md", "# 安装与使用\n")
+        base = "https://github.com/beezcheyenna/Proxy-Guard/blob/main/docs"
+        self.release["body"] = f"[Installation]({base}/USAGE.zh-CN.md)"
         errors = docs.check_release(self.root, self.release)
         self.assertTrue(any("non-English document" in error for error in errors))
 
     def test_release_english_anchor_is_verified(self):
-        self.write("docs/USAGE.en.md", "# Install\n\n<a id=\"installation\"></a>\n")
-        base = "https://github.com/beezcheyenna/Proxy-Guard/blob/main/docs/USAGE.en.md"
+        self.write("docs/USAGE.md", "# Install\n\n<a id=\"installation\"></a>\n")
+        base = "https://github.com/beezcheyenna/Proxy-Guard/blob/main/docs/USAGE.md"
         self.release["body"] = f"[Install]({base}#installation)"
         self.assertEqual(docs.check_release(self.root, self.release), [])
         self.release["body"] = f"[Install]({base}#wrong-section)"
         self.assertTrue(any("missing anchor" in error for error in docs.check_release(self.root, self.release)))
 
+    def test_legacy_install_guide_does_not_duplicate_package_examples(self):
+        self.standalone_release()
+        self.write(
+            "docs/USAGE.md",
+            "# Install\n\nluci-app-proxy-guard_1.0.0-8_all.ipk\nluci-app-proxy-guard-1.0.0-r8.apk\n",
+        )
+        self.write("docs/USAGE.en.md", "# Install\n\n[Installation](USAGE.md)\n")
+        self.assertEqual(docs.check_versions(self.root), [])
+
     def language_fixture(self):
-        manual = docs.localized_pages("manual/HELP", "zh-CN")
-        destinations = docs.localized_pages("manual/TARGET", "zh-CN")
+        manual = docs.localized_pages("manual/HELP")
+        destinations = docs.localized_pages("manual/TARGET")
         prose = {
             "en": "Read the installation instructions for this firmware.",
             "zh-CN": "请选择与设备固件相符的安装方式。",

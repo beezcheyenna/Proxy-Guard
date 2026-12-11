@@ -1,6 +1,6 @@
 # سلب ضمانت
 
-[English](DISCLAIMER.en.md) · [简体中文](DISCLAIMER.md) · [日本語](DISCLAIMER.ja.md) · [Русский](DISCLAIMER.ru.md) · [فارسی](DISCLAIMER.fa.md)
+[English](DISCLAIMER.md) · [简体中文](DISCLAIMER.zh-CN.md) · [日本語](DISCLAIMER.ja.md) · [Русский](DISCLAIMER.ru.md) · [فارسی](DISCLAIMER.fa.md)
 
 <div dir="rtl" lang="fa">
 

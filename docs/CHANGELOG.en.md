@@ -2,7 +2,7 @@
 
 [English](CHANGELOG.md) · [简体中文](CHANGELOG.zh-CN.md) · [日本語](CHANGELOG.ja.md) · [Русский](CHANGELOG.ru.md) · [فارسی](CHANGELOG.fa.md)
 
-[Home](../README.md) · [User guide](USER-GUIDE.en.md)
+[Home](../README.md) · [User guide](USER-GUIDE.md)
 
 ## 1.0.2
 

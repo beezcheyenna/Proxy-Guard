@@ -1,6 +1,6 @@
 # トラブルシューティングと復旧
 
-[English](RECOVERY.en.md) · [简体中文](RECOVERY.md) · [日本語](RECOVERY.ja.md) · [Русский](RECOVERY.ru.md) · [فارسی](RECOVERY.fa.md)
+[English](RECOVERY.md) · [简体中文](RECOVERY.zh-CN.md) · [日本語](RECOVERY.ja.md) · [Русский](RECOVERY.ru.md) · [فارسی](RECOVERY.fa.md)
 
 **Proxy Guard のサービスを停止しても、ファイアウォールによる遮断は続くことがあります。** 本プラグインによる遮断を解除するには、下記の手順で保護を明示的に無効にしてください。
 

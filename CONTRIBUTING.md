@@ -18,11 +18,11 @@ Use public issues for ordinary problems and share redacted evidence. Keep unpatc
 3. Use an authorized isolated environment. Scripts that manage services, routes or firewall rules belong inside disposable VMs, not a workstation or production host.
 4. Keep changes focused. Do not weaken ACLs, bypass certificate verification or change unrelated NAT/DNS/network configuration to make a test pass.
 
-See [building](docs/BUILDING.en.md) and the [test matrix](docs/TEST-MATRIX.en.md). A passing mock test does not establish native installation or packet-path compatibility.
+See [building](docs/BUILDING.md) and the [test matrix](docs/TEST-MATRIX.md). A passing mock test does not establish native installation or packet-path compatibility.
 
 ## Documentation and translations
 
-The five user-facing languages are Simplified Chinese, English, Japanese, Russian and Persian. The repository homepage is English, with Simplified Chinese as the second language entry. Update the affected pages in all five languages when behavior changes. Keep links in the reader's language and use the page's language menu for switching languages. Recent changelog entries are available in all five languages. Earlier entries are in English. Preserve the original license texts and distribution notices.
+English is the source language for the documentation. Use the unsuffixed Markdown file for the English text and `.zh-CN.md`, `.ja.md`, `.ru.md`, or `.fa.md` for translations. When behavior changes, update the English page and its translations. Keep links in the reader’s language and use the language menu to switch languages. Recent changelog entries are available in all five languages. Earlier entries are in English. Preserve the original license texts and distribution notices.
 
 Run the lightweight documentation checks from the repository root:
 
@@ -39,4 +39,4 @@ Run the offline checks above before opening a pull request. After publishing the
 
 Explain the problem, changed behavior, validation and remaining limits. For compatibility additions, include exact versions, date and whether the test used mocks, isolated real kernels, or an actual deployment. Preserve the first failure when a later rerun passes.
 
-Do not include generated packages, private lab logs or unrelated formatting churn in a documentation PR. Contributions use the repository's existing license; preserve third-party notices. See [licensing](docs/LICENSING.en.md).
+Do not include generated packages, private lab logs or unrelated formatting churn in a documentation PR. Contributions use the repository's existing license; preserve third-party notices. See [licensing](docs/LICENSING.md).

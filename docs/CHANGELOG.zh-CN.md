@@ -2,7 +2,7 @@
 
 [English](CHANGELOG.md) · [简体中文](CHANGELOG.zh-CN.md) · [日本語](CHANGELOG.ja.md) · [Русский](CHANGELOG.ru.md) · [فارسی](CHANGELOG.fa.md)
 
-[项目首页](README.zh-CN.md) · [使用指南](USER-GUIDE.md)
+[项目首页](README.zh-CN.md) · [使用指南](USER-GUIDE.zh-CN.md)
 
 ## 1.0.2
 

@@ -1,6 +1,6 @@
 # Установка и использование
 
-[English](USAGE.en.md) · [简体中文](USAGE.md) · [日本語](USAGE.ja.md) · [Русский](USAGE.ru.md) · [فارسی](USAGE.fa.md)
+[English](USAGE.md) · [简体中文](USAGE.zh-CN.md) · [日本語](USAGE.ja.md) · [Русский](USAGE.ru.md) · [فارسی](USAGE.fa.md)
 
 Установите Proxy Guard на маршрутизатор с LuCI и firewall4/nftables. Выберите формат пакета, который использует ваша прошивка.
 

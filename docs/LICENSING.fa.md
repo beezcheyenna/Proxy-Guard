@@ -1,6 +1,6 @@
 # دامنهٔ مجوز و مواد طرف ثالث
 
-[English](LICENSING.en.md) · [简体中文](LICENSING.md) · [日本語](LICENSING.ja.md) · [Русский](LICENSING.ru.md) · [فارسی](LICENSING.fa.md)
+[English](LICENSING.md) · [简体中文](LICENSING.zh-CN.md) · [日本語](LICENSING.ja.md) · [Русский](LICENSING.ru.md) · [فارسی](LICENSING.fa.md)
 کد و مستندات اصلی پروژه تحت [مجوز MIT](../LICENSE) منتشر می‌شوند. اجزای شخص ثالث و مطالب برگرفته از پروژه‌های بالادستی شرایط مجوز خود را حفظ می‌کنند.
 
 

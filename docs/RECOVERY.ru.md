@@ -1,6 +1,6 @@
 # Устранение неполадок и восстановление
 
-[English](RECOVERY.en.md) · [简体中文](RECOVERY.md) · [日本語](RECOVERY.ja.md) · [Русский](RECOVERY.ru.md) · [فارسی](RECOVERY.fa.md)
+[English](RECOVERY.md) · [简体中文](RECOVERY.zh-CN.md) · [日本語](RECOVERY.ja.md) · [Русский](RECOVERY.ru.md) · [فارسی](RECOVERY.fa.md)
 
 **После остановки службы Proxy Guard правила межсетевого экрана могут продолжить блокировку.** Чтобы снять блокировку плагина, явно отключите защиту по инструкции ниже.
 

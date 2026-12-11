@@ -24,7 +24,7 @@ The reviewed upstream revisions are:
 
 The PassWall and PassWall2 catalogs were also regenerated against the **26.11.3-1** release sources. The 55 exact lifecycle signatures and 74 regression fixtures were unchanged. [PassWall 0b969d5a](https://github.com/Openwrt-Passwall/openwrt-passwall/tree/0b969d5a49743a9725c8dc283b01753c5217dd0d) · [PassWall2 176e27cb](https://github.com/Openwrt-Passwall/openwrt-passwall2/tree/176e27cb8d9852ce9b30d2e180810b544d8fc9dc)
 
-The compatibility matrix records OpenClash `0.48.002` and HomeProxy `0.261002.28698`. The HomeProxy log signatures come from upstream revision `fadaa676`. Nikki `1.26.2` emits the same recognized messages as the reviewed revision. Forks, new translations and changes to upstream messages need separate verification. [Test matrix](TEST-MATRIX.en.md)
+The compatibility matrix records OpenClash `0.48.002` and HomeProxy `0.261002.28698`. The HomeProxy log signatures come from upstream revision `fadaa676`. Nikki `1.26.2` emits the same recognized messages as the reviewed revision. Forks, new translations and changes to upstream messages need separate verification. [Test matrix](TEST-MATRIX.md)
 
 ## Triggers and recovery
 
@@ -38,7 +38,7 @@ Timestamps are interpreted in the router's local time zone. The schedule's fixed
 
 The reader processes at most 64 KiB per round and supports CRLF, partial lines, truncation and rotation. Unknown formats, invalid or future timestamps and missing logs require attention. Polling cannot observe rule deletion before its message is written, and short changes between samples can be missed.
 
-Service monitoring and connectivity checks remain separate. Matching a log message does not prove that a process, listener or proxy route is healthy. See [compatibility](COMPATIBILITY.en.md) and [detection behavior](USAGE.en.md).
+Service monitoring and connectivity checks remain separate. Matching a log message does not prove that a process, listener or proxy route is healthy. See [compatibility](COMPATIBILITY.md) and [detection behavior](USAGE.md).
 
 ## Source material and regression fixtures
 

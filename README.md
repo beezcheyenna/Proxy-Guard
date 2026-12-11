@@ -4,7 +4,7 @@
 
 **When the proxy fails, block unintended direct connections from protected devices.**
 
-**Proxy clients:** PassWall · PassWall2 · OpenClash · Nikki · HomeProxy. Support depends on the client version and forwarding mode. [Compatibility guide](docs/COMPATIBILITY.en.md)
+**Proxy clients:** PassWall · PassWall2 · OpenClash · Nikki · HomeProxy. Support depends on the client version and forwarding mode. [Compatibility guide](docs/COMPATIBILITY.md)
 
 Proxy Guard is a LuCI application for OpenWrt and iStoreOS. With protection enabled, it blocks Internet traffic for selected devices after a confirmed proxy failure and restores access after recovery checks pass. Protection covers IPv4 and IPv6, TCP and UDP, including established connections that pass through the router.
 
@@ -12,7 +12,7 @@ Proxy Guard is a LuCI application for OpenWrt and iStoreOS. With protection enab
 
 ## Version 1.0.2
 
-The package revisions for this version are IPK (`1.0.2-1`) for opkg and APK (`1.0.2-r1`) for apk. [GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases) · [Installation guide](docs/USAGE.en.md) · [Changelog](docs/CHANGELOG.md)
+The package revisions for this version are IPK (`1.0.2-1`) for opkg and APK (`1.0.2-r1`) for apk. [GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases) · [Installation guide](docs/USAGE.md) · [Changelog](docs/CHANGELOG.md)
 
 With protection enabled in **Protect** mode and proxy-client service monitoring turned on, Proxy Guard blocks traffic that requires the proxy while PassWall or PassWall2 switches nodes on supported nftables configurations. Access resumes after it verifies the new forwarding rules and proxy connection.
 
@@ -31,7 +31,7 @@ Protection, scheduled blocking, exit IPv4 verification and the LAN API are off o
 - **Proxy protection.** Block Internet access at startup, on a schedule, or when a proxy failure is confirmed. At the end of a scheduled block, access can resume if the checks have passed recently and all other block reasons have cleared.
 - **Connection checks.** Official HTTPS is the default. You can use third-party HTTPS and optionally verify the exit IPv4 address.
 - **Status and recovery.** See why traffic is blocked, view recent events, and test the current proxy settings. Resource usage is off on new installs.
-- **Local control API.** Query status, set a timed block, and replace the UUID from LuCI. [API guide](docs/USAGE.en.md#local-api)
+- **Local control API.** Query status, set a timed block, and replace the UUID from LuCI. [API guide](docs/USAGE.md#local-api)
 
 <a href="docs/images/luci-overview-en.png"><img src="docs/images/luci-overview-en.png" alt="Full Proxy Guard overview in LuCI with Internet status, settings, logs and the save controls" width="640"></a>
 
@@ -40,12 +40,12 @@ Protection, scheduled blocking, exit IPv4 verification and the LAN API are off o
 
 ## Compatibility and scope
 
-Use LuCI with firewall4/nftables. Only traffic that actually crosses this router is covered. For example, return traffic can bypass a same-subnet gateway without NAT. Configured LAN, DNS and management exceptions remain available. See the [compatibility guide](docs/COMPATIBILITY.en.md) for forwarding modes and flow offload limits.
+Use LuCI with firewall4/nftables. Only traffic that actually crosses this router is covered. For example, return traffic can bypass a same-subnet gateway without NAT. Configured LAN, DNS and management exceptions remain available. See the [compatibility guide](docs/COMPATIBILITY.md) for forwarding modes and flow offload limits.
 
 <a id="guide-docs"></a>
 
 ## Documentation
 
-[User guide](docs/USER-GUIDE.en.md) · [Installation and removal](docs/USAGE.en.md) · [Troubleshooting and recovery](docs/RECOVERY.en.md) · [Build from source](docs/BUILDING.en.md) · [Privacy](docs/PRIVACY.en.md) · [PGHB heartbeat and diagnostics](docs/PGHB.en.md)
+[User guide](docs/USER-GUIDE.md) · [Installation and removal](docs/USAGE.md) · [Troubleshooting and recovery](docs/RECOVERY.md) · [Build from source](docs/BUILDING.md) · [Privacy](docs/PRIVACY.md) · [PGHB heartbeat and diagnostics](docs/PGHB.md)
 
-[MIT License](LICENSE) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md) · [Disclaimer](docs/DISCLAIMER.en.md) · [Contributing](CONTRIBUTING.md)
+[MIT License](LICENSE) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md) · [Disclaimer](docs/DISCLAIMER.md) · [Contributing](CONTRIBUTING.md)

@@ -1,6 +1,6 @@
 # インストールと使用
 
-[English](USAGE.en.md) · [简体中文](USAGE.md) · [日本語](USAGE.ja.md) · [Русский](USAGE.ru.md) · [فارسی](USAGE.fa.md)
+[English](USAGE.md) · [简体中文](USAGE.zh-CN.md) · [日本語](USAGE.ja.md) · [Русский](USAGE.ru.md) · [فارسی](USAGE.fa.md)
 
 LuCI と firewall4/nftables を使うルーターに Proxy Guard をインストールします。パッケージ形式はファームウェアに合わせてください。
 

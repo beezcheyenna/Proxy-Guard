@@ -1,9 +1,9 @@
-# 免责声明
+# Disclaimer
 
-[English](DISCLAIMER.en.md) · [简体中文](DISCLAIMER.md) · [日本語](DISCLAIMER.ja.md) · [Русский](DISCLAIMER.ru.md) · [فارسی](DISCLAIMER.fa.md)
+[English](DISCLAIMER.md) · [简体中文](DISCLAIMER.zh-CN.md) · [日本語](DISCLAIMER.ja.md) · [Русский](DISCLAIMER.ru.md) · [فارسی](DISCLAIMER.fa.md)
 
-**本项目面向开发、测试和技术研究。** 请在获授权的设备与网络上使用，并遵守使用及部署所在地的适用法律法规。软件按现有 [MIT 许可证](../LICENSE)以“现状”提供，不保证适用于所有场景；相关风险与责任依据适用许可证和法律处理。本说明不修改原有许可证，也不排除依法不得排除的责任。
+**This project is intended for development, testing and technical research.** Use it on authorized devices and networks, and comply with the laws applicable where it is used and deployed. The software is provided “as is” under the existing [MIT License](../LICENSE), without a guarantee of suitability for every situation. Risks and liability are governed by the applicable licenses and law. This notice does not modify the existing licenses or exclude liability that cannot legally be excluded.
 
-[第三方许可说明](LICENSING.md)
+[Third-party licensing](LICENSING.md)
 
-普通问题可在脱敏后公开反馈。请勿公开未修复的漏洞细节。
+Share redacted evidence for ordinary issues. Keep unpatched vulnerability details out of public reports.

@@ -1,6 +1,6 @@
 # Совместимость и ограничения
 
-[English](COMPATIBILITY.en.md) · [简体中文](COMPATIBILITY.md) · [日本語](COMPATIBILITY.ja.md) · [Русский](COMPATIBILITY.ru.md) · [فارسی](COMPATIBILITY.fa.md)
+[English](COMPATIBILITY.md) · [简体中文](COMPATIBILITY.zh-CN.md) · [日本語](COMPATIBILITY.ja.md) · [Русский](COMPATIBILITY.ru.md) · [فارسی](COMPATIBILITY.fa.md)
 
 Требуются LuCI, firewall4 и nftables. Для OpenWrt 24 используется IPK, для OpenWrt 25.12 — APK. Для iStoreOS и ImmortalWrt сверяйте пакетный менеджер и зависимости ядра своей прошивки.
 

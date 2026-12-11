@@ -1,6 +1,6 @@
 # Лицензирование и сторонние материалы
 
-[English](LICENSING.en.md) · [简体中文](LICENSING.md) · [日本語](LICENSING.ja.md) · [Русский](LICENSING.ru.md) · [فارسی](LICENSING.fa.md)
+[English](LICENSING.md) · [简体中文](LICENSING.zh-CN.md) · [日本語](LICENSING.ja.md) · [Русский](LICENSING.ru.md) · [فارسی](LICENSING.fa.md)
 Оригинальный код и документация проекта распространяются по [лицензии MIT](../LICENSE). Сторонние компоненты и материалы из исходных проектов сохраняют свои условия.
 
 

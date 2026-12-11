@@ -1,6 +1,6 @@
 # Сборка и проверка
 
-[English](BUILDING.en.md) · [简体中文](BUILDING.md) · [日本語](BUILDING.ja.md) · [Русский](BUILDING.ru.md) · [فارسی](BUILDING.fa.md)
+[English](BUILDING.md) · [简体中文](BUILDING.zh-CN.md) · [日本語](BUILDING.ja.md) · [Русский](BUILDING.ru.md) · [فارسی](BUILDING.fa.md)
 
 Для сборки Proxy Guard используйте SDK целевой прошивки. Для систем с opkg доступна отдельная утилита сборки IPK.
 

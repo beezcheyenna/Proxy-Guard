@@ -1,6 +1,6 @@
 # ساخت و راستی‌آزمایی
 
-[English](BUILDING.en.md) · [简体中文](BUILDING.md) · [日本語](BUILDING.ja.md) · [Русский](BUILDING.ru.md) · [فارسی](BUILDING.fa.md)
+[English](BUILDING.md) · [简体中文](BUILDING.zh-CN.md) · [日本語](BUILDING.ja.md) · [Русский](BUILDING.ru.md) · [فارسی](BUILDING.fa.md)
 
 برای ساخت Proxy Guard از SDK متناظر با میان‌افزار مقصد استفاده کنید. برای سامانه‌های opkg می‌توان IPK را با ابزار مستقل هم ساخت.
 

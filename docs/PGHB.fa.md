@@ -1,6 +1,6 @@
 # ضربان PGHB و عیب‌یابی
 
-[English](PGHB.en.md) · [简体中文](PGHB.md) · [日本語](PGHB.ja.md) · [Русский](PGHB.ru.md) · [فارسی](PGHB.fa.md)
+[English](PGHB.md) · [简体中文](PGHB.zh-CN.md) · [日本語](PGHB.ja.md) · [Русский](PGHB.ru.md) · [فارسی](PGHB.fa.md)
 
 ## از کدام نشانی استفاده کنیم؟
 

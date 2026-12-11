@@ -1,6 +1,6 @@
 # ユーザーガイド
 
-[English](USER-GUIDE.en.md) · [简体中文](USER-GUIDE.md) · [日本語](USER-GUIDE.ja.md) · [Русский](USER-GUIDE.ru.md) · [فارسی](USER-GUIDE.fa.md)
+[English](USER-GUIDE.md) · [简体中文](USER-GUIDE.zh-CN.md) · [日本語](USER-GUIDE.ja.md) · [Русский](USER-GUIDE.ru.md) · [فارسی](USER-GUIDE.fa.md)
 
 <a id="guide-editions"></a>
 

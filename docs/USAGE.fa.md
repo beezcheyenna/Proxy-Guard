@@ -1,6 +1,6 @@
 # نصب و استفاده
 
-[English](USAGE.en.md) · [简体中文](USAGE.md) · [日本語](USAGE.ja.md) · [Русский](USAGE.ru.md) · [فارسی](USAGE.fa.md)
+[English](USAGE.md) · [简体中文](USAGE.zh-CN.md) · [日本語](USAGE.ja.md) · [Русский](USAGE.ru.md) · [فارسی](USAGE.fa.md)
 
 Proxy Guard را روی روتری با LuCI و firewall4/nftables نصب کنید. قالب بسته را مطابق مدیر بستهٔ میان‌افزار انتخاب کنید.
 

@@ -1,37 +1,33 @@
-# 联网与公开材料的隐私
+# Privacy and network activity
 
-[English](PRIVACY.en.md) · [简体中文](PRIVACY.md) · [日本語](PRIVACY.ja.md) · [Русский](PRIVACY.ru.md) · [فارسی](PRIVACY.fa.md)
+[English](PRIVACY.md) · [简体中文](PRIVACY.zh-CN.md) · [日本語](PRIVACY.ja.md) · [Русский](PRIVACY.ru.md) · [فارسی](PRIVACY.fa.md)
 
-## 联网行为
+## Requests made by the plugin
 
-默认连通性检测和可选的官方出口校验经本机 SOCKS 请求项目 HTTPS 接口。接口运营方可看到代理出口地址、请求时间和路径。点「运行详细诊断」时，路由器通过本机 SOCKS 请求 `/f`。经授权的 API 主动刷新也可按设置使用 `/f`。响应可能包含出口地址、近似地理位置和网络诊断数据。
+The default connectivity check and optional official exit lookup use the project HTTPS endpoint through the local SOCKS proxy. Endpoint operators can see the proxy exit address, request time and requested path. The **Run detailed diagnostics** button requests `/f` through local SOCKS. Authorized API refreshes can use `/f` if selected. The response can include the exit address, approximate location and network diagnostics.
 
-如果选用第三方连通性或出口 IPv4 检测，所选服务同样可见请求的来源地址和时间。
+Selected third-party connectivity or exit IPv4 services can also see the request source and time.
 
-启用可选的 UDP DNS 检查并满足运行条件时，插件会向所配置的目标发送查询名称。
+Optional UDP DNS checks run only when their switches and prerequisites allow them. A DNS check discloses the configured query name to its destination. Intervals, waiting periods, enhanced monitoring and request duration affect request frequency. No third-party service is guaranteed to remain available or free from rate limits.
 
-服务进程、监听端口、接口与运行日志监视是本机读取。插件只在本机处理这些监视数据。频率还受到等待、增强监测、请求超时与普通轮询间隔影响，不承诺固定的公网请求总数。
+Process, socket, interface and client-log monitoring reads local information. The plugin does not send these readings to the project maintainer.
 
-## 本地信息
+## Stored information
 
-本插件会保存自己的 UCI 设置、确认回退状态、运行状态、事件与检查日志。运行日志通常存放于 RAM，系统另行配置的持久化/远程 syslog 仍可能写入磁盘或外发。
+The plugin stores its UCI settings, confirmation/rollback state, runtime status, events and check logs. Runtime logs normally reside in RAM and are lost on reboot; separately configured persistent or remote system logging may retain or forward them.
 
-API UUID 保存在运行内存中。可在 LuCI 点击「替换 UUID」立即更新凭据。接口启用时，路由器重启也会生成新 UUID。已认证的 API 响应和插件管理员可见的事件日志包含 UUID。对外发起的详细心跳诊断使用单独生成的随机数。
+The API UUID is stored in runtime memory. Use **Replace UUID** in LuCI to renew it immediately. Rebooting with the API enabled also generates a new UUID. The UUID is included in authenticated API responses and in event logs visible to plugin administrators. The heartbeat request to the external service carries its own diagnostic nonce when applicable.
 
-## 分享问题报告
+## Sharing reports and screenshots
 
-普通问题可在脱敏后公开反馈。请勿公开未修复的漏洞细节。
+Share redacted evidence when reporting ordinary issues. Keep unpatched vulnerability details out of public reports.
 
-仅提供足够复现问题的最少脱敏片段。检查 IP、域名、账号、device_id、token、SOCKS 认证、面板/订阅地址、URL 参数、Cookie、Authorization、HAR 及私钥。
+Check IP addresses, domains, account names, device IDs, tokens, SOCKS authentication, panel and subscription URLs, query parameters, Cookies, Authorization headers, HAR files and private keys before sharing. Documentation can use `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` and `2001:db8::/32` as example networks.
 
-使用文档地址描述拓扑，例如 192.0.2.0/24、198.51.100.0/24、203.0.113.0/24、2001:db8::/32。回环、全零、链路本地、多播及明确标注的局域网分类/拒绝测试地址也会出现在源码中；它们不是自动发现的用户网络。
+The README overview screenshots show LuCI in an isolated test environment. The addresses and log entries come from the test setup. See the [compatibility notes](COMPATIBILITY.md) for supported configurations. Do not copy placeholder addresses into a working configuration.
 
-测试中的固定伪凭据与文档占位符不能用于部署。保留上游版权声明中的公开作者信息，不将其当成用户凭据删除。
+## Protecting configuration and keys
 
-README 的总览截图来自隔离测试环境中的 LuCI。图中的地址和日志来自测试配置。支持范围见[兼容说明](COMPATIBILITY.md)。不要将截图中的占位地址直接填入实际配置。
+Keep real configuration, device keys, certificate keys and log backups in restricted storage outside public repositories. Test credentials and example values are not suitable for deployment. Preserve third-party copyright notices; public author information is not a user secret.
 
-## 保管配置与密钥
-
-请将真实配置、设备密钥、证书私钥和日志备份保存在访问受限的位置，不要提交到公开仓库。示例文件中的占位值不能用于部署；原始 UCI 导出的保留标记也不等于密钥备份。
-
-提交 Issue、Pull Request 或示例配置前，检查新增内容及 Git 历史中的地址、凭据和订阅信息。若发现凭据泄露，应先撤销或轮换，再清理公开内容和历史。
+Before sharing a repository, check both new files and Git history. If credentials have leaked, revoke or rotate them first, then remove the exposed content and history.

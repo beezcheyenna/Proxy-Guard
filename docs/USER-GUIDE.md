@@ -1,95 +1,95 @@
-# 使用指南
+# User guide
 
-[English](USER-GUIDE.en.md) · [简体中文](USER-GUIDE.md) · [日本語](USER-GUIDE.ja.md) · [Русский](USER-GUIDE.ru.md) · [فارسی](USER-GUIDE.fa.md)
+[English](USER-GUIDE.md) · [简体中文](USER-GUIDE.zh-CN.md) · [日本語](USER-GUIDE.ja.md) · [Русский](USER-GUIDE.ru.md) · [فارسی](USER-GUIDE.fa.md)
 
 <a id="guide-editions"></a>
 
-本仓库的版本号见[项目首页](README.zh-CN.md)。安装包发布后可从 [GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases) 下载。
+See the [README](README.en.md) for the repository version. Once packages are published, download them from [GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases).
 
 <a id="guide-setup"></a>
 
-在使用 LuCI 和 firewall4/nftables 的路由器上安装 Proxy Guard。安装包格式须与固件的包管理器匹配。
+Install Proxy Guard on a router that uses LuCI and firewall4/nftables. Choose the package format used by your firmware.
 
-## 首次设置
+## First configuration
 
-**停止 Proxy Guard 服务后，防火墙规则可能仍在阻断。** 需要解除阻断时，请明确关闭保护或按[恢复步骤](RECOVERY.md)操作。
+**Stopping the Proxy Guard service can leave its firewall rules blocking traffic.** To release the block, explicitly disable protection or follow the [recovery procedure](RECOVERY.md).
 
-**「测试当前代理」通过仅说明本次探测成功。** 定时保护、API 限时断网或另一路检测故障仍可能阻断外网。
+**A passing “Test current proxy” result confirms the test traffic only.** A schedule, API request or separate failed health check can still keep protection blocking.
 
-打开「服务 → 代理连接保护」。通过引导核对入口设备、IPv4 和 IPv6 范围、局域网例外及 SOCKS 端口。先使用「仅监测」，保存并应用后系统自检，通过后有 30 秒确认。自检失败或未确认时会回退配置。
+Open Services → Proxy Guard. Use the wizard to review ingress devices, the IPv4 and IPv6 scope, local exceptions, and your SOCKS port. Enable Monitor only first. Save & Apply runs a self-check. After it passes, you have 30 seconds to confirm. A failed or unconfirmed change rolls back.
 
-若规则待核验，「确认保留此配置」暂不可用，原倒计时继续。超时后路由器会自动恢复之前的配置，即使网页已经关闭。
+When the rules still need verification, **Keep these settings** is temporarily disabled. The original countdown continues. If the timer expires, the router restores the previous settings even if the page has been closed.
 
 <a id="guide-requirements"></a>
 
-## 系统要求与保护范围
+## System requirements and scope
 
-使用 LuCI、firewall4 和 nftables。OpenWrt 24 使用 IPK，OpenWrt 25.12 使用 APK。iStoreOS 和 ImmortalWrt 按各自固件的包管理器及内核依赖选择。
+Use firewall4 and nftables with LuCI. OpenWrt 24 uses IPK and OpenWrt 25.12 uses APK. For iStoreOS and ImmortalWrt, match the firmware’s package manager and kernel dependencies.
 
 <a id="guide-scope"></a>
 
-保护覆盖实际经过路由器的流量。扩大范围前先用一台设备核对入口、IPv4 和 IPv6 路径、DNS 和管理访问。同网段旁路由的回程可能绕开本机。
+Only traffic that actually crosses the router can be protected. Verify your selected ingress, IPv4 and IPv6 paths, DNS and management access on one client before expanding the scope. Same-subnet routing may return directly around the router.
 
-## 工作模式
+## Protection modes
 
-- **仅监测**记录故障，保留外网访问。
-- **保护**在确认故障后阻断所选范围的外网流量。需要在路由器启动期间先阻断时，选择开机保护预设。开机保护要求保护总开关和代理客户端服务监视均已启用。
-- **定时保护**支持每天或指定星期，采用固定 UTC 偏移，默认 UTC+00:00。
+- **Monitor only** records problems and leaves Internet access available.
+- **Protect** blocks Internet traffic for the selected scope after confirmed failure. Enable the startup protection preset if the scope should remain blocked while the router is starting. Boot protection requires the main protection switch and proxy-client service monitoring.
+- **Scheduled protection** can block access every day or on selected weekdays. The schedule uses a fixed UTC offset, initially UTC+00:00.
 
-服务与日志监测可识别代理客户端重启并启动恢复检查。进程守护监测 Proxy Guard 自身。需要独立确认 UDP 通路时，可另行启用 UDP 代理通路检测。
+The service and log monitor can detect a client restart and start recovery checks. The watchdog supervises Proxy Guard itself. Enable the optional UDP path check if you need a separate UDP health signal.
 
-在「插件自检、日志与恢复」中可开启「显示插件资源占用」。新装和恢复默认后，这项设置都关闭。
+To see resource statistics, choose **Show plugin resource use** under **Plugin health, logs and recovery**. This setting is off on new installs and after restoring defaults.
 
-总览显示「等待新的联网许可」时，代理检测已经通过，防火墙还在等待放行。要查看已安装的版本号，请看清除日志按钮下方。检测服务停止时也能看到版本号。
+On the overview, **Waiting for a new access permit** means the proxy check passed but the firewall has yet to restore Internet access. You can find the installed version below the clear-log button, even when the monitoring service is stopped.
 
 <a id="advanced-settings"></a>
 
-## 测试当前代理
+## Test current proxy
 
-| 设置 | 决定什么 |
+| Setting | What it controls |
 | --- | --- |
-| 连通性检测方式 | 默认走固定的官方 HTTPS 心跳，也可改用配置的第三方 HTTPS 目标。两种方式都经本机 SOCKS。 |
-| 出口 IPv4 校验及来源 | 默认关闭。启用后默认读取官方 PGHB 返回的地址，即使连通性检测选的是第三方。选用第三方 IP 查询时，主地址超时才请求备用地址。 |
-| 详细诊断 | LuCI 按需请求 PGHB `/f`。内网 API 的诊断接口默认请求 PGHB `/`，可设置为 `/f`。 |
+| Connection check mode | Uses the fixed official HTTPS heartbeat by default or the configured third-party HTTPS targets. Both use local SOCKS. |
+| Exit IPv4 verification and source | Off by default. When enabled, the official PGHB response supplies the address by default, even with third-party HTTPS checks selected. A third-party IP lookup uses its backup only after the primary times out. |
+| Detailed diagnostics | An on-demand request to PGHB `/f` from LuCI. The local API diagnostics endpoint uses PGHB `/` by default and can be set to `/f`. |
 
-在 LuCI 点击「测试当前代理」，可以用尚未保存的表单参数通过 SOCKS 检测，查看连通性、耗时和取得的出口 IPv4。保护设置在点「保存并应用」后生效。
+In LuCI, Test current proxy uses the unsaved form settings through SOCKS. It reports the result, latency and available exit IPv4. Only Save & Apply changes configuration and enforcement.
 
-设置表单下方的「配置与诊断」可检查配置和运行环境、测试当前代理、查看脱敏报告。这里也可以重新运行设置引导、编辑原始 UCI、载入上次确认的配置或恢复默认后重新设置。
+Below the settings, open **Configuration and diagnostics** to check the settings and runtime environment, test the current proxy or view a sanitized report. You can also rerun the setup wizard, edit raw UCI, load the last confirmed settings or start over with defaults.
 
-在「配置与诊断」打开「测试当前代理」，再点弹窗中的「运行详细诊断」。路由器使用已应用的代理设置，经本机 SOCKS 请求一次 `/f`，并显示响应中的 `X-PGHB-*` 标头。 [PGHB 心跳与诊断说明](PGHB.md)
+Under **Configuration and diagnostics**, open **Test current proxy**, then click **Run detailed diagnostics**. This action uses the applied proxy settings to send one `/f` request through local SOCKS and display the `X-PGHB-*` response headers. [PGHB heartbeat and diagnostics](PGHB.md)
 
 <a id="guide-options"></a>
 
-## 检测和恢复参数
+## Detection and recovery settings
 
-| 参数 | 官方 HTTPS | 第三方 HTTPS | 作用与调整代价 |
+| Parameter | Official HTTPS | Third-party HTTPS | Effect and trade-off |
 | --- | --- | --- | --- |
-| 检测间隔 | 3 秒 | 10 秒 | 一次请求或一轮检测结束后的等待时间。间隔越短，请求越频繁。 |
-| 请求超时 | 2 秒 | 每个目标 4 秒 | 延长超时能容忍较慢的响应，也可能推迟判定。 |
-| 连续失败次数 | 2 次 | 3 轮 | 次数越多，触发阻断前可容忍更多短暂失败。 |
-| 连续成功次数 | 2 次 | 2 轮 | 次数越多，恢复联网前需要更多成功结果。 |
-| 敏感检测间隔 | 1 秒 | 1 秒 | 启用客户端监测后，在敏感检测和观察期间使用。 |
+| Interval | 3 s | 10 s | Wait after a request or round. Shorter intervals increase request frequency. |
+| Timeout | 2 s | 4 s per target | Longer limits tolerate slower responses but can delay a verdict. |
+| Consecutive failures | 2 requests | 3 rounds | A larger number tolerates more brief failures before blocking. |
+| Consecutive successes | 2 requests | 2 rounds | A larger number requires more evidence before restoring access. |
+| Sensitive check interval | 1 s | 1 s | Used during sensitive checking and observation when client monitoring is enabled. |
 
-第三方 HTTPS 常规每轮默认至少需要一个目标成功。敏感检测期间要求配置的目标全部通过。
+An ordinary third-party round needs at least one successful target by default. Sensitive rounds require every configured target to pass.
 
-检测间隔、超时和连续失败次数共同决定故障确认速度。提高容错可以减少短暂波动造成的误阻断，也可能延后部分故障的确认。
+The interval, timeout and consecutive failure count jointly determine how quickly a fault is confirmed. More tolerance can reduce unwanted blocks during a brief disruption and delay some fault confirmations.
 
-启用客户端监测后，所选服务中断或日志中出现可识别的中断事件，均可触发阻断。满足配置的条件后开始恢复检查。恢复联网后，可在增强监测期间缩短间隔。敏感观察期间允许联网。确认新的故障后会重新阻断。
+When client monitoring is enabled, the configured service or a recognized interruption in its log can trigger blocking independently of HTTPS. Recovery checks start after the configured conditions are met. Once access returns, enhanced monitoring can continue at a shorter interval. Access stays open during enhanced monitoring. A newly confirmed failure blocks access again.
 
-只调整检测间隔时，当前检测器继续运行，已有的放行许可按原期限生效。更改本机 SOCKS、预期出口 IPv4 或保护范围后，系统会重新核验。
+Changing only the check interval updates the running monitor. Existing access permits keep their expiry. Changing the local SOCKS connection, expected exit IPv4, or protected scope triggers fresh verification.
 
-定时阻断需要启用总开关和保护模式。定时规则、API 请求和检测故障同时生效时，需要等所有阻断原因解除才会恢复。
+A schedule requires the main switch and protection mode. If a scheduled block, an API block and a failed health check overlap, access resumes after all active reasons have cleared.
 
-定时结束前，路由器会提前经本机 SOCKS 检查代理。如果检测结果仍有效，且其他阻断原因都已解除，可以到点恢复联网。
+Before a scheduled block ends, the router checks the proxy through local SOCKS. If that result is still valid and all other block reasons have cleared, access can resume at the scheduled end.
 
-## 阻断与恢复
+## Blocking and recovery
 
-主页显示连续失败次数和当前生效的阻断原因。一次失败尚未达到阈值时仍可能放行。定时保护、API 限时断网和代理检测故障可以同时存在。
+The status shows consecutive failed checks and all applicable blocking reasons. A single failed sample below the configured threshold can still leave access available. Scheduled blocks, API requests and failed health checks can overlap.
 
-内网 API 默认关闭。启用后使用 LuCI 页面显示的 UUID 调用。[内网 API 请求方法](USAGE.md#local-api)
+The local API uses a UUID displayed in LuCI. It is disabled by default. [Local API requests](USAGE.md#local-api)
 
-在「事件日志」下可展开最近的连接检测明细和恢复记录。「清空日志和恢复记录」会一并清除这三类记录，当前恢复状态仍可查看，事件日志会新增一条清空操作记录。
+Under **Event log**, you can expand recent connection checks and recovery history. **Clear logs and recovery history** clears all three plugin views. The current recovery status remains visible and the event log records the clear.
 
 <a id="guide-docs"></a>
 
-[安装与使用](USAGE.md) · [首次设置](GUIDED-SETUP.md) · [兼容范围与限制](COMPATIBILITY.md) · [故障排查与恢复](RECOVERY.md)
+[Installation and use](USAGE.md) · [First configuration](GUIDED-SETUP.md) · [Compatibility and limits](COMPATIBILITY.md) · [Troubleshooting and recovery](RECOVERY.md)

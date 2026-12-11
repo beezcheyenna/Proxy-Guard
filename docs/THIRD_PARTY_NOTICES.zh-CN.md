@@ -61,4 +61,4 @@ PassWall、PassWall2、OpenClash、Nikki、HomeProxy、Xray、sing-box 和 Mihom
 
 ## 许可范围
 
-再分发应核对实际包含的内容和组合方式。具体组件的原始声明优先。见[许可范围](LICENSING.md)。
+再分发应核对实际包含的内容和组合方式。具体组件的原始声明优先。见[许可范围](LICENSING.zh-CN.md)。

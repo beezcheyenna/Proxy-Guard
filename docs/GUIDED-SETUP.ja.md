@@ -1,6 +1,6 @@
 # 初回設定
 
-[English](GUIDED-SETUP.en.md) · [简体中文](GUIDED-SETUP.md) · [日本語](GUIDED-SETUP.ja.md) · [Русский](GUIDED-SETUP.ru.md) · [فارسی](GUIDED-SETUP.fa.md)
+[English](GUIDED-SETUP.md) · [简体中文](GUIDED-SETUP.zh-CN.md) · [日本語](GUIDED-SETUP.ja.md) · [Русский](GUIDED-SETUP.ru.md) · [فارسی](GUIDED-SETUP.fa.md)
 
 ## 設定ウィザード
 

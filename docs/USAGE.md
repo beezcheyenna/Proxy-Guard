@@ -1,18 +1,18 @@
-# 安装与使用
+# Installation and use
 
-[English](USAGE.en.md) · [简体中文](USAGE.md) · [日本語](USAGE.ja.md) · [Русский](USAGE.ru.md) · [فارسی](USAGE.fa.md)
+[English](USAGE.md) · [简体中文](USAGE.zh-CN.md) · [日本語](USAGE.ja.md) · [Русский](USAGE.ru.md) · [فارسی](USAGE.fa.md)
 
-在使用 LuCI 和 firewall4/nftables 的路由器上安装 Proxy Guard。安装包格式须与固件的包管理器匹配。
+Install Proxy Guard on a router that uses LuCI and firewall4/nftables. Choose the package format used by your firmware.
 
-## 下载与校验
+## Download and verify
 
-在 GitHub 发行页选择对应版本，从同一个 Release 下载安装包和 `SHA256SUMS`。opkg 固件用 IPK，apk 固件用 APK。依赖请从与当前固件匹配的软件源安装。对应版本的附件尚未提供时，参见[源码构建](BUILDING.md)。
+Choose the correct version on GitHub Releases and get the package and `SHA256SUMS` from that release. Use the IPK on opkg firmware or the APK on apk firmware. Check that your chosen filename prints OK. Install dependencies from feeds that match your firmware. If the matching release files are unavailable, see [Build from source](BUILDING.md).
 
 [GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases)
 
-请选择实际下载的文件名。第一行选择 IPK。使用 APK 时，将变量改为下一行注释中的文件名。
+Use the filename you downloaded. The first line below selects IPK. For APK, use the filename in the following commented line.
 
-下方以 1.0.2 为例。安装其他版本时，使用该发布页上列出的文件名和公钥。
+The examples use version 1.0.2. If you downloaded a different release, use its filenames and the public key provided with that release.
 
 ```sh
 PG_PACKAGE=luci-app-proxy-guard_1.0.2-1_all.ipk
@@ -21,11 +21,11 @@ awk -v f="$PG_PACKAGE" '$2 == f { print; n++ } END { if (n != 1) exit 1 }' SHA25
 sha256sum -c SHA256SUMS.selected
 ```
 
-确认所选包的校验结果为 OK。在 macOS 上也可以运行 `shasum -a 256 "$PG_PACKAGE"`，将完整摘要与 `SHA256SUMS` 的对应条目比较。
+The check must report OK for that package. On macOS you can run `shasum -a 256 "$PG_PACKAGE"` and compare the full digest with the matching entry in `SHA256SUMS`.
 
-SHA256 用于核对文件与清单是否一致。发布者身份需另行确认，安装包和清单应来自同一个可信发行。若在 apk 固件离线安装，先备齐匹配的依赖。
+SHA256 checks file integrity against this list. Verify the publisher separately and get the list and the package from the same trusted release. On apk firmware, install the matching dependencies first when working offline.
 
-使用发行版 APK 时，从同一次发行下载 `proxy-guard-local.pem`，并将它的 SHA-256 摘要与 `SHA256SUMS` 中对应条目核对。安装时，apk 会用这份公钥核验安装包签名。
+For a release APK, download `proxy-guard-local.pem` from the same release and compare its SHA-256 digest with the corresponding line in `SHA256SUMS`. The package manager uses this public key to verify the APK signature during installation.
 
 ```sh
 awk '$2 == "proxy-guard-local.pem" { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.key &&
@@ -34,9 +34,9 @@ sha256sum -c SHA256SUMS.key
 
 <a id="installation"></a>
 
-## 安装与卸载
+## Install and remove
 
-按固件的包管理器选择命令。使用 APK 时，把已核对的公钥和安装包上传到 `/tmp`，先导入公钥再安装。依赖已备齐时，可以用 `apk --no-network add` 离线安装。测试保护前，请保留一条独立的管理通路。
+Use the command for your package manager. For APK, copy the verified public key and package to `/tmp`. Install the key before adding the package. For an offline installation with dependencies already available locally, use `apk --no-network add`. Keep a separate way to manage the router while testing protection.
 
 ```sh
 opkg install /tmp/luci-app-proxy-guard_1.0.2-1_all.ipk
@@ -54,66 +54,66 @@ opkg remove luci-app-proxy-guard
 apk --no-network del luci-app-proxy-guard
 ```
 
-从旧的 1.0 安装包升级时，先备份配置，再安装与固件匹配的新包。升级后回到 LuCI，核对保存的设置和保护范围。
+When updating an existing 1.0 installation, back up your configuration and install the matching package. Reopen Proxy Guard in LuCI and check your saved settings and protection scope.
 
 <a id="guide-setup"></a>
 
-## 首次设置
+## First configuration
 
-**停止 Proxy Guard 服务后，防火墙规则可能仍在阻断。** 需要解除阻断时，请明确关闭保护或按[恢复步骤](RECOVERY.md)操作。
+**Stopping the Proxy Guard service can leave its firewall rules blocking traffic.** To release the block, explicitly disable protection or follow the [recovery procedure](RECOVERY.md).
 
-**「测试当前代理」通过仅说明本次探测成功。** 定时保护、API 限时断网或另一路检测故障仍可能阻断外网。
+**A passing “Test current proxy” result confirms the test traffic only.** A schedule, API request or separate failed health check can still keep protection blocking.
 
-打开「服务 → 代理连接保护」。通过引导核对入口设备、IPv4 和 IPv6 范围、局域网例外及 SOCKS 端口。先使用「仅监测」，保存并应用后系统自检，通过后有 30 秒确认。自检失败或未确认时会回退配置。
+Open Services → Proxy Guard. Use the wizard to review ingress devices, the IPv4 and IPv6 scope, local exceptions, and your SOCKS port. Enable Monitor only first. Save & Apply runs a self-check. After it passes, you have 30 seconds to confirm. A failed or unconfirmed change rolls back.
 
-默认通过本机 SOCKS 请求固定的官方 HTTPS 地址。第三方 HTTPS 可单独选择，间隔与阈值独立。出口 IPv4 校验初始关闭，开启后默认读取官方响应里的地址。使用第三方 IP 服务时，主地址超时才尝试备用地址。
+Official HTTPS is selected by default and uses a fixed address through local SOCKS. Third-party HTTPS is selectable and has independent timing and thresholds. Exit IPv4 verification is off initially. When enabled, the official response supplies the IPv4 by default. A third-party IP lookup retries its backup only after the primary times out.
 
-官方 HTTPS 默认在检测完成后等待 3 秒，单次请求超时 2 秒。第三方 HTTPS 默认在每轮结束后等待 10 秒，每个目标超时 4 秒。默认检测 gstatic 和 Ubuntu，常规轮至少需要一个站点成功。启用保护且处于常规检测时，官方模式默认连续失败 2 次确认故障，第三方模式默认连续失败 3 轮确认故障。两种模式默认连续成功 2 次或 2 轮确认恢复。敏感观察期间，确认新的故障会重新阻断。官方 HTTPS 单次超时时，如果已有放行许可仍有效，路由器可经同一个本机 SOCKS 复核一次。复核也超时时，整轮记为一次失败，按连续失败阈值处理。现有许可最迟在原定时间到期。
+Official HTTPS waits 3 seconds after each completed check by default, with a 2-second request timeout. Third-party HTTPS waits 10 seconds after a round, with a 4-second timeout per target. It uses gstatic and Ubuntu by default, with at least one website succeeding in an ordinary round. In protection mode, ordinary checks confirm failure after two consecutive official checks fail or three consecutive third-party rounds fail. Both modes require two consecutive successes for recovery by default. A newly confirmed failure during enhanced monitoring blocks access again. If one official HTTPS request times out while a permit is still valid, the router can retry once through the same local SOCKS proxy. If both requests time out, the round counts as one failure, subject to the configured threshold. Any permit still in effect expires by its original deadline.
 
-第三方文本 IP 的主、备用地址都超时，且连通性仍正常、没有待解除的出口地址不匹配时，本次出口校验不会单独触发阻断。默认主地址 `https://api.ipify.org/` 超时后使用 `https://4.ident.me/`。自定义主地址且未设备用地址时，主地址超时会记为「无法校验」，并按当前模式和故障阈值处理。若此前已确认出口地址不符，仍需取得匹配的 IPv4 才能恢复。
+When both third-party text-IP lookups time out, the lookup alone does not trigger blocking if connectivity checks pass and no IP mismatch remains unresolved. The default primary `https://api.ipify.org/` falls back to `https://4.ident.me/` on timeout. If a custom primary has no backup, a timeout counts as verification unavailable and follows the configured mode and failure threshold. A previously observed mismatch still needs a matching IPv4 to recover.
 
-若规则待核验，「确认保留此配置」暂不可用，原倒计时继续。超时后路由器会自动恢复之前的配置，即使网页已经关闭。
+When the rules still need verification, **Keep these settings** is temporarily disabled. The original countdown continues. If the timer expires, the router restores the previous settings even if the page has been closed.
 
 <a id="test-current-proxy"></a>
 
-## 测试当前代理
+## Test current proxy
 
-在 LuCI 点击「测试当前代理」，可以用尚未保存的表单参数通过 SOCKS 检测，查看连通性、耗时和取得的出口 IPv4。同一弹窗中的「运行详细诊断」使用已应用的代理设置。保护设置在点「保存并应用」后生效。
+In LuCI, **Test current proxy** uses the unsaved form settings through SOCKS. It reports the result, latency and available exit IPv4. **Run detailed diagnostics** in the same dialog uses the applied proxy settings. Use **Save & Apply** to put settings into effect.
 
-主页显示连续失败次数和当前生效的阻断原因。一次失败尚未达到阈值时仍可能放行。定时保护、API 限时断网和代理检测故障可以同时存在。
+The status shows consecutive failed checks and all applicable blocking reasons. A single failed sample below the configured threshold can still leave access available. Scheduled blocks, API requests and failed health checks can overlap.
 
-内网 API 在全新安装时关闭。启用后使用页面显示的 UUID 查询状态、执行诊断、发起或撤回限时断网。
+The optional local API is off on a clean install. Enable it to query status, run diagnostics, or start and cancel timed blocks using the UUID displayed in LuCI.
 
-## 验收开机保护
+## Test startup protection
 
-验收前，在设置引导中选择「开机及代理故障时阻断外网」。该预设会选择保护模式并启用客户端服务监视和开机保护。确认选中了实际使用的代理客户端，勾选「保存并应用后启用」，点击「保存并应用」并确认配置。保留独立管理通路后，重启运行 Proxy Guard 的路由器。用受保护客户端验证路由器启动期间外网被阻断，且只在通过配置的恢复检查后重新放行。
+Before testing, choose **Block during startup and proxy failures** in the setup wizard. This preset selects protection mode and turns on client service monitoring and boot protection. Verify the selected proxy client, leave **Enable after Save & Apply** checked, then apply and confirm the settings. Keep an independent management path available. Restart the router running Proxy Guard. From a protected client, verify that Internet traffic stays blocked during router startup and resumes only after the configured recovery checks pass.
 
 <a id="local-api"></a>
 
-## 内网 API
+## Local API
 
-在 LuCI 的「内网控制 API」启用接口，点「保存并应用」，如有提示再确认保留设置。同一页会显示可复制的 **API UUID**。每次请求都要带 `Authorization: Bearer YOUR_UUID`。
+In LuCI, enable **Local control API**, click **Save & Apply**, and confirm if prompted. Copy the **API UUID** shown in the same tab. Send it as `Authorization: Bearer YOUR_UUID` with every request.
 
-点击「复制 UUID」旁的「替换 UUID」即可生成新凭据。旧 UUID 立即失效，请更新调用程序中的凭据。已有的限时断网保持原到期时间，可用新 UUID 撤回。
+Use **Replace UUID** next to **Copy UUID** to generate a new credential. The old UUID stops working immediately. Update the programs that use the API. Existing timed blocks keep their original expiry and can be cancelled using the new UUID.
 
-**UUID 是访问凭据。** 关闭接口后重新启用，或在 API 启用时重启路由器，都会生成新 UUID。调用程序需要更新凭据。调用程序只需提供 API UUID。通过认证和来源检查的请求，响应会带上 UUID，管理员也可在 LuCI 事件日志查看。分享响应或日志前请遮盖 UUID。
+**The UUID is an access credential.** Turning the API off and back on, or rebooting the router while it is enabled, generates a new UUID. Update callers with the new value. Requests use the API UUID without a LuCI login. Responses to accepted requests echo it. Administrators can also see it in the LuCI event log. Redact it before sharing responses or logs.
 
-**请求路由器原有的 HTTPS 管理地址。** API 接受本机回环，或能经名为 `lan` 的防火墙区域内的设备直接回程的来源。必须经其他网关才能到达的来源会被拒绝。其他内网区域、三层 VLAN 或 VPN 来源可能返回 `403 lan_required`。请使用证书对应的主机名。若路由器使用私有 CA 或自签证书，可用 curl 的 `--cacert` 指定可信的 CA 或路由器证书。
+**Use the router’s existing management HTTPS address.** The API allows loopback or a peer with a directly connected return route through a device in the firewall zone named `lan`. Sources reached through another gateway are rejected. Other LAN zones, routed VLANs and VPN clients may receive `403 lan_required`. Use a hostname covered by the router certificate. For a private CA or a self-signed router certificate, supply the trusted CA or certificate with curl’s `--cacert` option.
 
-将 `router.example` 换成路由器的 HTTPS 管理主机名，将 `YOUR_UUID` 换成当前 API UUID。下方 JSON 使用示例值。两个 POST 操作会改变保护范围内的外网访问，请按需调用。
+Replace `router.example` with the router’s HTTPS hostname and `YOUR_UUID` with its current API UUID. The JSON below shows example responses with placeholder values. Call the POST endpoints only when you intend to change Internet access for the configured protection scope.
 
-| 方法 | 路径 | 用途 |
+| Method | Path | Purpose |
 | --- | --- | --- |
-| GET | [`/status`](#api-status) | 查询保护状态 |
-| GET | [`/diagnostics`](#api-diagnostics) | 执行单次诊断 |
-| POST | [`/block`](#api-block) | 发起限时断网 |
-| POST | [`/cancel`](#api-cancel) | 撤回限时断网 |
+| GET | [`/status`](#api-status) | Read protection status |
+| GET | [`/diagnostics`](#api-diagnostics) | Run a one-time check |
+| POST | [`/block`](#api-block) | Start a timed Internet block |
+| POST | [`/cancel`](#api-cancel) | Cancel a timed block |
 
 <a id="api-status"></a>
 
-### 查询保护状态
+### Read the protection status
 
-`GET /status` 读取当前防火墙状态和正在生效的 API 断网请求。示例显示已有一项限时断网。程序请读取 `enforcement` 和 `block_reasons`，`reason` 是显示用文本。`last_check` 是最近一次完成检测的 Unix 秒级时间戳，无记录时可省略。防火墙状态未知、规则缺失或尚未核实时，`blocked` 也可省略，此时应根据 `enforcement` 判断状态是否已确认。
+`GET /status` reads live enforcement and existing API block requests. The example shows a timed block already active. Use `enforcement` and `block_reasons` in programs. `reason` is display text. `last_check` is the last completed check time in Unix seconds and may be absent if no check is recorded. `blocked` may also be absent when enforcement is unknown, missing or unverified. Read `enforcement` to distinguish these states.
 
 ```sh
 curl -H 'Authorization: Bearer YOUR_UUID' 'https://router.example/cgi-bin/proxy-guard-api/status'
@@ -167,9 +167,9 @@ HTTP 200
 
 <a id="api-diagnostics"></a>
 
-### 执行诊断
+### Run diagnostics
 
-`GET /diagnostics` 通过本机 SOCKS 发起一次检测，并在同一次请求中返回结果。「API 刷新地址」默认使用 PGHB `/`。要取得示例里的详细标头，请先在设置里选择 `/f` 并应用。 [PGHB 响应说明](PGHB.md)
+`GET /diagnostics` makes an on-demand request through local SOCKS and returns its result in the same response. **API refresh endpoint** defaults to PGHB `/`. To get the detailed headers in the example, select `/f` and apply the setting first. [PGHB response reference](PGHB.md)
 
 ```sh
 curl -H 'Authorization: Bearer YOUR_UUID' 'https://router.example/cgi-bin/proxy-guard-api/diagnostics'
@@ -207,13 +207,13 @@ HTTP 200
 }
 ```
 
-`diagnostics.headers` 按响应顺序列出 `X-PGHB-*` 的名称和值。值以字符串返回。重复的 `X-PGHB-IP` 或 `X-PGHB-Nonce` 会使校验失败，其他同名标头可以分项返回。非 UTF-8 值带有 `"encoding":"base64"`。`checked_at` 是 Unix 秒级时间戳。
+`diagnostics.headers` lists `X-PGHB-*` names and values in response order as strings. Repeated `X-PGHB-IP` or `X-PGHB-Nonce` headers fail validation. Other repeated headers can appear as separate entries. Non-UTF-8 values include `"encoding":"base64"`. `checked_at` is a Unix timestamp in seconds.
 
 <a id="api-block"></a>
 
-### 发起限时断网
+### Start a timed block
 
-`POST /block` 要求保护模式已启用，断网作用于配置的保护范围。默认时长 300 秒，初始上限 3600 秒。省略 `seconds` 或填 `0` 使用配置的默认时长。省略 `request_id` 时由路由器生成。自定义 ID 使用 8 至 64 个字母、数字、连字符或下划线。相同 ID 和时长重试仍在生效的请求，会保留原到期时间。时长不同会返回 `409 request_conflict`。
+`POST /block` requires active protection mode. The block applies to the configured protection scope. The default is 300 seconds and the initial maximum is 3,600 seconds. Omit `seconds` or use `0` for the configured default. The router generates an ID if you omit `request_id`. A supplied ID must be 8–64 characters using letters, digits, hyphens or underscores. Retrying an active ID with the same duration keeps its original expiry. A different duration returns `409 request_conflict`.
 
 ```sh
 curl -H 'Authorization: Bearer YOUR_UUID' \
@@ -237,9 +237,9 @@ HTTP 200
 
 <a id="api-cancel"></a>
 
-### 撤回限时断网
+### Cancel a timed block
 
-`POST /cancel` 需要提供待撤回的请求 ID。内网 API 和保护功能须已启用，工作模式须为「保护」，且 Proxy Guard 服务须正在运行。当前 UUID 可以按请求 ID 撤回该 API 发起的断网请求。替换 UUID 后，可以用新 UUID 撤回仍生效的请求。有效的 ID 已过期或没有对应请求时，接口仍可返回 `cancelled: true`。`effective` 和 `remaining` 描述仍生效的 API 断网。定时保护和检测故障仍可继续阻断。
+`POST /cancel` requires the request ID. The local API and protection must be enabled, the operating mode must be **Protect**, and the Proxy Guard service must be running. Devices or programs using the current UUID can cancel its timed blocks by request ID. The new UUID can cancel requests that are still active after replacement. The API can return `cancelled: true` for a valid ID that has already expired or has no matching request. `effective` and `remaining` describe any API block still active. Scheduled blocks and failed health checks can still block traffic.
 
 ```sh
 curl -H 'Authorization: Bearer YOUR_UUID' \
@@ -261,16 +261,16 @@ HTTP 200
 }
 ```
 
-### 常见错误
+### Common errors
 
-| HTTP 状态及错误 | 处理方法 |
+| HTTP status and error | What to check |
 | --- | --- |
-| 401 `authentication_required` | UUID 缺失或无效，核对 LuCI 显示的当前值。 |
-| 403 `https_required`、`api_disabled` 或 `lan_required` | 检查 HTTPS、API 开关或调用端到 `lan` 防火墙区域的路径。 |
-| 409 `configuration_pending`、`configuration_changed`、`protection_not_active` 或 `request_conflict` | 完成并确认设置后重试诊断，或核对保护模式及请求 ID 对应的时长。 |
-| 429 | 诊断仍在冷却，或有效请求数达到上限。有 `Retry-After` 时按响应给的时间等待。 |
-| 502 / 504 | 诊断检测失败或超时。有 `diagnostics` 时可查看其中的详情。 |
-| 503 `busy` | 另一个操作正在进行。按 `Retry-After` 给出的秒数等待后重试。 |
-| 503 `policy_not_ready`、`request_state_unavailable` 或 `firewall_failed` | 防火墙策略未就绪、断网请求状态不可用或更新规则失败。先查看保护状态和事件日志，再重试同一请求 ID。 |
+| 401 `authentication_required` | The UUID is missing or invalid. Check the value shown in LuCI. |
+| 403 `https_required`, `api_disabled` or `lan_required` | Check HTTPS, the API switch or the peer’s route into the `lan` firewall zone. |
+| 409 `configuration_pending`, `configuration_changed`, `protection_not_active` or `request_conflict` | Confirm settings before retrying a diagnostic, verify protection mode for timed blocks, or use an ID with a matching duration. |
+| 429 | A diagnostic cooldown or active-request limit applies. Respect `Retry-After` when present. |
+| 502 / 504 | The diagnostic request failed or timed out. Consult `diagnostics` for details when present. |
+| 503 `busy` | Another operation is in progress. Wait the number of seconds in `Retry-After` before retrying. |
+| 503 `policy_not_ready`, `request_state_unavailable` or `firewall_failed` | The firewall policy is not ready, request state is unavailable, or a rule update failed. Check protection status and the event log before retrying the same request ID. |
 
-[使用指南](USER-GUIDE.md) · [故障排查与恢复](RECOVERY.md)
+[User guide](USER-GUIDE.md) · [Troubleshooting and recovery](RECOVERY.md)

@@ -1,6 +1,6 @@
 # سازگاری و محدودیت‌ها
 
-[English](COMPATIBILITY.en.md) · [简体中文](COMPATIBILITY.md) · [日本語](COMPATIBILITY.ja.md) · [Русский](COMPATIBILITY.ru.md) · [فارسی](COMPATIBILITY.fa.md)
+[English](COMPATIBILITY.md) · [简体中文](COMPATIBILITY.zh-CN.md) · [日本語](COMPATIBILITY.ja.md) · [Русский](COMPATIBILITY.ru.md) · [فارسی](COMPATIBILITY.fa.md)
 
 LuCI، firewall4 و nftables لازم‌اند. OpenWrt 24 از IPK و OpenWrt 25.12 از APK استفاده می‌کند. در iStoreOS و ImmortalWrt، مدیر بسته و وابستگی‌های کرنل همان میان‌افزار را بررسی کنید.
 

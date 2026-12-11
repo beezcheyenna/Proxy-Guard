@@ -1,6 +1,6 @@
 # ライセンスの範囲と第三者の素材
 
-[English](LICENSING.en.md) · [简体中文](LICENSING.md) · [日本語](LICENSING.ja.md) · [Русский](LICENSING.ru.md) · [فارسی](LICENSING.fa.md)
+[English](LICENSING.md) · [简体中文](LICENSING.zh-CN.md) · [日本語](LICENSING.ja.md) · [Русский](LICENSING.ru.md) · [فارسی](LICENSING.fa.md)
 プロジェクトのオリジナルコードと文書には [MIT ライセンス](../LICENSE) を適用します。第三者のコンポーネントと上流由来の素材には各自の利用条件が適用されます。
 
 

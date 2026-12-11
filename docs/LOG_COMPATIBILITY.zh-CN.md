@@ -26,7 +26,7 @@ PassWall 和 PassWall2 的词库也对照 **26.11.3-1** 版重新生成。55 条
 
 [PassWall 0b969d5a](https://github.com/Openwrt-Passwall/openwrt-passwall/tree/0b969d5a49743a9725c8dc283b01753c5217dd0d) · [PassWall2 176e27cb](https://github.com/Openwrt-Passwall/openwrt-passwall2/tree/176e27cb8d9852ce9b30d2e180810b544d8fc9dc)
 
-兼容性矩阵记录的客户端版本是 OpenClash `0.48.002` 和 HomeProxy `0.261002.28698`。HomeProxy 的日志签名取自上游修订 `fadaa676`。Nikki `1.26.2` 与所核查的修订输出相同的已识别消息。衍生分支、新译文和上游日志文案变动需另行验证。 [测试矩阵](TEST-MATRIX.md)
+兼容性矩阵记录的客户端版本是 OpenClash `0.48.002` 和 HomeProxy `0.261002.28698`。HomeProxy 的日志签名取自上游修订 `fadaa676`。Nikki `1.26.2` 与所核查的修订输出相同的已识别消息。衍生分支、新译文和上游日志文案变动需另行验证。 [测试矩阵](TEST-MATRIX.zh-CN.md)
 
 ## 触发与恢复
 
@@ -38,7 +38,7 @@ PassWall 和 PassWall2 的词库也对照 **26.11.3-1** 版重新生成。55 条
 
 使用路由器本地时区解析时间戳。定时任务的固定 UTC 偏移独立于日志时区。延迟用单调时间。每轮最多读取 64 KiB，支持 CRLF、半行、截断和轮转。未知格式、无效或未来时间、缺日志需检查。轮询只能看到已经写入的消息，采样间的短暂变化可能漏过。
 
-服务监视、日志识别和连通性检查彼此独立。识别一条消息不足以确认进程、监听端口或代理路径正常。见[兼容性](COMPATIBILITY.md)和[检测行为](USAGE.md)。
+服务监视、日志识别和连通性检查彼此独立。识别一条消息不足以确认进程、监听端口或代理路径正常。见[兼容性](COMPATIBILITY.zh-CN.md)和[检测行为](USAGE.zh-CN.md)。
 
 ## 来源与回归用例
 

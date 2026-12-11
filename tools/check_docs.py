@@ -26,9 +26,9 @@ LOCALES = {
 }
 
 
-def localized_pages(stem, default_language):
+def localized_pages(stem):
     return {
-        lang: f"{stem}.md" if lang == default_language else f"{stem}.{lang}.md"
+        lang: f"{stem}.md" if lang == "en" else f"{stem}.{lang}.md"
         for lang in LOCALES
     }
 
@@ -41,22 +41,23 @@ CONTRIBUTING = {
     lang: "CONTRIBUTING.md" if lang == "en" else f"docs/CONTRIBUTING.{lang}.md"
     for lang in LOCALES
 }
+GUIDES = (
+    "BUILDING", "COMPATIBILITY", "DISCLAIMER", "GUIDED-SETUP", "LICENSING",
+    "PGHB", "PRIVACY", "RECOVERY", "TEST-MATRIX", "USAGE", "USER-GUIDE",
+)
+ENGLISH_GUIDE_ALIASES = {f"docs/{name}.en.md": f"docs/{name}.md" for name in GUIDES}
 DOCUMENTS = (
     HOMEPAGES,
     CONTRIBUTING,
-    *(localized_pages(f"docs/{name}", "zh-CN") for name in (
-        "BUILDING", "COMPATIBILITY", "DISCLAIMER", "GUIDED-SETUP", "LICENSING",
-        "PGHB", "PRIVACY", "RECOVERY", "TEST-MATRIX",
-        "USAGE", "USER-GUIDE",
-    )),
-    *(localized_pages(name, "en") for name in (
+    *(localized_pages(f"docs/{name}") for name in GUIDES),
+    *(localized_pages(name) for name in (
         "docs/LOG_COMPATIBILITY", "docs/THIRD_PARTY_NOTICES", "LICENSES/README",
     )),
 )
-CHANGELOG_PAGES = localized_pages("docs/CHANGELOG", "en")
+CHANGELOG_PAGES = localized_pages("docs/CHANGELOG")
 CHANGELOGS = {*CHANGELOG_PAGES.values(), "docs/CHANGELOG.en.md"}
 LOCALIZED_CHANGELOGS = {path: lang for lang, path in CHANGELOG_PAGES.items() if lang != "en"}
-USER_GUIDES = localized_pages("docs/USER-GUIDE", "zh-CN")
+USER_GUIDES = localized_pages("docs/USER-GUIDE")
 # These copies ship with the router packages. Repository navigation uses the
 # localized notices without relying on installed-file layout.
 PACKAGE_NOTICES = {
@@ -267,6 +268,7 @@ def check_languages(root, groups=DOCUMENTS):
     root = Path(root).resolve()
     locales = page_locales(groups)
     variants_by_path = {path: variants for variants in groups for path in variants.values()}
+    guide_aliases = ENGLISH_GUIDE_ALIASES if groups is DOCUMENTS else {}
     if groups is DOCUMENTS:
         locales[ENGLISH_HOME_ALIAS] = "en"
         variants_by_path[ENGLISH_HOME_ALIAS] = HOMEPAGES
@@ -298,12 +300,23 @@ def check_languages(root, groups=DOCUMENTS):
             if dest.is_dir() and (dest / 'README.md').is_file():
                 dest = dest / 'README.md'
             dest_rel = dest.relative_to(root).as_posix()
+            if dest_rel in guide_aliases:
+                canonical = guide_aliases[dest_rel]
+                desired = variants_by_path[canonical][lang]
+                errors.append(f"{rel}: link uses legacy guide {target!r}; use {desired}")
+                continue
             target_lang = locales.get(dest_rel)
             if target_lang and target_lang != lang:
                 desired = variants_by_path[dest_rel][lang]
                 errors.append(f"{rel}: {lang} link targets {target_lang} page {target!r}; use {desired}")
+    for alias, canonical in guide_aliases.items():
+        path = root / alias
+        if not path.is_file():
+            errors.append(f"{alias}: missing legacy English guide")
+        elif Path(canonical).name not in link_targets(path.read_text(encoding="utf-8")):
+            errors.append(f"{alias}: link to the primary guide {canonical}")
     if groups is DOCUMENTS:
-        known = locales.keys() | CHANGELOGS | PACKAGE_NOTICES
+        known = locales.keys() | CHANGELOGS | PACKAGE_NOTICES | guide_aliases.keys()
         for file in markdown_files(root):
             rel = file.relative_to(root).as_posix()
             if rel not in known:
@@ -433,12 +446,14 @@ def check_versions(root):
     binary_names = {name for name in valid if name.endswith((".ipk", ".apk"))}
     artifact = re.compile(r"(?:luci-app-proxy-guard(?:-pro)?[_-][0-9][A-Za-z0-9._-]*\.(?:ipk|apk)|proxy-guard-source-[0-9][A-Za-z0-9._-]*\.tar\.gz)")
     for file in pages:
-        if file.exists():
-            names = set(artifact.findall(file.read_text()))
-            if not pro and file.name.startswith("USAGE") and not binary_names <= names:
-                errors.append(f"{file.relative_to(root)}: missing current installation examples")
-            for name in sorted(names - valid):
-                errors.append(f"{file.relative_to(root)}: stale artifact example {name}")
+        rel = file.relative_to(root).as_posix()
+        if rel in ENGLISH_GUIDE_ALIASES:
+            continue
+        names = set(artifact.findall(file.read_text()))
+        if not pro and file.name.startswith("USAGE") and not binary_names <= names:
+            errors.append(f"{rel}: missing current installation examples")
+        for name in sorted(names - valid):
+            errors.append(f"{rel}: stale artifact example {name}")
     return errors
 
 
@@ -477,18 +492,23 @@ def check_release(root, release):
         for extra in sorted(names - valid):
             errors.append(f"Unexpected standalone Release asset: {extra}")
     locales = page_locales()
+    locales.update(dict.fromkeys(ENGLISH_GUIDE_ALIASES, "en"))
     locales[ENGLISH_HOME_ALIAS] = "en"
     for target in link_targets(release.get("body") or ""):
         url = urlsplit(unescape(target))
         link = github_document(url)
         if link and link[1].endswith(".md"):
             ref, rel = link
-            if locales.get(rel) != "en" and rel not in CHANGELOGS:
-                errors.append(f"English Release links to a non-English document: {target}")
             content = release_document(root, ref, rel)
             if content is None:
                 errors.append(f"Release links to missing document or Git ref: {target}")
-            elif url.fragment and unquote(url.fragment) not in anchor_ids(content):
+                continue
+            if rel not in CHANGELOGS:
+                # An unsuffixed guide at an older tag may be a translation.
+                body = "\n".join(line for line in content.splitlines() if not line.startswith("[English]("))
+                if locales.get(rel) != "en" or check_prose_language(body, "en"):
+                    errors.append(f"English Release links to a non-English document: {target}")
+            if url.fragment and unquote(url.fragment) not in anchor_ids(content):
                 errors.append(f"Release links to missing anchor: {target}")
     return errors
 
