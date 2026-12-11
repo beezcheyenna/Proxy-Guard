@@ -1,0 +1,59 @@
+name: Issue Maintainer
+
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+  pull_request:
+    types: [opened, ready_for_review]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  maintain:
+    if: >-
+      github.repository == 'beezcheyenna/Proxy-Guard' &&
+      ((github.event_name == 'issues' && github.event.action == 'opened') ||
+       (github.event_name == 'pull_request' &&
+        vars.AI_PR_AUTO_ANALYSIS == 'true' &&
+        github.event.pull_request.state == 'open' &&
+        github.event.pull_request.draft == false &&
+        github.event.pull_request.head.repo.full_name == github.repository) ||
+       (github.event_name == 'issue_comment' &&
+        contains(github.event.comment.body, '/ai') &&
+        vars.AI_OWNER_ID != '' &&
+        format('{0}', github.event.comment.user.id) == vars.AI_OWNER_ID &&
+        github.event.comment.user.id == github.event.repository.owner.id &&
+        github.triggering_actor == github.event.comment.user.login))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    concurrency:
+      group: issue-maintainer-issues-${{ github.event.issue.number || github.event.pull_request.number }}
+      queue: max
+    defaults:
+      run:
+        working-directory: .github/issue-maintainer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'pull_request' && format('refs/heads/{0}', github.event.repository.default_branch) || '' }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install issue maintainer dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Analyze issue or pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AI_OWNER_ID: ${{ vars.AI_OWNER_ID }}
+          AI_PR_AUTO_ANALYSIS: ${{ vars.AI_PR_AUTO_ANALYSIS }}
+          OPENAI_MODEL_FAST: ${{ vars.OPENAI_MODEL_FAST }}
+          OPENAI_MODEL_DEEP: ${{ vars.OPENAI_MODEL_DEEP }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: node maintain.mjs
