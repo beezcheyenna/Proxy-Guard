@@ -619,6 +619,7 @@ local function publish(c,s)
         dns_mode=dns_mode,client_profile=profile,
         wait_enabled=c.fast_wait_enabled,wait_seconds=c.fast_wait_seconds,
         stable_enabled=c.fast_stable_enabled,stable_seconds=c.fast_stable_seconds,
+        hold_enabled=c.fast_hold_enabled,hold_seconds=c.fast_hold_seconds,
         interval=c.interval,sensitive_interval=c.sensitive_interval,probe_freshness=c.lease_seconds,log_kib=c.log_kib}
     write(status_path,json.stringify(s))
 end
