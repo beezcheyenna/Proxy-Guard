@@ -48,7 +48,7 @@ function button(label){let found;function visit(v){if(!v||typeof v!=='object')re
  pg.ipv6Mode.value='none';pg.ipv6Acknowledge.checked=true;
  await button('Next step').attrs.click();assert.equal(pg.step,3);assert(!button('Save & Apply').disabled);
  assert(calls.length>=3&&calls.every(x=>x==='setup_discover'),'wizard navigation only reads discovery and never saves or activates protection');
- pg.reset=true;pg.step=1;pg.draft.mode='guard';pg.draft.boot_guard='1';pg.renderWizard();assert.equal(pg.mode.value,'boot','Back retains chosen preset during a factory setup too');
+ pg.reset=true;pg.step=1;pg.draft.mode='guard';pg.draft.boot_guard='1';pg.draft.passwall_watch='1';pg.renderWizard();assert.equal(pg.mode.value,'boot','Back retains chosen preset during a factory setup too');
  await pg.open(true);await button('Next step').attrs.click();pg.client.value='nikki';await button('Next step').attrs.click();await button('Previous step').attrs.click();assert.equal(pg.socks.value,'1080','selecting another client follows its detected SOCKS port unless manually overridden');
  draft.interfaces=['br-guest','br-lan'];
  draft.sources4=['192.0.2.88/32'];
@@ -71,7 +71,43 @@ function button(label){let found;function visit(v){if(!v||typeof v!=='object')re
   assert(JSON.stringify(modal).includes(label),'show the actual automatic detection result');
  }
  profiles.auto=autoProfile;
- discovery.interfaces=[];await pg.open(false);assert(button('Next step').disabled,'no eligible LAN must block navigation without throwing');
+ draft={...draft,interfaces:['br-lan','wg-test'],sources4:['192.0.2.4/32','192.0.2.5/32'],boot_guard:'1',mode:'monitor',client_auto_ports:'1'};
+ await pg.open(false);assert(pg.inputs['wg-test'].checked);
+ await button('Next step').attrs.click();
+ assert.equal(pg.mode.value,'monitor','a dormant boot flag must not switch operating mode');
+ assert(pg.schedule.disabled,'an incomplete schedule cannot be enabled by the wizard');
+ pg.socks.value='12222';
+ await button('Next step').attrs.click();
+ assert.equal(pg.draft.client_auto_ports,'0','explicit SOCKS port disables auto selection');
+ assert.equal(pg.draft.socks_port,'12222');
+ assert.deepEqual(pg.draft.sources4,draft.sources4,'undiscovered ingress preserves single host addresses');
+ assert.deepEqual(pg.draft.interfaces,draft.interfaces);
+ pg.ipv6Acknowledge.checked=true;await button('Next step').attrs.click();
+ assert(!JSON.stringify(modal).includes('undefined'));
+ assert(JSON.stringify(modal).includes('Watch proxy client runtime log'));
+ assert.equal(pg.draft.passwall_log_watch,'0');
+ pg.info=null;
+ draft.mode='guard';draft.setup_complete='1';
+ await pg.open(false);
+ assert(pg.inputs['wg-test'].checked,'an early click must not initialize a configured scope');
+ await button('Next step').attrs.click();
+ assert.equal(pg.mode.value,'boot','an early click preserves the active boot preset');
+ assert.deepEqual(pg.draft.sources4,draft.sources4);
+ pg.info={wizard_complete:true};draft.mode='monitor';
+ const savedView=pg.view;let display='old',warnings=0;
+ pg.view={...pg.view,map:{},currentDraft:()=>({...draft,socks_port:'12301'}),formSection:{children:[
+  {option:'exit_fallback_url',formvalue:()=>display,getUIElement:()=>({setValue:v=>{display=v;}})}]},
+  savedFormSnapshot:'clean',formSnapshot:()=> 'edited',updateDraftIndicator(){},showActionError(){warnings++;}};
+ await pg.open(false);assert.equal(pg.draft.socks_port,'12301','wizard starts from the live form');
+ pg.view.extraDraft={old_key:'discard'};pg.fill({mode:'monitor'},true);
+ assert.equal(display,'','missing backup URL replaces an old form value');
+ assert(!('old_key' in pg.view.extraDraft));
+ await pg.settled();assert.equal(warnings,1,'unsaved form survives a concurrent config change');
+ pg.rawView=true;pg.view.editor={value:'modified'};pg.view.savedText='saved';
+ await pg.settled();assert.equal(pg.view.editor.value,'modified');assert.equal(warnings,2);
+ pg.rawView=false;pg.view=savedView;
+ draft.interfaces=[];discovery.interfaces=[];await pg.open(false);assert(button('Next step').disabled,'no eligible LAN must block navigation without throwing');
+ await button('Set up later').attrs.click();
  pg.active={id:'x',token:'y',owned:true,phase:'checking'};pg.showTransaction();assert(pg.confirmButton.disabled);
  const first={id:'x',token:'y',owned:true,phase:'confirming',remaining_ms:30000};
  pg.setTransaction(first,performance.now());pg.renderTransaction();

@@ -98,7 +98,7 @@ PG_FEATURES
     end
     local broad=false;for _,net in ipairs(c.sources6) do if net=='::/0' then broad=true end end
     if broad then add('ipv6_scope','warning') end
-    if #c.sources6==0 then add('ipv6_scope','warning');rows[#rows].detail='IPv6 不在本次保护范围内' end
+    if #c.sources6==0 then add('ipv6_off','warning') end
     if c.mode=='guard' and c.schedule_enabled then add('schedule_clock',core.schedule(c,os.time()).clock_valid and 'ok' or 'error') end
     add('topology','warning')
     local ok=true;for _,row in ipairs(rows) do if row.level=='error' then ok=false end end

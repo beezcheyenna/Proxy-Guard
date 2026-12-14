@@ -1,9 +1,21 @@
 -- Scope of the independent forwarded path. PassWall's own hooks and sets are read-only.
 local M={}
 local name='inet proxy_guard_path'
--- The stock client defaults to iptables when use_nft is absent. Its
--- automatic fw4 fallback commits use_nft=1 when it actually selects nft.
-function M.mode(f,client)
+-- Never execute the client cache. Its two versions quote this differently.
+function M.backend(record)
+    local backend
+    for line in (record or ''):gmatch('[^\r\n]+') do
+        if line:match('^%s*USE_TABLES%s*=') then
+            local v=line:match('^%s*USE_TABLES%s*=%s*(.-)%s*$')
+            v=v:match("^'(%a+)'$") or v:match('^"(%a+)"$') or v
+            if backend or (v~='iptables' and v~='nftables') then return nil end
+            backend=v
+        end
+    end
+    return backend
+end
+
+function M.mode(f,client,runtime)
     if client=='passwall2' then
         local method=f.tcp_proxy_way or 'redirect'
         local family=f.ipv6_tproxy=='1' and 'dual' or 'ipv4'
@@ -11,7 +23,11 @@ function M.mode(f,client)
         if method=='' or method=='redirect' then return 'pw2-redirect-'..family end
         return 'pw2-unverified-'..family
     end
-    if f.use_nft~='1' then return end
+    if runtime then
+        -- An unavailable or ambiguous backend during restart must not
+        -- remove the classifier. Require proof before granting forwarding.
+        if M.backend(runtime.record)=='iptables' and not runtime.snapshot then return end
+    elseif (f.prefer_nft or f.use_nft)~='1' then return end
     local family=f.ipv6_tproxy=='1' and 'dual' or 'ipv4'
     if f.tcp_proxy_way=='tproxy' then return family end
     -- Stock defaults its IPv4 TCP method to REDIRECT. IPv4 UDP and enabled
@@ -19,6 +35,7 @@ function M.mode(f,client)
     if not f.tcp_proxy_way or f.tcp_proxy_way=='' or f.tcp_proxy_way=='redirect' then
         return 'redirect-'..family
     end
+    if runtime then return 'unverified-'..family end
 end
 function M.scope(c,devices,reset)
     if not c.passwall_path then return '' end
@@ -123,6 +140,7 @@ function M.sync(c,p,up,command,write)
         -- The prior decision still expires at the same deadline below.
         local duration=type(old.audit_seconds)=='number' and old.audit_seconds or 0
         local refresh_after=math.max(45, math.min(90, 120-(2*duration+10)))
+        if type(old.recheck)=='number' and up>=old.recheck then refresh_after=0 end
         if up-old.updated<refresh_after then
             if fs.stat(file) then os.remove(file) end
             return true

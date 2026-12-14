@@ -105,6 +105,8 @@ function M.probe(c)
         stage='dns_response';assert(M.valid_dns(reply:sub(11),id,c.udp_query))
     end)
     for _,s in ipairs(sockets) do pcall(s.close,s) end
-    return {enabled=true,ok=ok,code=ok and 'passed' or stage,milliseconds=math.floor((uptime()-began)*1000)}
+    local timed_out=not ok and (tostring(why):match('timeout$') or tostring(why):match('deadline$')) and true or nil
+    return {enabled=true,ok=ok,code=ok and 'passed' or stage,timed_out=timed_out,
+        milliseconds=math.floor((uptime()-began)*1000)}
 end
 return M

@@ -69,6 +69,8 @@ end
 function M.append(source,limit,record,mirror)
     local ok=pcall(function()
         local path=run..source..'.jsonl'
+        -- Keep wall time for display, but order this boot's records by uptime.
+        record.recorded_uptime=tonumber((fs.readfile('/proc/uptime') or ''):match('^[%d%.]+'))
         local line=json.stringify(record)..'\n'
         local info,regular=log_stat(path)
         assert(regular)

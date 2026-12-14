@@ -373,8 +373,12 @@ local function current_record(path,stamp)
  local v=decode(path)
  return v and v.stamp==stamp and v.boot==boot() and v.generation==generation() and v or nil
 end
-local function diagnostic_stamp(c,policy_stamp)
- return table.concat({'headers',policy_stamp,tostring(c.diagnostics_enabled),c.diagnostics_interval,c.diagnostics_ttl},'|')
+local function diagnostic_stamp(c,policy_stamp,probe)
+ -- The disabled policy intentionally omits the active diagnostic transport.
+ -- Bind the cooldown and the response to the same effective listener.
+ return table.concat({'headers',policy_stamp,tostring(c.diagnostics_enabled),c.diagnostics_interval,c.diagnostics_ttl,
+    probe.proxy_client,probe._diagnostic_client or '',probe.socks_port,probe.public_hb_timeout,
+    tostring(probe.passwall_watch),tostring(probe.client_auto_ports),tostring(probe._socks_auth_file~=nil)},'|')
 end
 
 local function diagnostic_source(c)
@@ -391,7 +395,7 @@ end
 local function next_heartbeat_probe(c,s,fast)
  local strict=fast and (fast.phase=='sensitive' or fast.phase=='ramp')
  local interval=strict and c.sensitive_interval or c.public_hb_interval
- local due=(s.checked_uptime or 0)+interval
+ local due=s.checked_uptime and s.checked_uptime+interval or 0
  if s.allowed and s.success_deadline then
   local gate_expires=s.gate_expires_uptime or s.success_deadline
   due=math.min(due,math.min(gate_expires,s.success_deadline)-c.heartbeat_probe_budget-c.heartbeat_commit_reserve)
@@ -520,6 +524,7 @@ function M.heartbeat()
  end
  local exit_check,exit_ok=M.exit_result(c,exit)
  local good=public.ok and exit_ok and exit_check.outcome~='timeout'
+ local exit_timeout=public.ok and exit_ok and c.exit_provider=='text' and exit_check.outcome=='timeout'
  local result_deadline=observation_edit and math.min(completed,public.checked_uptime or completed)+c.heartbeat_lease or nil
  if good and result_deadline and result_deadline<=now() then return waiting('superseded') end
  local old,old_tls=s.phase,s.last_tls_version
@@ -558,6 +563,11 @@ function M.heartbeat()
    s.allowed=true;s.phase='healthy'
    if c.mode=='guard' then s.pending='grant' end
   else s.phase='recovering' end
+ elseif exit_timeout then
+  -- Unknown third-party address: neither renew nor revoke a live lease.
+  -- Only the original expiry can close it. A previous mismatch is not neutral.
+  s.successes=0
+  s.phase=s.allowed and 'suspect' or 'blocked'
  else
   s.successes=0;s.failures=math.min(s.failures+1,c.public_hb_fail)
   if (strict and not inconclusive_heartbeat(public.rc,exit_check)) or
@@ -619,6 +629,7 @@ local function bind_probe_client(c)
  local clients=require 'proxy-guard.clients'
  local profile=clients.resolve(c.proxy_client)
  if c.passwall_watch then clients.bind(c,profile) else clients.bind_auth(c,profile) end
+ return profile.client
 end
 
 local function listener_owner(c)
@@ -641,7 +652,7 @@ local function diagnostic_config(raw)
     socks_port=raw.socks_port,proxy_client=raw.proxy_client,passwall_watch=raw.passwall_watch,
     client_auto_ports=raw.client_auto_ports,public_hb_timeout=raw.public_hb_timeout
  })
- bind_probe_client(c)
+ c._diagnostic_client=bind_probe_client(c)
  return c
 end
 
@@ -879,7 +890,8 @@ end
 
 function M.api_diagnostics(c,stamp,raw,who)
  local initial_generation=generation()
- local key=diagnostic_stamp(c,stamp)
+ local probe=diagnostic_config(raw)
+ local key=diagnostic_stamp(c,stamp,probe)
  local previous=current_record(run..'/diagnostics.json',key)
  local up=now()
  if previous and type(previous.checked_uptime)=='number' and previous.checked_uptime<=up then
@@ -888,11 +900,11 @@ function M.api_diagnostics(c,stamp,raw,who)
  end
 
  -- Run the same SOCKS probe as the LuCI diagnostic without touching permits.
- local probe=diagnostic_config(raw)
  local response=M.public_probe(probe,{full=c.diagnostics_enabled,headers=true})
  assert(api_auth.matches(who),'authentication_required')
- local latest,new_stamp=M.api_config()
- assert(api_auth.ready() and initial_generation==generation() and diagnostic_stamp(latest,new_stamp)==key,'configuration_changed')
+ local latest,new_stamp,new_raw=M.api_config()
+ assert(api_auth.ready() and initial_generation==generation() and
+    diagnostic_stamp(latest,new_stamp,diagnostic_config(new_raw))==key,'configuration_changed')
  local result=diagnostic_result(response)
  result.stamp=key;result.boot=boot();result.generation=generation()
  result.checked_uptime=response.checked_uptime

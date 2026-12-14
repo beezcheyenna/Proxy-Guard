@@ -152,7 +152,8 @@ local function package_busy()
  return good and installer_active(p)
 end
 local function verification(p,c)
- if p.boot~=boot() or current_generation()~=p.generation or read(config_path)~=p.candidate or not monitor_running() then
+ if read('/var/run/proxy-guard/recovery-hold.json')~=nil or
+    p.boot~=boot() or current_generation()~=p.generation or read(config_path)~=p.candidate or not monitor_running() then
   return 'unverified'
  end
  local ok,s,applied=pcall(function()return require('proxy-guard.worker').status(true)end)
@@ -257,6 +258,20 @@ function M.apply(request)
  request_apply(generation)
  return {ok=true,queued=true,confirmation_required=c.enabled,transaction=c.enabled and {id=p.id,token=p.token,phase=p.phase} or nil}
 end
+local function restore_interrupted(p)
+ local current=read(config_path)
+ if p.requested and not same_trial(p.requested,cursor_raw()) then
+  if current==p.previous then
+   complete(p,'rolled_back','interrupted_commit')
+   return {ok=true,phase='rolled_back',reason='interrupted_commit'}
+  end
+  return conflict(p)
+ end
+ -- Old journals and interrupted package upgrades do not have a draft
+ -- identity. Keep their existing rollback contract.
+ p.candidate=assert(current,'setup_configuration_unreadable')
+ return restore(p,p.package_install and 'package_install_interrupted' or current_generation()~=p.generation and 'service_stopped' or 'interrupted_commit')
+end
 function M.tick(on_boot)
  init()
  local valid,p=pcall(pending)
@@ -276,20 +291,7 @@ function M.tick(on_boot)
   return {ok=true,phase='idle'}
  end
  if p.phase=='committing' then return finish_confirmation(p) end
- if p.candidate==nil then
-  local current=read(config_path)
-  if p.requested and not same_trial(p.requested,cursor_raw()) then
-   if current==p.previous then
-    complete(p,'rolled_back','interrupted_commit')
-    return {ok=true,phase='rolled_back',reason='interrupted_commit'}
-   end
-   return conflict(p)
-  end
-  -- Old journals and interrupted package upgrades do not have a draft
-  -- identity. Keep their existing rollback contract.
-  p.candidate=assert(current,'setup_configuration_unreadable')
-  return restore(p,p.package_install and 'package_install_interrupted' or current_generation()~=p.generation and 'service_stopped' or 'interrupted_commit')
- end
+ if p.candidate==nil then return restore_interrupted(p) end
  if p.phase=='rollback_pending' then return restore(p,p.rollback_reason or 'runtime_self_check_failed') end
  if on_boot or p.boot~=boot() then return restore(p,'restart_before_confirmation') end
  if read(config_path)~=p.candidate then complete(p,'conflict','configuration_changed');return {ok=false,phase='conflict'} end
@@ -313,6 +315,11 @@ function M.confirm(request,cancel)
  end
  local expired=p.boot~=boot() or up()>=(p.deadline or 0)
  if cancel then
+  if p.candidate==nil then
+   local result=restore_interrupted(p)
+   if result.phase=='rollback_pending' then result.ok=true;result.queued=true end
+   return result
+  end
   local reason=expired and (p.phase=='confirming' and 'confirmation_timeout' or 'self_check_timeout') or 'user_cancelled'
   local result=restore(p,reason)
   if result.phase=='rollback_pending' then

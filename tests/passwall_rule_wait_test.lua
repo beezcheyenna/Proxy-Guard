@@ -68,7 +68,7 @@ local function check(condition,label)
 end
 reset();w.tick(false)
 check(state.phase=='recovering' and state.blocked and state.passwall_path_pending and revokes==1,'rule-only audit revokes without claiming a network fault')
-check(state.reason=='等待防火墙规则核验','rule wait names firewall verification while services remain available')
+check(state.probe_waiting=='path' and state.reason=='等待防火墙规则核验','rule wait names firewall verification while services remain available')
 check(state.last_probe_ok and state.last_probe==96 and state.last_probe_id==10,'no artificial failed probe')
 check(state.evidence==nil and not state.schedule_prearmed and state.successes==0 and grants==0,'old and pre-armed evidence retired')
 requested={allow=true,raw_stamp=config._raw_stamp,control='activation',clock='clock',stamp='policy',probe=10,expires=140}
@@ -99,6 +99,29 @@ reset();config.heartbeat_enabled=false;config.check_mode='web';w.tick(false)
 check(web_checks==0 and state.blocked,'third-party HTTPS waits for verified rules')
 up=104.6;path_ok=true;w.tick(false)
 check(web_checks==1 and state.last_probe_ok and not state.blocked and state.last_probe_id==11 and grants==1,'third-party mode actively probes after rules are verified')
+-- A first failed round may leave the phase unchanged. Diagnostics must
+-- distinguish a UDP timeout from a skipped UDP test without enabling debug.
+reset();config.heartbeat_enabled=false;config.check_mode='web';config.udp_check=true;path_ok=true
+state.phase='blocked';state.blocked=true;state.evidence=nil;state.next_probe=0;state.last_probe=0
+local details={}
+local original_udp,original_https=package.loaded['proxy-guard.udp'],w.https_probe
+package.loaded['proxy-guard.udp']={probe=function()
+    return {enabled=true,ok=false,code='udp_reply',timed_out=true,milliseconds=2000}
+end}
+stub('event',function(_,_,name,message,record)
+    if name=='probe' then details[#details+1]={text=message,record=record} end
+end)
+w.tick(false)
+check(#details==1 and details[1].record.udp_timeout and details[1].record.udp_ms==2000 and
+    details[1].text:find('UDP: timeout, udp_reply, 2000ms',1,true),'first UDP failure has timing and stage at default verbosity')
+up=up+5;state.next_probe=0;w.tick(false)
+check(#details==1 and state.last_probe_id==12,'repeated identical failures are rate limited')
+w.https_probe=function()return {rc=28,code=0,milliseconds=2000} end
+up=up+5;state.next_probe=0;w.tick(false)
+check(#details==2 and details[2].record.udp_skipped and details[2].text:find('curl=28',1,true),
+    'a different failure is reported immediately with the skipped UDP check')
+stub('event',function()end)
+package.loaded['proxy-guard.udp'],w.https_probe=original_udp,original_https
 reset();path_ok=true;fw.alive={};state.evidence=nil;state.applied_expires=99;hb.checked_uptime=96
 w.tick(false)
 check(state.phase=='blocked' and state.blocked,'real kernel health lease expiry still enters blocked phase')
@@ -153,4 +176,5 @@ check(revokes==6,'a different control generation must be checked by the writer')
 state.lease_write.result='busy';w.tick(false)
 check(revokes==7,'a busy previous revocation remains pending')
 fs.lstat=original_lstat
+assert(failed==0,failed..' of '..tests..' failed')
 print('PASS '..tests..' rule-reload cases')

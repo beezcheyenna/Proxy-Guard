@@ -512,6 +512,24 @@ const screen = new Function('view','form','rpc','poll','ui','uci','E','_','pgI18
     const waitingStatus=screen.statusRequest;
     delayedStatus=null; releaseStatus(); await waitingStatus;
     assert(screen.statusBox.className.includes('notice'),'a fresh response automatically restores the status display');
+    const originalClock=Object.getOwnPropertyDescriptor(globalThis,'performance');
+    const renderStatus=screen.updateStatus, rendered=[];
+    let elapsed=100;
+    Object.defineProperty(globalThis,'performance',{configurable:true,value:{now:()=>elapsed}});
+    screen.updateStatus=function(sample){rendered.push(sample.enforcement);return renderStatus.call(this,sample);};
+    calls.length=0;
+    delayedStatus=new Promise(resolve=>{releaseStatus=resolve;});
+    const expired=screen.refreshStatus();
+    status={phase:'blocked',enforcement:'blocked',mode:'guard'};
+    elapsed+=6000;
+    delayedStatus=null;releaseStatus();await expired;
+    assert.deepStrictEqual(calls,['status','status'],'resample once after the first result expires');
+    assert.deepStrictEqual(rendered,['blocked'],'a delayed old allow must never reach the renderer');
+    Object.defineProperty(globalThis,'performance',originalClock);
+    screen.updateStatus=renderStatus;
+    screen.updateStatus({phase:'recovering',mode:'guard',enforcement:'blocked',passwall_path_pending:true,
+        probe_waiting:'path',fast_watch:{phase:'sensitive',holding:true}});
+    assert.strictEqual(labelValue('Current protection reason'),pgI18n.runtime('等待防火墙规则核验'));
     calls.length=0;
     document.hidden=true;
     document.dispatchEvent({type:'visibilitychange'});

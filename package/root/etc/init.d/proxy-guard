@@ -97,7 +97,7 @@ proxy_guard_apply_running() {
 reload_service() {
     # procd config-change events may arrive after stop. Only an explicit save
     # or start may start a stopped service; a delayed reload must not do so.
-    if service_running; then
+    if [ ! -e /var/run/proxy-guard/stopped ] && service_running instance1; then
         # A running worker re-reads UCI on every tick. Do not hold procd's
         # service lock waiting behind a hung worker: recovery needs that lock.
         proxy_guard_apply_running
@@ -112,13 +112,25 @@ apply_config() {
     [ -n "$pg_current_generation" ] || pg_current_generation=initial
     [ "${1:-}" = "$pg_current_generation" ] || return 0
     [ ! -e /var/run/proxy-guard/removing ] || return 1
-    if service_running; then
-        # A running worker re-reads UCI on every tick. Do not hold procd's
-        # service lock waiting behind a hung worker: recovery needs that lock.
+    if [ ! -e /var/run/proxy-guard/stopped ] && service_running instance1; then
         proxy_guard_apply_running
-    else
-        start
+        return $?
     fi
+    # procd may still report a dying supervisor. Wait under the service
+    # lock for the previous instances to leave before a new registration.
+    pg_attempt=0
+    while [ -e /var/run/proxy-guard/stopped ] && service_running; do
+        pg_attempt=$((pg_attempt + 1))
+        [ "$pg_attempt" -le 60 ] || return 75
+        ucode -e 'sleep(100)' || return 1
+    done
+    start || return 1
+    pg_attempt=0
+    until service_running instance1; do
+        pg_attempt=$((pg_attempt + 1))
+        [ "$pg_attempt" -le 30 ] || return 75
+        ucode -e 'sleep(100)' || return 1
+    done
 }
 
 stop_service() {

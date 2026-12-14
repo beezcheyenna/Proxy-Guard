@@ -242,6 +242,13 @@ check(native.mode({tcp_proxy_way='tproxy'})==nil,'a missing backend option defau
 -- Stock PassWall 25.12.19-r1 on the isolated REDIRECT switch used all three options.
 -- The mode also identifies the running binding while automatic listeners disappear.
 local stock_redirect={use_nft='1',tcp_proxy_way='redirect',ipv6_tproxy='1'}
+check(native.mode({prefer_nft='1'})=='redirect-ipv4','new nft preference')
+check(native.mode({use_nft='0'},'passwall',{record="X=1\nUSE_TABLES='nftables'\n"})=='redirect-ipv4','actual nft wins')
+check(native.mode({prefer_nft='1'},'passwall',{record='USE_TABLES="iptables"'})==nil,'actual legacy backend')
+check(native.mode({},'passwall',{})=='redirect-ipv4','missing runtime keeps independent scope')
+check(native.mode({},'passwall',{record='USE_TABLES=iptables',snapshot=true})=='redirect-ipv4','conflicting snapshot')
+check(not native.backend("USE_TABLES='iptables'\nUSE_TABLES='nftables'"),'ambiguous cache')
+check(not native.backend("USE_TABLES='iptables'; echo no"),'cache is data')
 check(native.mode(stock_redirect)=='redirect-dual','stock nft REDIRECT preserves a dual-stack runtime binding')
 check(native.mode({use_nft='1',tcp_proxy_way='redirect'})=='redirect-ipv4','IPv4 REDIRECT has its own binding')
 check(native.mode({use_nft='1',ipv6_tproxy='1'})==native.mode(stock_redirect),'omitted TCP proxy method defaults to REDIRECT')
