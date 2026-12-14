@@ -412,7 +412,7 @@ local function table_state(stamp,include_global)
         end
         if s then
             if s.name=='healthy_ifaces' or s.name=='healthy_times' or s.name=='service_ifaces' or
-                s.name=='heartbeat_ifaces' or s.name=='api_blocks' then s.elem=nil end
+                s.name=='hold_open_ifaces' or s.name=='heartbeat_ifaces' or s.name=='api_blocks' then s.elem=nil end
             stable(s)
             if s.elem then
                 local order={}
@@ -423,7 +423,10 @@ local function table_state(stamp,include_global)
         end
     end
     -- Compare every installed set, ordered rule expression and hook, excluding
-    -- only kernel-assigned handles, counters and the deliberately dynamic lease.
+    -- kernel handles, counters, short-lived permits and the independent
+    -- bounded-hold safety valve. The fast watcher owns those dynamic elements;
+    -- treating them as policy damage would reinstall the policy and invalidate
+    -- the native path audit on every safety-valve refresh.
     -- The baseline is captured immediately after our atomic installation and
     -- tied to the validated config, actual devices and plugin version.
     if not objects.table or global and (not main or main_instance and instance~=main_instance) then

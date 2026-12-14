@@ -109,4 +109,32 @@ state=sample()
 check(state.complete and state.path_tracked,'handle-less nft still requires a verified private table')
 reset(document({main}),flows,owned)
 check(not sample().complete,'handle-less storage cannot authorize a missing table')
+
+-- The fast watcher owns short-lived permits and the bounded-hold safety valve.
+-- Their elements must not look like policy damage and trigger a reinstall that
+-- also changes the native path-audit epoch.
+local dynamic_sets={'healthy_ifaces','service_ifaces','hold_open_ifaces','heartbeat_ifaces','api_blocks'}
+local all_sets={'interfaces'}
+for _,name in ipairs(dynamic_sets) do all_sets[#all_sets+1]=name end
+local function set_document(active)
+    local rows={meta,main}
+    for _,name in ipairs(all_sets) do
+        local set={family='inet',table='proxy_guard',name=name,type='ifname'}
+        if name==active then set.elem={{val='br-lan'}} end
+        rows[#rows+1]={set=set}
+    end
+    return document(rows)
+end
+reset(inventory,flows,set_document(nil))
+local dynamic_base=sample()
+check(not dynamic_base.error,'dynamic-set fixture is readable')
+policy={stamp='config',signature=dynamic_base.signature,instance=17,epoch='fixture-epoch',path_instance=29}
+persist()
+for _,name in ipairs(dynamic_sets) do
+    reset(inventory,flows,set_document(name))
+    state=sample()
+    check(state.complete,name..' runtime elements do not invalidate the installed policy')
+end
+reset(inventory,flows,set_document('interfaces'))
+check(not sample().complete,'a static interface-set element still invalidates the installed policy')
 print('PASS '..cases..' scoped live firewall inventory assertions')
