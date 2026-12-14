@@ -54,4 +54,8 @@ assert(disabled.hold_seconds==300,'default hold duration reaches the fast watche
 local explicit=published({enabled='1',mode='monitor',fast_hold_enabled='0',fast_hold_seconds='45'})
 assert(explicit.hold_enabled==false,'explicit opt-out is preserved')
 assert(explicit.hold_seconds==45,'duration remains published while disabled')
-print('PASS 6 fast-config publish wiring assertions')
+local base=core.config({enabled='1',mode='guard',fast_hold_enabled='0',fast_hold_seconds='300'})
+local tuned=core.config({enabled='1',mode='guard',fast_hold_enabled='1',fast_hold_seconds='37'})
+assert(worker.policy_stamp(base,{})==worker.policy_stamp(tuned,{}),
+    'bounded-hold tuning does not replace the firewall policy')
+print('PASS 7 fast-config publish wiring assertions')

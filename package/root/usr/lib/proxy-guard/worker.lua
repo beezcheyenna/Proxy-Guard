@@ -211,7 +211,10 @@ end
 local function policy_stamp(c,devices)
     local ingress={}
     for name,d in pairs(devices) do ingress[name]={kind=d.kind,index=d.index,pending=d.pending,bridge_filter_mac=d.bridge_filter_mac} end
-    local policy={version=core.VERSION,schema=2,devices=ingress}
+    -- schema 3 adds the persistent hold-open set to the installed policy.
+    -- Force one policy replacement on upgrade so an older live table cannot
+    -- silently lack the set; observation-only hold tuning must not do so.
+    local policy={version=core.VERSION,schema=3,devices=ingress}
     if c.passwall_path then policy.passwall_path_schema=1 end
     -- Settings that only govern observation must not reset packet permits.
     local observation_only={debug=true,log_kib=true,resource_monitor=true,
