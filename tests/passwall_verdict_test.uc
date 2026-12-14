@@ -115,6 +115,39 @@ let m=translate(mixed,[4]);check(length(keys(m.sets))==2,'opposite preservation 
 let s={elem:[{elem:{val:'10.77.0.1',expires:4,timeout:60}},{elem:{val:'10.77.0.2',expires:1}},{elem:{val:'10.77.0.3',timeout:60}}]};
 check(length(elements(s,1,true))==1 && elements(s,1,true)[0].elem.timeout==3,'allow never extends source expiry');
 check(length(elements(s,10,false))==3,'uncertain denial stays closed');
+function custom_fixture(chain_rules) {
+    let rows=fixture();
+    push(rows,chain('PSW_RUSTDESK'));
+    let selector=[cond('104.250.122.240'),
+        {match:{op:'==',left:{payload:{protocol:'tcp',field:'dport'}},right:{set:[21115,21116]}}},
+        {counter:null},{jump:{target:'PSW_RUSTDESK'}}];
+    splice(rows,0,0,row('PSW_MANGLE',selector));
+    for (let expr in chain_rules) push(rows,row('PSW_RUSTDESK',expr));
+    return rows;
+}
+let custom=custom_fixture([[{jump:{target:'PSW_RULE'}}],
+    [{match:{op:'==',left:{payload:{protocol:'tcp',field:'protocol'}},right:'tcp'}},
+     {match:{op:'==',left:{meta:{key:'mark'}},right:1}},{tproxy:{port:1041}},{accept:null}]]);
+let cp=translate(custom,[4]);
+let custom_rules=[];
+for (let r in cp.rules.split4) {
+    let matched=false;
+    for (let e in r.expr) if (e.match && e.match.right=='104.250.122.240') matched=true;
+    if (matched) push(custom_rules,r);
+}
+check(length(custom_rules)==2,'a custom proxy-only jump expands every matching branch');
+for (let r in custom_rules) check('drop' in r.expr[length(r.expr)-1],'custom jump verdicts may only strengthen forwarding denial');
+check(length(keys(cp.sets))==1 && 'accept' in cp.rules.split4[length(cp.rules.split4)-1].expr[length(cp.rules.split4[length(cp.rules.split4)-1].expr)-1],
+    'stock decisions after a custom jump remain reachable and layered');
+function rejects_custom(rows) {
+    let rejected=false;try {translate(rows,[4]);} catch(e) {rejected=true;}
+    return rejected;
+}
+check(rejects_custom(custom_fixture([[{return:null}]])),'a custom chain may not return past the proxy decision');
+check(rejects_custom(custom_fixture([[{accept:null}]])),'a custom chain may not add a direct verdict');
+check(rejects_custom(custom_fixture([[{jump:{target:'PSW_RUSTDESK'}}]])),'a cyclic custom chain stays closed');
+let missing_custom=filter(custom_fixture([[{jump:{target:'PSW_RULE'}}]]),r=>!r.chain || r.chain.name!='PSW_RUSTDESK');
+check(rejects_custom(missing_custom),'a jump to a missing custom chain stays closed');
 let bad=fixture();push(bad,row('PSW_MANGLE',[{jump:{target:'unrecognized'}}]));
 for (let sample in [filter(fixture(),r=>!r.chain || r.chain.name!='mangle_prerouting'),
     bad]) {

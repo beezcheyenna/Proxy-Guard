@@ -30,6 +30,14 @@ check(!dispatch_matches(orig,text(new4,replace(new6,'return','drop')),'dual',wan
 check(!dispatch_matches(orig,text(new4,replace(new6,'WAN6_IP_RETURN','other')),'dual',wan),'stock comment remains part of identity');
 check(!dispatch_matches(orig,text(new4+'\n'+new4,new6),'dual',wan),'number of rules remains part of identity');
 check(!dispatch_matches(text(old4+'\nreturn',old6),text('return\n'+new4,new6),'dual',wan),'rule order remains part of identity');
+let custom_tcp='ip daddr 104.250.122.240 tcp dport { 21115, 21116 } counter jump PSW_RUSTDESK comment "rustdesk-proxy-tcp"';
+let custom_udp='ip daddr 104.250.122.240 udp dport 21116 counter jump PSW_RUSTDESK';
+check(dispatch_matches(orig,text(custom_tcp+'\n'+custom_udp+'\n'+new4,new6),'dual',wan),'custom proxy-only chain jumps may be inserted in legacy mangle chains');
+check(dispatch_matches(orig,text(new4,custom_tcp+'\n'+new6),'dual',wan),'custom jumps are accepted in the IPv6 mangle chain too');
+check(!dispatch_matches(orig,text('ip daddr 198.51.100.1 counter return\n'+new4,new6),'dual',wan),'raw direct rules may not be inserted');
+check(!dispatch_matches(orig,text('meta mark set 1\n'+new4,new6),'dual',wan),'untranslatable extra rules may not be inserted');
+let base_extra=replace(orig,'chain mangle_prerouting {\n','chain mangle_prerouting {\n'+custom_tcp+'\n');
+check(!dispatch_matches(orig,base_extra,'dual',wan),'custom jumps may not alter the base mangle hook');
 let table='proxy_guard_path';
 function kernel_rule(f) {
     let v4=f==4;

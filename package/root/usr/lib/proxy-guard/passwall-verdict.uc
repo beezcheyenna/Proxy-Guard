@@ -66,6 +66,82 @@ function verify_redirect_hooks(rules, dual) {
     }
     if (!nat || !udp || (dual && !v6)) die('incomplete PassWall REDIRECT dispatch');
 }
+let stock_passwall_chains=['dstnat','mangle_prerouting','mangle_output','nat_output','PSW_DIVERT','PSW_DNS','PSW_RULE','PSW_MANGLE','PSW_OUTPUT_MANGLE','PSW_MANGLE_V6','PSW_OUTPUT_MANGLE_V6','PSW_NAT','PSW_ICMP_REDIRECT','PSW2_DNS','PSW2_RULE','PSW2_MANGLE','PSW2_MANGLE_V6','PSW2_NAT'];
+
+// A local PassWall hook may insert a jump to a PSW_* helper chain. Inline it
+// only when the chain is defined, acyclic, and can add proxy verdicts only.
+function find_custom_jump(expr,chains) {
+    for (let i=0;i<length(expr);i++) {
+        let e=expr[i];
+        if (!(e.jump && e.jump.target)) continue;
+        let target=e.jump.target;
+        if (match(target,/^PSW_[A-Za-z0-9_]+$/) && index(stock_passwall_chains,target)<0) {
+            if (!chains[target]) die('missing custom PassWall chain');
+            return {target,index:i};
+        }
+        return null;
+    }
+    return null;
+}
+function custom_rule_safe(expr) {
+    let verdict=false, proxy_accept=false;
+    for (let e in expr) {
+        if ('counter' in e) continue;
+        if (verdict) {
+            if (proxy_accept && 'accept' in e) { proxy_accept=false;continue; }
+            die('unexpected expression after custom PassWall verdict');
+        }
+        if (e.match) continue;
+        if (e.jump && e.jump.target=='PSW_RULE') { verdict=true;continue; }
+        if ('drop' in e || 'reject' in e) { verdict=true;continue; }
+        if (e.tproxy || e.redirect) { verdict=true;proxy_accept=true;continue; }
+        if ('return' in e || 'accept' in e) die('custom PassWall direct verdict is not supported');
+        die('unrecognized custom PassWall action');
+    }
+}
+function flatten_target(rules,chains,target,prefix,stack,depth,out) {
+    if (stack[target] || depth>8) die('cyclic custom PassWall chain');
+    let next_stack={};
+    for (let name in stack) next_stack[name]=true;
+    next_stack[target]=true;
+    for (let rule in rules[target] || []) {
+        let expr=rule.expr || [];
+        let jump=find_custom_jump(expr,chains);
+        if (jump) {
+            for (let i=0;i<length(expr);i++) {
+                if (i==jump.index || 'counter' in expr[i]) continue;
+                if (i>jump.index || !('match' in expr[i])) die('unsupported custom PassWall jump');
+            }
+            let nested=[];
+            for (let m in prefix) push(nested,m);
+            for (let i=0;i<jump.index;i++) if ('match' in expr[i]) push(nested,expr[i]);
+            flatten_target(rules,chains,jump.target,nested,next_stack,depth+1,out);
+            continue;
+        }
+        custom_rule_safe(expr);
+        let combined=[];
+        for (let m in prefix) push(combined,m);
+        for (let e in expr) if (!('counter' in e)) push(combined,e);
+        push(out,{family:'inet',table:'passwall',chain:target,expr:combined});
+    }
+}
+function flatten_chain(rules,chains,chain) {
+    let out=[];
+    for (let rule in rules[chain] || []) {
+        let expr=rule.expr || [];
+        let jump=find_custom_jump(expr,chains);
+        if (!jump) { push(out,rule);continue; }
+        for (let i=0;i<length(expr);i++) {
+            if (i==jump.index || 'counter' in expr[i]) continue;
+            if (i>jump.index || !('match' in expr[i])) die('unsupported custom PassWall jump');
+        }
+        let prefix=[];
+        for (let i=0;i<jump.index;i++) if ('match' in expr[i]) push(prefix,expr[i]);
+        flatten_target(rules,chains,jump.target,prefix,{},0,out);
+    }
+    return out;
+}
+
 export function translate(rows, families, method) {
     if (method!=null && method!='tproxy' && method!='redirect') die('unsupported PassWall transfer method');
     let redirect=method=='redirect';
@@ -99,15 +175,18 @@ export function translate(rows, families, method) {
             for (let e in rule.expr || []) if (e.jump && e.jump.target==chain) entered=true;
         if (f && !nat && (!entered || !length(rules[chain]) || !length(rules.PSW_RULE))) die('missing PassWall family dispatch');
         let translated=[], has_proxy=false, dns_entered=false;
-        for (let rule in rules[chain] || []) {
+        for (let rule in flatten_chain(rules,chains,chain)) {
             // This verified stock jump is emitted in split4 after the DNS
             // decisions, so a NAT return cannot grant anything to UDP.
             let tail=rule.expr[length(rule.expr)-1];
             if (redirect && dns_entry && tail && tail.jump && tail.jump.target=='PSW_NAT') continue;
-            let expr=[], verdict=null;
+            let expr=[], verdict=null, accept_after_proxy=false;
             for (let e in rule.expr) {
                 if ('counter' in e) continue;
-                if (verdict!=null) die('unexpected expression after verdict');
+                if (verdict!=null) {
+                    if (accept_after_proxy && 'accept' in e) { accept_after_proxy=false;continue; }
+                    die('unexpected expression after verdict');
+                }
                 if (e.match) {
                     let m=e.match, left=m.left;
                     // Stock 26.11 exempts established connections' reply direction.
@@ -133,6 +212,7 @@ export function translate(rows, families, method) {
                 else if ('drop' in e || 'reject' in e) verdict='drop';
                 else if ((!nat && e.tproxy) || e.redirect || f && !nat && e.jump && e.jump.target=='PSW_RULE') {
                     verdict='drop';
+                    accept_after_proxy=!!(e.tproxy || e.redirect);
                     if (nat ? e.redirect : e.tproxy) has_proxy=true;
                 } else die('unrecognized PassWall action');
             }

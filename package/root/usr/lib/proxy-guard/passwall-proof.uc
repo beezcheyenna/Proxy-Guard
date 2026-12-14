@@ -35,6 +35,24 @@ function wan_address(line, chain) {
     return value && length(value)==(v4?4:16) ? arrtoip(value) : null;
 }
 
+function same_rule(previous,current,name,local_wan) {
+    if (previous==current) return true;
+    let ip=wan_address(current,name);
+    return ip && wan_address(previous,name) && local_wan(name=='PSW_MANGLE_V6'?6:4,ip);
+}
+function custom_jump(line) {
+    return match(line,/(^| )jump PSW_[A-Za-z0-9_]+( comment "[^"]*")?$/);
+}
+function ordered_dispatch(previous,current,name,local_wan) {
+    let matched=0;
+    for (let line in current) {
+        if (matched<length(previous) && same_rule(previous[matched],line,name,local_wan)) {
+            matched++;continue;
+        }
+        if (!custom_jump(line)) return false;
+    }
+    return matched==length(previous);
+}
 export function dispatch_matches(saved, live, family, local_wan, second) {
     let previous=dispatch(saved,family,second), current=dispatch(live,family,second);
     if (index(['ipv4','dual','redirect-ipv4','redirect-dual'],family)<0) return false;
@@ -47,12 +65,17 @@ export function dispatch_matches(saved, live, family, local_wan, second) {
     for (let name in required) if (!length(previous[name])) return false;
     for (let name,a in previous) {
         let b=current[name];
-        if (!b || length(a)!=length(b)) return false;
-        for (let i=0;i<length(a);i++) {
-            if (a[i]==b[i]) continue;
-            let ip=wan_address(b[i], name);
-            if (!ip || !wan_address(a[i],name) || !local_wan(name=='PSW_MANGLE_V6'?6:4,ip)) return false;
+        if (!b) return false;
+        // Legacy PassWall may have local proxy-only chain jumps inserted after
+        // its stock snapshot. Base hooks and PassWall2 chains stay exact; the
+        // translator validates every inserted jump and its target chain.
+        if (!second && (name=='PSW_MANGLE' || name=='PSW_MANGLE_V6')) {
+            if (!ordered_dispatch(a,b,name,local_wan)) return false;
+            continue;
         }
+        if (length(a)!=length(b)) return false;
+        for (let i=0;i<length(a);i++)
+            if (!same_rule(a[i],b[i],name,local_wan)) return false;
     }
     return true;
 };
