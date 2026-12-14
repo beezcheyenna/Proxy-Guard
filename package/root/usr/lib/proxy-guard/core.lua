@@ -477,6 +477,11 @@ function M.rules(c, devices)
     if c.api_enabled then lines[#lines+1]=' set api_blocks { type ifname; flags timeout; }' end
     if c.passwall_watch then
         lines[#lines+1]=' set service_ifaces { type ifname; flags timeout; timeout '..M.FAST_LEASE_SECONDS..'s; }'
+        -- A bounded-hold release is a probe-gate bypass, not a manual or
+        -- calendar block. It is written only by the fast watcher while
+        -- hold_suspended is set, and has no timeout so a watcher crash
+        -- cannot turn the safety valve back into an unbounded outage.
+        lines[#lines+1]=' set hold_open_ifaces { type ifname; }'
     end
     local function drop(reason)
         return ' counter drop comment "proxy-guard:'..reason..'"'
@@ -525,10 +530,16 @@ function M.rules(c, devices)
     for _,direction in ipairs({{chain='decision',interface='iifname'},{chain='reply_decision',interface='oifname'}}) do
         local name=direction.interface
         lines[#lines+1]=' chain '..direction.chain..' {'
-        if c.passwall_watch then lines[#lines+1]='  '..name..' != @service_ifaces'..drop('services') end
-        if c.heartbeat_enabled then lines[#lines+1]='  '..name..' != @heartbeat_ifaces'..drop('official_https') end
+        -- Intentional API and calendar blocks take precedence over the
+        -- bounded-hold safety valve. The valve bypasses only probe-derived
+        -- service, heartbeat and health permits after the hold limit.
         if c.api_enabled then lines[#lines+1]='  '..name..' @api_blocks'..drop('api') end
         if c.schedule_enabled then lines[#lines+1]='  jump schedule_gate' end
+        if c.passwall_watch then
+            lines[#lines+1]='  '..name..' @hold_open_ifaces return'
+            lines[#lines+1]='  '..name..' != @service_ifaces'..drop('services')
+        end
+        if c.heartbeat_enabled then lines[#lines+1]='  '..name..' != @heartbeat_ifaces'..drop('official_https') end
         lines[#lines+1]='  '..name..' @healthy_ifaces return'
         lines[#lines+1]=' '..drop('permit')
         lines[#lines+1]=' }'
@@ -766,7 +777,7 @@ function M.bootstrap(c,devices)
         if name then
             local definition,items=body:match('^(.-) elements = { (.-) };%s*$')
             out[#out+1]='add set inet proxy_guard '..name..' { '..(definition or body)..' }'
-            if name~='healthy_ifaces' and name~='service_ifaces' and name~='healthy_times' and name~='heartbeat_ifaces' and name~='api_blocks' then
+            if name~='healthy_ifaces' and name~='service_ifaces' and name~='hold_open_ifaces' and name~='healthy_times' and name~='heartbeat_ifaces' and name~='api_blocks' then
                 out[#out+1]='flush set inet proxy_guard '..name
                 if items then out[#out+1]='add element inet proxy_guard '..name..' { '..items..' }' end
             end

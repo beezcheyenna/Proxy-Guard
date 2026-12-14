@@ -62,6 +62,37 @@ export function hold_service_gap(s, up, probe) {
     }
 };
 
+// Build the fast watcher's nft transaction. The hold-open set has no
+// timeout: once the opt-in safety valve opens, a later daemon failure must
+// not silently turn it back into an unbounded outage. A fresh successful
+// probe clears hold_suspended and the next transaction removes the bypass.
+export function gate_script(c, s, allow, lease_seconds, continuous, hold_gate) {
+    let script='flush set inet proxy_guard service_ifaces\n';
+    // Flush on every transaction, including after the option is turned off,
+    // so a previous safety-valve opening cannot survive its configuration.
+    // hold_gate comes from the installed policy, avoiding writes to a set
+    // that an older policy has not created yet.
+    if (hold_gate) {
+        script+='flush set inet proxy_guard hold_open_ifaces\n';
+        if (c.hold_enabled && s.hold_suspended) {
+            let open=[];
+            for (let name in c.interfaces) push(open,sprintf('"%s"',name));
+            if (length(open)) script+='add element inet proxy_guard hold_open_ifaces { '+join(', ',open)+' }\n';
+        }
+    }
+    if (allow) {
+        let names=[], existing=[];
+        for (let name in c.interfaces) {
+            push(names,sprintf('"%s" timeout %ds',name,lease_seconds));
+            if (continuous) push(existing,sprintf('"%s"',name));
+        }
+        if (continuous) script='delete element inet proxy_guard service_ifaces { '+
+            join(', ',existing)+' }\n'+script;
+        script+='add element inet proxy_guard service_ifaces { '+join(', ',names)+' }\n';
+    }
+    return script;
+};
+
 export function step(c, old, o) {
     let release_marker = number(o.schedule_release) && o.schedule_release > 0 ? o.schedule_release : 0;
     let stamp_changed = old && old.stamp != c.stamp;
@@ -161,7 +192,11 @@ export function step(c, old, o) {
     // successful probe proves the path is usable again. Otherwise the next
     // failure would immediately re-block and defeat the limit.
     let suspended = s.hold_suspended == true;
-    if (suspended && o.probe_ok == true && o.network_healthy != false && o.stale != true) {
+    // Re-arm only on a result first observed after the safety valve opened.
+    // A success left over from before the hold must not remove the bypass.
+    if (suspended && fresh_probe && o.probe_started >= s.probe_after &&
+        o.probe >= s.probe_after && o.probe_ok == true &&
+        o.network_healthy != false && o.stale != true) {
         suspended = false; s.hold_suspended = false;
         s.phase = 'sensitive'; s.stable_since = o.up; s.stable_since_uptime = o.up;
         s.probe_after = o.up; s.probe_floor = o.probe; s.notice = 'restored';

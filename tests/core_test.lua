@@ -133,6 +133,31 @@ check(rules:find('priority %-310')~=nil,'before conntrack/TPROXY')
 check(not rules:find('masquerade') and not rules:find('snat'),'no NAT changes')
 check(not rules:find('flush ruleset'),'never flush global firewall')
 check(core.lease(c,false)=='flush set inet proxy_guard healthy_ifaces\nflush set inet proxy_guard healthy_times\n','block only own permit sets')
+local hold=core.config({enabled='1',mode='guard',passwall_watch='1',fast_hold_enabled='1',
+    api_enabled='1',heartbeat_enabled='1',schedule_enabled='1',schedule_start='05:59:55',
+    schedule_end='06:01:00',schedule_repeat='daily',schedule_utc_offset='+08:00'})
+local hold_devices={['br-lan']={mac='02:00:00:00:00:02'}}
+local hold_rules=core.rules(hold,hold_devices)
+check(hold_rules:find('set hold_open_ifaces { type ifname; }',1,true)~=nil,
+    'bounded hold has a dedicated persistent probe-gate bypass set')
+local function rule_pos(text) return hold_rules:find(text,1,true) end
+local api_rule=rule_pos('iifname @api_blocks')
+local schedule_rule=rule_pos('jump schedule_gate')
+local open_rule=rule_pos('iifname @hold_open_ifaces return')
+local service_rule=rule_pos('iifname != @service_ifaces')
+local heartbeat_rule=rule_pos('iifname != @heartbeat_ifaces')
+local healthy_rule=rule_pos('iifname @healthy_ifaces return')
+check(api_rule and schedule_rule and open_rule and service_rule and heartbeat_rule and healthy_rule and
+    api_rule<open_rule and schedule_rule<open_rule and open_rule<service_rule and
+    open_rule<heartbeat_rule and open_rule<healthy_rule,
+    'hold-open bypasses only probe gates, after API and scheduled blocks')
+check(hold_rules:find('oifname @hold_open_ifaces return',1,true)~=nil,
+    'reply path has the same bounded-hold release')
+local hold_bootstrap=core.bootstrap(hold,hold_devices)
+check(hold_bootstrap:find('add set inet proxy_guard hold_open_ifaces { type ifname; }',1,true)~=nil,
+    'policy bootstrap installs the hold-open set')
+check(not hold_bootstrap:find('flush set inet proxy_guard hold_open_ifaces',1,true),
+    'policy refresh preserves the active safety valve')
 local command=core.probe_command(c,c.targets[1])
 check(command:find('socks5h://127.0.0.1:1070',1,true)~=nil,'remote DNS via SOCKS')
 check(command:find('--noproxy',1,true)~=nil and not command:find('--insecure',1,true),'proxy/TLS mandatory')

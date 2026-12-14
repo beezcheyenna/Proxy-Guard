@@ -217,7 +217,8 @@ local function policy_stamp(c,devices)
     local observation_only={debug=true,log_kib=true,resource_monitor=true,
         diagnostics_enabled=true,diagnostics_interval=true,diagnostics_ttl=true,ipv6_scope_mode=true}
     for _,key in ipairs({'interval','web_sensitive_interval','public_hb_interval','public_hb_sensitive_interval',
-        'sensitive_interval','heartbeat_lease','lease_seconds','probe_budget','api_default_seconds','api_max_seconds'}) do
+        'sensitive_interval','heartbeat_lease','lease_seconds','probe_budget','api_default_seconds','api_max_seconds',
+        'fast_hold_enabled','fast_hold_seconds'}) do
         observation_only[key]=true
     end
     for k,v in pairs(c) do

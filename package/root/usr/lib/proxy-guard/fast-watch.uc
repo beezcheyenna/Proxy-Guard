@@ -1,8 +1,9 @@
 // Independent of the slow probe lock: process exits must be noticed while
-// curl is still waiting. This worker can only renew its own short-lived gate.
+// curl is still waiting. Its ordinary service permit is short-lived; the
+// opt-in bounded hold can also open the dedicated probe-gate bypass.
 import { open, readfile, lstat, rename, unlink } from 'fs';
 import { observe_passwall_lock } from './passwall-lock.uc';
-import { heartbeat_renewal, hold_service_gap, step } from './fast-state.uc';
+import { gate_script, heartbeat_renewal, hold_service_gap, step } from './fast-state.uc';
 import { poll as poll_log } from './passwall-log.uc';
 import { heartbeat_gate_remaining, service_gate_remaining, services, recovery_readiness } from './services.uc';
 
@@ -131,7 +132,7 @@ function verify_heartbeat_renewal(c, snapshot, previous, control) {
     return verified;
 };
 
-let cleared_stamp,gate_until=0,gate_epoch,clock_offset,clock_revoke;
+let cleared_stamp,gate_until=0,gate_epoch,clock_offset,clock_revoke,safety_written=null;
 // Resolve only a delayed, previously open tick. The last successful write by
 // this process and the kernel must both still cover every protected interface.
 function verify_service_gap(c,snapshot,control,epoch,observed) {
@@ -311,29 +312,33 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
             trigger_event:log_cursor && log_cursor.trigger_kind,trigger_time:log_cursor && log_cursor.trigger_time,
             checked_at:log_cursor && log_cursor.checked_at, clock_error:log_cursor && log_cursor.clock_error == true,
             interval:c.log_interval};
-        if (stale) state.holding = true;
+        if (stale && !state.hold_suspended) state.holding = true;
         // A path audit independently closes this gate until a new network
         // result qualifies the verified rules, without inventing a service fault.
         let allow = !state.holding && !snapshot.passwall_path_pending && snapshot.passwall_probe_after==null;
+        let safety = c.hold_enabled==true && state.hold_suspended==true;
+        let gate_open=allow || safety;
+        let safety_change=safety_written==null || safety!=safety_written;
         if (epoch!=gate_epoch) {
-            gate_epoch=epoch;gate_until=0;state.gate_ok=null;state.lease_write=null;
+            gate_epoch=epoch;gate_until=0;state.gate_ok=null;state.lease_write=null;safety_written=null;
         }
         state.gate_pending=null;
         let lease_seconds=c.service_lease_seconds || 4;
         let lease_ms=lease_seconds*1000;
         // Keep roughly three watch cycles for a renewal. A detected outage
         // still revokes on the next poll, independently of this fallback TTL.
-        let refresh=allow && (observed.service_gate_until!=null || gate_until-monotonic_ms()<=lease_ms/2);
-        let revoke=!allow && cleared_stamp!=epoch;
-        if (c.mode=='guard' && c.services_watch!=false && (refresh || revoke)) {
+        let refresh=gate_open && (observed.service_gate_until!=null || gate_until-monotonic_ms()<=lease_ms/2);
+        let revoke=!gate_open && cleared_stamp!=epoch;
+        if (c.mode=='guard' && c.services_watch!=false && (refresh || revoke || safety_change)) {
             // Publish the pending intent before any grant. The outcome of
             // the previous attempt remains available until this one ends.
-            state.gate_pending=allow ? 'renew' : 'revoke';
+            state.gate_pending=gate_open ? 'renew' : 'revoke';
             state.gate_busy=false;
             write(run+'/fast.json',sprintf('%J\n',state));
             let attempt=monotonic_ms();
-            // Only the service gate is ours. A shared lock excludes fw4 and
-            // policy replacements while allowing the independent heartbeat.
+            // The service gate and bounded-hold bypass are ours. A shared
+            // lock excludes fw4 and policy replacements while allowing the
+            // independent heartbeat.
             // Retry short exclusive operations without extending the lease.
             let deadline = attempt + 320;
             let acquired = firewall_lock.lock('sn');
@@ -348,12 +353,14 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
             retry = !acquired;
             if (acquired) {
                 let policy = read_json(run + '/firewall.json');
+                let hold_gate=policy && type(policy.definition)=='string' &&
+                    index(policy.definition,'hold_open_ifaces')>=0;
                 if (policy && policy.stamp==c.stamp && policy.epoch==c.policy_epoch &&
                     (observed.service_gate_until==null || policy.instance==c.policy_instance) && snapshot.control_generation==control &&
                     control == trim(readfile(run + '/control-generation') || 'initial') &&
                     readfile(run + '/stopped') == null && readfile(run + '/removing') == null &&
                     readfile(run + '/update-guard.active') == null) {
-                    if (allow && (readfile(run + '/recovery-hold.json') != null ||
+                    if (allow && !state.hold_suspended && (readfile(run + '/recovery-hold.json') != null ||
                         clock(true)[0] - snapshot.updated_uptime > c.probe_freshness)) {
                         if (observed.service_gate_until!=null) hold_service_gap(state,clock(true)[0],observed.probe);
                         allow = false;
@@ -364,20 +371,8 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
                         hold_service_gap(state,clock(true)[0],observed.probe);
                         allow=false;continuous=false;
                     }
-                    let script = 'flush set inet proxy_guard service_ifaces\n';
-                    if (allow) {
-                        let names = [], existing=[];
-                        for (let name in c.interfaces) {
-                            push(names,sprintf('"%s" timeout %ds',name,lease_seconds));
-                            if (continuous) push(existing,sprintf('"%s"',name));
-                        }
-                        // A vanished element must fail the whole renewal, including
-                        // the following additions, even if it expired after the read.
-                        if (continuous) script='delete element inet proxy_guard service_ifaces { '+
-                            join(', ',existing)+' }\n'+script;
-                        script += 'add element inet proxy_guard service_ifaces { ' + join(', ', names) + ' }\n';
-                    }
-                    write(run + '/fast-transaction.nft', script);
+                    gate_open=allow || safety;
+                    write(run + '/fast-transaction.nft', gate_script(c,state,allow,lease_seconds,continuous,hold_gate));
                     let at=monotonic_ms();
                     state.gate_ok=system(['nft','-f',run+'/fast-transaction.nft'])==0;
                     if (continuous && !state.gate_ok) {
@@ -387,8 +382,11 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
                         state.gate_ok=system(['nft','-f',run+'/fast-transaction.nft'])==0;
                         gate_until=0;
                     }
-                    result=state.gate_ok ? (allow ? 'applied' : 'revoked') : 'failed';
-                    if (state.gate_ok) gate_until=allow ? at+lease_ms : 0;
+                    result=state.gate_ok ? (gate_open ? 'applied' : 'revoked') : 'failed';
+                    if (state.gate_ok) {
+                        gate_until=gate_open ? at+lease_ms : 0;
+                        safety_written=safety;
+                    }
                     unlink(run+'/fast-transaction.nft');
                 }
                 firewall_lock.lock('u');
@@ -401,8 +399,8 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
             }
             state.gate_pending=null;
             state.lease_write={checked_at:time(),result,lock_wait_ms:lock_wait,
-                attempt_ms:monotonic_ms()-attempt,revocation:!allow};
-            cleared_stamp=!allow && state.gate_ok ? epoch : null;
+                attempt_ms:monotonic_ms()-attempt,revocation:!gate_open};
+            cleared_stamp=!gate_open && state.gate_ok ? epoch : null;
         }
         else if (c.mode != 'guard' || c.services_watch == false) cleared_stamp = null;
         try { event(state,c); }
