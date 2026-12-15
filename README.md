@@ -22,22 +22,30 @@ Proxy-Guard-Enhanced adds bounded holds and a leased direct-only path for those 
 - **Upgrade cleanly.** Policy schema 4 and PassWall path schema 2 protect the new chains and sets during package upgrades, and the proof checks accept proxy-only local PassWall jumps.
 - **Build safe IPKs.** Text package files are normalized to LF so an OpenWrt `fw4` include cannot fail from CRLF line endings.
 
-## Upstream vs Proxy-Guard-Enhanced
+## Feature difference: upstream vs Proxy-Guard-Enhanced
 
-| Capability | Main Proxy Guard 1.0.2 | Proxy-Guard-Enhanced | What changes for you |
+Every feature in this table exists only in Proxy-Guard-Enhanced. The main Proxy Guard 1.0.2 release does not include any of them.
+
+| Feature | Main Proxy Guard 1.0.2 | Proxy-Guard-Enhanced | What it does |
 |---|---|---|---|
-| Maximum recovery hold | No configurable limit | Opt-in `fast_hold_enabled` + `fast_hold_seconds` (default 300s, range 10-86400s) | A stuck recovery releases traffic at the limit until a fresh probe succeeds |
-| Direct traffic during a PassWall outage | Blocked with all protected traffic | Opt-in `passwall_direct_hold` with leased `direct_hold_ifaces` | Direct destinations keep working for leased LAN interfaces; proxied and unclassified traffic stay blocked |
-| PassWall stop and restart | Scope token change flushes the split | Separate `pw-native-change` and `pw-scope-change` tokens | The verified split survives unchanged-config PassWall restarts and still fails closed on Guard scope or config edits |
-| Upgrade and policy compatibility | Hold-open policy is outside the installed schema | Policy schema 4 and PassWall path schema 2, upgrade-safe fingerprint, proxy-only local jump proof | Upgrades install the full hold policy once and keep verification strict |
-| Leased interface safety | Not available | `direct_hold_ifaces` in `proxy_guard` and `proxy_guard_path`, renewed on a 6s lease | The direct path expires automatically if the guard stops renewing it |
-| UI and translations | No direct-hold control | LuCI checkbox, config schema, defaults, and en/fa/ja/ru/zh-cn strings | Enable or disable the feature from the Proxy Guard overview |
-| Build reliability | Uses checkout line endings | `tools/build_ipk.py` normalizes text payloads to LF; `tools/build_local.py` builds from precompiled catalogs | Text payloads stay LF, so the firewall include does not fail from CRLF line endings |
-| Tests | Upstream test suite | Added bounded-hold, direct-hold, scope-preservation, and watcher-ownership tests | See [docs/OUR_CHANGES.md](docs/OUR_CHANGES.md) for the complete test list and router results |
+| Bounded recovery hold (`fast_hold_enabled`) | ❌ No | ✅ Yes | Caps how long a failed proxy can block protected devices. At the limit, traffic is released until a fresh probe succeeds. |
+| Configurable hold limit (`fast_hold_seconds`) | ❌ No | ✅ Yes (default 300s, range 10-86400s) | Sets the maximum hold duration used by the bounded recovery hold. |
+| Direct-only outage hold (`passwall_direct_hold`) | ❌ No | ✅ Yes (opt-in) | Keeps destinations classified as direct reachable during a PassWall outage while proxied and unclassified traffic stay blocked. |
+| Leased interface safety (`direct_hold_ifaces`) | ❌ No | ✅ Yes | Renews a 6-second lease while the guard runs; the direct path expires automatically if the guard stops renewing it. |
+| Verified split preservation across PassWall stop/restart | ❌ No (flushes split) | ✅ Yes | Keeps the verified split across native PassWall table churn when PassWall configuration and Guard scope are unchanged. |
+| Separate native and Guard scope tokens | ❌ No (single scope token) | ✅ Yes (`pw-native-change` + `pw-scope-change`) | PassWall restarts preserve the split; Guard scope and PassWall config edits still fail closed. |
+| Upgrade-safe hold policy | ❌ No | ✅ Yes (policy schema 4, path schema 2) | Installs the full hold policy once on upgrade and keeps hold-open elements out of the policy fingerprint. |
+| Proxy-only local PassWall jump support | ❌ No | ✅ Yes | Proof and verdict checks accept proxy-only local PassWall jumps. |
+| LuCI control, config schema, defaults, and translations | ❌ No | ✅ Yes (en/fa/ja/ru/zh-cn) | Enables and documents the direct-hold option in the Proxy Guard overview. |
+| LF-normalized IPK text payloads | ❌ No (uses checkout line endings) | ✅ Yes | Prevents CRLF line endings from breaking the `fw4` include on OpenWrt. |
+| Local build helper (`tools/build_local.py`) | ❌ No | ✅ Yes | Builds an IPK from the precompiled translation catalogs. |
+| Added hold, scope, and watcher tests | ❌ No (upstream suite only) | ✅ Yes | Covers bounded hold, direct hold, split preservation, and watcher ownership. |
+
+See [docs/OUR_CHANGES.md](docs/OUR_CHANGES.md) for the complete test list and router verification results.
 
 ## Quick start
 
-1. Follow the upstream [installation guide](docs/USAGE.en.md) for IPK or APK setup.
+1. Download the latest IPK from [GitHub Releases](https://github.com/xenstar/Proxy-Guard-Enhanced/releases) or follow the [installation guide](docs/USAGE.en.md).
 2. Open **Services > Proxy Guard** in LuCI and finish the wizard.
 3. Enable the features you need:
    - `fast_hold_enabled` and `fast_hold_seconds` to cap a long hold.
