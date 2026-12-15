@@ -1,24 +1,24 @@
-# Proxy-Guard-Enhanced (our fork)
+# OpenWrt Proxy Guard Enhanced
 
-This document records the changes maintained in the fork
-[`xenstar/Proxy-Guard-Enhanced`](https://github.com/xenstar/Proxy-Guard-Enhanced)
+This document records the changes maintained in
+[OpenWrt Proxy Guard Enhanced](https://github.com/xenstar/OpenWrt-Proxy-Guard-Enhanced)
 on branch `fix/bounded-hold`. It is separate from the upstream documentation
-so future upstream syncs can see exactly what this fork adds.
+so future upstream syncs can see exactly what this release adds.
 
 - **Upstream base:** `beezcheyenna/Proxy-Guard` at `7c61bc0` (Proxy Guard 1.0.2)
-- **Fork:** `xenstar/Proxy-Guard-Enhanced` (renamed from `xenstar/Proxy-Guard`)
+- **Repository:** `xenstar/OpenWrt-Proxy-Guard-Enhanced`
 - **Branch:** `fix/bounded-hold`
 - **Last updated:** 2026-12-16
 
 ## The problem this fork solves
 
-Upstream Proxy Guard blocks protected devices when PassWall or PassWall2 fails, which stops direct leaks. During a real outage that also means a stuck recovery can block traffic without a time limit, and stopping PassWall blocks direct sessions such as remote desktop or SSH even when those destinations never needed the proxy. This fork adds opt-in bounded holds, a leased direct-only path during a PassWall hold, and verified split retention across unchanged-config PassWall restarts. Proxied traffic still stays blocked, and configuration or Guard scope edits still fail closed.
+Upstream Proxy Guard blocks protected devices when PassWall or PassWall2 fails, which stops direct leaks. During a real outage that also means a stuck recovery can block traffic without a time limit, and stopping PassWall blocks direct sessions such as remote desktop or SSH even when those destinations never needed the proxy. This version adds opt-in bounded holds, a leased direct-only path during a PassWall hold, and verified split retention across unchanged-config PassWall restarts. Proxied traffic still stays blocked, and configuration or Guard scope edits still fail closed.
 
-## Feature difference: upstream vs Proxy-Guard-Enhanced
+## Feature difference: upstream vs OpenWrt Proxy Guard Enhanced
 
-Every feature in this table exists only in Proxy-Guard-Enhanced. The main Proxy Guard 1.0.2 release does not include any of them.
+Every feature in this table exists only in OpenWrt Proxy Guard Enhanced. The main Proxy Guard 1.0.2 release does not include any of them.
 
-| Feature | Main Proxy Guard 1.0.2 | Proxy-Guard-Enhanced (this fork) | What it does |
+| Feature | Main Proxy Guard 1.0.2 | OpenWrt Proxy Guard Enhanced | What it does |
 |---|---|---|---|
 | Bounded recovery hold (`fast_hold_enabled`) | ❌ No | ✅ Yes | Caps how long a failed proxy can block protected devices; releases traffic at the limit until a fresh probe succeeds. |
 | Configurable hold limit (`fast_hold_seconds`) | ❌ No | ✅ Yes (default 300s, range 10-86400s) | Sets the maximum hold duration for bounded recovery hold. |

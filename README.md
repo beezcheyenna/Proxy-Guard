@@ -2,13 +2,12 @@
 
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="Proxy-Guard-Enhanced banner" width="100%" />
+<img src="docs/assets/banner.svg" alt="OpenWrt Proxy Guard Enhanced banner" width="100%" />
 
-<h1 align="center">Proxy-Guard-Enhanced</h1>
+<h1 align="center">OpenWrt Proxy Guard Enhanced</h1>
 
 A LuCI proxy kill switch for OpenWrt and iStoreOS with bounded holds, direct-only outage recovery, and PassWall-safe split retention.
 
-Built on [Proxy Guard](https://github.com/beezcheyenna/Proxy-Guard) by [@beezcheyenna](https://github.com/beezcheyenna). Original protection model and credit belong to the upstream author.
 
 [![][release-shield]][release-link]
 [![][download-shield]][release-link]
@@ -27,7 +26,7 @@ Built on [Proxy Guard](https://github.com/beezcheyenna/Proxy-Guard) by [@beezche
 #### TOC
 
 - [🎯 The Problem It Solves](#-the-problem-it-solves)
-- [💡 Why Proxy-Guard-Enhanced?](#-why-proxy-guard-enhanced)
+- [💡 Why OpenWrt Proxy Guard Enhanced?](#-why-openwrt-proxy-guard-enhanced)
 - [🧩 Feature Difference](#-feature-difference)
 - [🚀 Quick Start](#-quick-start)
 - [🧪 Verified on the Router](#-verified-on-the-router)
@@ -46,7 +45,7 @@ Proxy Guard blocks internet traffic for selected devices when PassWall or PassWa
 - A recovery that never finishes can leave protected devices blocked indefinitely.
 - Stopping PassWall for maintenance or a node change blocks direct connections such as remote desktop or SSH, even when those destinations never needed the proxy.
 
-Proxy-Guard-Enhanced adds bounded holds and a leased direct-only path for those cases. Proxy and unclassified traffic stay blocked, configuration edits still fail closed, and both new hold options are off by default.
+OpenWrt Proxy Guard Enhanced adds bounded holds and a leased direct-only path for those cases. Proxy and unclassified traffic stay blocked, configuration edits still fail closed, and both new hold options are off by default.
 
 <div align="right">
 
@@ -54,7 +53,7 @@ Proxy-Guard-Enhanced adds bounded holds and a leased direct-only path for those 
 
 </div>
 
-## 💡 Why Proxy-Guard-Enhanced?
+## 💡 Why OpenWrt Proxy Guard Enhanced?
 
 - **🛡️ Keep direct sessions alive during a PassWall outage:** The opt-in `passwall_direct_hold` leases protected LAN interfaces and lets the last verified split pass only destinations classified as direct.
 - **⏱️ Cap how long protection can block:** The opt-in `fast_hold_enabled` and `fast_hold_seconds` settings release the safety valve at the configured limit until a fresh proxy probe passes.
@@ -71,9 +70,9 @@ Proxy-Guard-Enhanced adds bounded holds and a leased direct-only path for those 
 
 ## 🧩 Feature Difference
 
-Every feature in this table exists only in Proxy-Guard-Enhanced. The main Proxy Guard 1.0.2 release does not include any of them.
+Every feature in this table exists only in OpenWrt Proxy Guard Enhanced. The main Proxy Guard 1.0.2 release does not include any of them.
 
-| Feature | Main Proxy Guard 1.0.2 | Proxy-Guard-Enhanced | What it does |
+| Feature | Main Proxy Guard 1.0.2 | OpenWrt Proxy Guard Enhanced | What it does |
 |---|---|---|---|
 | Bounded recovery hold (`fast_hold_enabled`) | ❌ No | ✅ Yes | Caps how long a failed proxy can block protected devices. At the limit, traffic is released until a fresh probe succeeds. |
 | Configurable hold limit (`fast_hold_seconds`) | ❌ No | ✅ Yes (default 300s, range 10-86400s) | Sets the maximum hold duration used by bounded recovery hold. |
@@ -179,9 +178,9 @@ The package is written to `dist/luci-app-proxy-guard_1.0.2-3_all.ipk`.
 
 ## 🤝 Credits
 
-- **[beezcheyenna](https://github.com/beezcheyenna)**: Author of the original [Proxy Guard](https://github.com/beezcheyenna/Proxy-Guard) and its fail-closed protection model. This fork builds on that work and keeps the upstream credit in the repository description, README, and release notes.
-- **[xenstar](https://github.com/xenstar)**: Maintainer of Proxy-Guard-Enhanced.
-- **[Lobe Readme Wizard](https://github.com/lobehub/lobe-readme-wizard)**: Layout inspiration for this README.
+- **[beezcheyenna](https://github.com/beezcheyenna)**: Author of the original [Proxy Guard](https://github.com/beezcheyenna/Proxy-Guard) and its fail-closed protection model.
+- **[xenstar](https://github.com/xenstar)**: Maintainer of OpenWrt Proxy Guard Enhanced.
+
 
 <div align="right">
 
@@ -193,18 +192,17 @@ The package is written to `dist/luci-app-proxy-guard_1.0.2-3_all.ipk`.
 
 [MIT License](LICENSE) | [Third-party notices](docs/THIRD_PARTY_NOTICES.md) | [Disclaimer](docs/DISCLAIMER.en.md) | [Contributing](CONTRIBUTING.md)
 
-> _README layout inspired by Lobe Readme Wizard._
 
 [readme-top]: #readme-top
 [back-to-top]: https://img.shields.io/badge/-BACK_TO_TOP-black?style=flat-square
-[release-shield]: https://img.shields.io/github/v/release/xenstar/Proxy-Guard-Enhanced?label=release&labelColor=black&logo=github&color=369eff&style=flat-square
-[release-link]: https://github.com/xenstar/Proxy-Guard-Enhanced/releases
+[release-shield]: https://img.shields.io/github/v/release/xenstar/OpenWrt-Proxy-Guard-Enhanced?label=release&labelColor=black&logo=github&color=369eff&style=flat-square
+[release-link]: https://github.com/xenstar/OpenWrt-Proxy-Guard-Enhanced/releases
 [download-shield]: https://img.shields.io/badge/IPK-1.0.2--3-22c55e?labelColor=black&logo=openwrt&logoColor=white&style=flat-square
-[stars-shield]: https://img.shields.io/github/stars/xenstar/Proxy-Guard-Enhanced?color=ffcb47&labelColor=black&style=flat-square
-[stars-link]: https://github.com/xenstar/Proxy-Guard-Enhanced/stargazers
-[forks-shield]: https://img.shields.io/github/forks/xenstar/Proxy-Guard-Enhanced?color=8ae8ff&labelColor=black&style=flat-square
-[forks-link]: https://github.com/xenstar/Proxy-Guard-Enhanced/forks
-[license-shield]: https://img.shields.io/github/license/xenstar/Proxy-Guard-Enhanced?color=white&labelColor=black&style=flat-square
-[license-link]: https://github.com/xenstar/Proxy-Guard-Enhanced/blob/main/LICENSE
+[stars-shield]: https://img.shields.io/github/stars/xenstar/OpenWrt-Proxy-Guard-Enhanced?color=ffcb47&labelColor=black&style=flat-square
+[stars-link]: https://github.com/xenstar/OpenWrt-Proxy-Guard-Enhanced/stargazers
+[forks-shield]: https://img.shields.io/github/forks/xenstar/OpenWrt-Proxy-Guard-Enhanced?color=8ae8ff&labelColor=black&style=flat-square
+[forks-link]: https://github.com/xenstar/OpenWrt-Proxy-Guard-Enhanced/forks
+[license-shield]: https://img.shields.io/github/license/xenstar/OpenWrt-Proxy-Guard-Enhanced?color=white&labelColor=black&style=flat-square
+[license-link]: https://github.com/xenstar/OpenWrt-Proxy-Guard-Enhanced/blob/main/LICENSE
 [openwrt-shield]: https://img.shields.io/badge/OpenWrt-23.05%2B-00b5e2?labelColor=black&logo=openwrt&logoColor=white&style=flat-square
 [openwrt-link]: https://openwrt.org/
