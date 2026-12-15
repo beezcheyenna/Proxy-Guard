@@ -10,6 +10,10 @@ so future upstream syncs can see exactly what this fork adds.
 - **Branch:** `fix/bounded-hold`
 - **Last updated:** 2026-12-16
 
+## The problem this fork solves
+
+Upstream Proxy Guard blocks protected devices when PassWall or PassWall2 fails, which stops direct leaks. During a real outage that also means a stuck recovery can block traffic without a time limit, and stopping PassWall blocks direct sessions such as remote desktop or SSH even when those destinations never needed the proxy. This fork adds opt-in bounded holds, a leased direct-only path during a PassWall hold, and verified split retention across unchanged-config PassWall restarts. Proxied traffic still stays blocked, and configuration or Guard scope edits still fail closed.
+
 ## Upstream vs Proxy-Guard-Enhanced at a glance
 
 | Capability | Upstream Proxy Guard 1.0.2 | Proxy-Guard-Enhanced (this fork) |
