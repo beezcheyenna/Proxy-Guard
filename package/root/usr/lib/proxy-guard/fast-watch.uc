@@ -132,7 +132,7 @@ function verify_heartbeat_renewal(c, snapshot, previous, control) {
     return verified;
 };
 
-let cleared_stamp,gate_until=0,gate_epoch,clock_offset,clock_revoke,safety_written=null;
+let cleared_stamp,gate_until=0,direct_hold_until=0,gate_epoch,clock_offset,clock_revoke,safety_written=null;
 // Resolve only a delayed, previously open tick. The last successful write by
 // this process and the kernel must both still cover every protected interface.
 function verify_service_gap(c,snapshot,control,epoch,observed) {
@@ -217,7 +217,7 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
     let retry = false;
     watch_clock(c,snapshot,up,control);
     if (!c || !c.enabled || !snapshot.enabled) {
-        state=null;cleared_stamp=null;gate_until=0;gate_epoch=null;pw_config=null;pw_lock=null;last_binding=null;
+        state=null;cleared_stamp=null;gate_until=0;direct_hold_until=0;gate_epoch=null;pw_config=null;pw_lock=null;last_binding=null;
         log_cursor=null;ready_since=0;log_context=null;log_readiness=null;
         unlink(run + '/fast.json'); unlink(run + '/fast-poll');
     }
@@ -320,7 +320,7 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
         let gate_open=allow || safety;
         let safety_change=safety_written==null || safety!=safety_written;
         if (epoch!=gate_epoch) {
-            gate_epoch=epoch;gate_until=0;state.gate_ok=null;state.lease_write=null;safety_written=null;
+            gate_epoch=epoch;gate_until=0;direct_hold_until=0;state.gate_ok=null;state.lease_write=null;safety_written=null;
         }
         state.gate_pending=null;
         let lease_seconds=c.service_lease_seconds || 4;
@@ -329,7 +329,20 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
         // still revokes on the next poll, independently of this fallback TTL.
         let refresh=gate_open && (observed.service_gate_until!=null || gate_until-monotonic_ms()<=lease_ms/2);
         let revoke=!gate_open && cleared_stamp!=epoch;
-        if (c.mode=='guard' && c.services_watch!=false && (refresh || revoke || safety_change)) {
+        // The direct-only outage hold uses the same short lease as the
+        // ordinary service permit. Renew it while holding (when the normal
+        // gate is closed) and clear it as soon as the hold or option ends.
+        let hint=read_json(run+'/firewall.json');
+        let direct_supported=hint && type(hint.definition)=='string' &&
+            index(hint.definition,'direct_hold_ifaces')>=0;
+        let direct_active=c.direct_hold==true && c.mode=='guard' &&
+            !state.hold_suspended && (state.holding ||
+                snapshot.passwall_path_pending || snapshot.passwall_probe_after!=null);
+        let direct_refresh=direct_supported && direct_active &&
+            direct_hold_until-monotonic_ms()<=lease_ms/2;
+        let direct_release=direct_supported && !direct_active && direct_hold_until>0;
+        if (c.mode=='guard' && c.services_watch!=false &&
+            (refresh || revoke || safety_change || direct_refresh || direct_release)) {
             // Publish the pending intent before any grant. The outcome of
             // the previous attempt remains available until this one ends.
             state.gate_pending=gate_open ? 'renew' : 'revoke';
@@ -355,6 +368,8 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
                 let policy = read_json(run + '/firewall.json');
                 let hold_gate=policy && type(policy.definition)=='string' &&
                     index(policy.definition,'hold_open_ifaces')>=0;
+                let direct_hold_gate=policy && type(policy.definition)=='string' &&
+                    index(policy.definition,'direct_hold_ifaces')>=0;
                 if (policy && policy.stamp==c.stamp && policy.epoch==c.policy_epoch &&
                     (observed.service_gate_until==null || policy.instance==c.policy_instance) && snapshot.control_generation==control &&
                     control == trim(readfile(run + '/control-generation') || 'initial') &&
@@ -372,7 +387,8 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
                         allow=false;continuous=false;
                     }
                     gate_open=allow || safety;
-                    write(run + '/fast-transaction.nft', gate_script(c,state,allow,lease_seconds,continuous,hold_gate));
+                    let direct_armed=c.direct_hold==true && c.mode=='guard' && !gate_open;
+                    write(run + '/fast-transaction.nft', gate_script(c,state,allow,lease_seconds,continuous,hold_gate,direct_hold_gate));
                     let at=monotonic_ms();
                     state.gate_ok=system(['nft','-f',run+'/fast-transaction.nft'])==0;
                     if (continuous && !state.gate_ok) {
@@ -385,8 +401,9 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
                     result=state.gate_ok ? (gate_open ? 'applied' : 'revoked') : 'failed';
                     if (state.gate_ok) {
                         gate_until=gate_open ? at+lease_ms : 0;
+                        direct_hold_until=direct_hold_gate && direct_armed ? at+lease_ms : 0;
                         safety_written=safety;
-                    }
+                    } else if (direct_armed) direct_hold_until=0;
                     unlink(run+'/fast-transaction.nft');
                 }
                 firewall_lock.lock('u');

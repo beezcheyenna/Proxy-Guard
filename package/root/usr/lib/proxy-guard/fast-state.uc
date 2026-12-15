@@ -66,7 +66,7 @@ export function hold_service_gap(s, up, probe) {
 // timeout: once the opt-in safety valve opens, a later daemon failure must
 // not silently turn it back into an unbounded outage. A fresh successful
 // probe clears hold_suspended and the next transaction removes the bypass.
-export function gate_script(c, s, allow, lease_seconds, continuous, hold_gate) {
+export function gate_script(c, s, allow, lease_seconds, continuous, hold_gate, direct_hold_gate) {
     let script='flush set inet proxy_guard service_ifaces\n';
     // Flush on every transaction, including after the option is turned off,
     // so a previous safety-valve opening cannot survive its configuration.
@@ -78,6 +78,26 @@ export function gate_script(c, s, allow, lease_seconds, continuous, hold_gate) {
             let open=[];
             for (let name in c.interfaces) push(open,sprintf('"%s"',name));
             if (length(open)) script+='add element inet proxy_guard hold_open_ifaces { '+join(', ',open)+' }\n';
+        }
+    }
+    if (direct_hold_gate) {
+        // The direct-only hold is a short lease in both tables. A single nft
+        // transaction arms or revokes both copies, so a missing or replaced
+        // path mirror can never leave the main gate open without its verdict
+        // chains.
+        script+='flush set inet proxy_guard direct_hold_ifaces\n';
+        if (c.direct_hold) {
+            script+='flush set inet proxy_guard_path direct_hold_ifaces\n';
+            if (!allow && !s.hold_suspended) {
+                let entries=[];
+                for (let name in c.interfaces)
+                    push(entries,sprintf('"%s" timeout %ds',name,lease_seconds));
+                if (length(entries)) {
+                    let elements=join(', ',entries);
+                    script+='add element inet proxy_guard direct_hold_ifaces { '+elements+' }\n';
+                    script+='add element inet proxy_guard_path direct_hold_ifaces { '+elements+' }\n';
+                }
+            }
         }
     }
     if (allow) {

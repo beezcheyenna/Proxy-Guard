@@ -109,22 +109,29 @@ function stable(value) {
 // Record only the permanent private forwarding hooks and their exact scope.
 // Split chains and their mirrored sets are maintained by a separate writer.
 export function fixed_scope(rows, read_set) {
-    let chain={}, rules={forward:[],gate4:[],gate6:[]}, declared={}, scope={};
+    let chain={}, rules={forward:[],gate4:[],gate6:[],direct_hold:[],hold_gate4:[],hold_gate6:[],hold4:[],hold6:[]},
+        declared={}, scope={};
     for (let item in rows) {
         let c=item.chain, r=item.rule;
         if (item.set && item.set.family=='inet' && item.set.table=='proxy_guard_path') declared[item.set.name]=true;
         if (c && c.family=='inet' && c.table=='proxy_guard_path') {
-            if (c.hook && c.name!='forward') die('unexpected private base hook');
+            if (c.hook && c.name!='forward' && c.name!='direct_hold') die('unexpected private base hook');
             if (c.name in rules) chain[c.name]=stable(c);
         }
         if (r && r.family=='inet' && r.table=='proxy_guard_path' && (r.chain in rules))
             push(rules[r.chain],stable(r));
     }
-    let hook=chain.forward;
+    let hook=chain.forward, hold=chain.direct_hold;
     if (!hook || hook.hook!='forward' || hook.type!='filter' || hook.prio!=-9 ||
         hook.policy!='accept' || !chain.gate4 || !chain.gate6 ||
         !length(rules.forward) || length(rules.gate4)!=4 || length(rules.gate6)!=4)
         die('incomplete private forwarding scope');
+    if (!hold || hold.hook!='prerouting' || hold.type!='filter' || hold.prio!=-160 ||
+        hold.policy!='accept' || !chain.hold_gate4 || !chain.hold_gate6 ||
+        !chain.hold4 || !chain.hold6 || length(rules.hold_gate4)!=1 ||
+        length(rules.hold_gate6)!=1 || length(rules.hold4)!=3 || length(rules.hold6)!=3 ||
+        !length(rules.direct_hold) || !declared.direct_hold_ifaces)
+        die('incomplete private direct-hold scope');
     for (let name in ['sources4','sources6','local4','local6']) {
         if (!declared[name]) die('missing private address scope');
         let s=read_set(name);
@@ -135,7 +142,9 @@ export function fixed_scope(rows, read_set) {
         scope[name]=normalized;
     }
     // Chain declaration order can differ when a native table is restored.
-    return [chain.forward,chain.gate4,chain.gate6,rules.forward,rules.gate4,rules.gate6,scope];
+    return [chain.forward,chain.gate4,chain.gate6,rules.forward,rules.gate4,rules.gate6,scope,
+        chain.direct_hold,chain.hold_gate4,chain.hold_gate6,chain.hold4,chain.hold6,
+        rules.direct_hold,rules.hold_gate4,rules.hold_gate6,rules.hold4,rules.hold6];
 };
 
 // Linux NETLINK_NETFILTER is protocol 12. Its NFTABLES notification

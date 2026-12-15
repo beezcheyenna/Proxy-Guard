@@ -37,6 +37,8 @@ function M.scope(c,devices,reset)
             if #values>0 then cmd('add','element',set,'{ '..table.concat(values,', ')..' }') end
         end
     end
+    cmd('add','set','direct_hold_ifaces','{ type ifname; flags timeout; timeout '..core.FAST_LEASE_SECONDS..'s; }')
+    if reset then cmd('flush','set','direct_hold_ifaces') end
     cmd('add','chain','dns_split')
     if reset then cmd('flush','chain','dns_split') end
     for _,f in ipairs({4,6}) do
@@ -47,9 +49,19 @@ function M.scope(c,devices,reset)
         cmd('add','rule','gate'..f,'jump dns_split')
         cmd('add','rule','gate'..f,'jump split'..f)
         cmd('add','rule','gate'..f,'counter drop comment "proxy-guard:unclassified"')
+        -- Direct-only outage hold: only an interface leased by the fast
+        -- watcher enters the verified split at prerouting, before PassWall.
+        cmd('add','chain','hold'..f);cmd('flush','chain','hold'..f)
+        cmd('add','rule','hold'..f,'ct direction original ct status dnat counter drop comment "proxy-guard:external_dnat"')
+        cmd('add','rule','hold'..f,'jump split'..f)
+        cmd('add','rule','hold'..f,'counter drop comment "proxy-guard:direct_hold_unclassified"')
+        cmd('add','chain','hold_gate'..f);cmd('flush','chain','hold_gate'..f)
+        cmd('add','rule','hold_gate'..f,'iifname @direct_hold_ifaces jump hold'..f)
     end
     cmd('add','chain','forward','{ type filter hook forward priority -9; policy accept; }')
     cmd('flush','chain','forward')
+    cmd('add','chain','direct_hold','{ type filter hook prerouting priority -160; policy accept; }')
+    cmd('flush','chain','direct_hold')
     local dual=c.passwall_path:match('dual$')~=nil
     for _,iface in ipairs(c.interfaces) do
         local d=assert(devices[iface])
@@ -58,8 +70,11 @@ function M.scope(c,devices,reset)
         elseif d.mac or d.pending or d.kind==1 then ingress=ingress..' meta pkttype host' end
         for _,f in ipairs(dual and {4,6} or {4}) do
             local family=f==4 and 'ip' or 'ip6'
-            cmd('add','rule','forward',ingress..' '..family..' saddr @sources'..f..' '..family..
-                ' daddr != @local'..f..' fib daddr type != local meta l4proto { tcp, udp } jump gate'..f)
+            local filter=ingress..' '..family..' saddr @sources'..f..' '..family..
+                ' daddr != @local'..f..' fib daddr type != local meta l4proto { tcp, udp }'
+            cmd('add','rule','forward',filter..' jump gate'..f)
+            cmd('add','rule','direct_hold',filter..' th dport 53 return')
+            cmd('add','rule','direct_hold',filter..' jump hold_gate'..f)
         end
     end
     return table.concat(t,'\n')..'\n'
@@ -112,6 +127,8 @@ function M.sync(c,p,up,command,write)
     end
     local change=fs.readfile(run..'pw-set-change') or ''
     local scope_change=fs.readfile(run..'pw-scope-change') or ''
+    local native_change=fs.readfile(run..'pw-native-change') or ''
+    if native_change~='' then scope_change=scope_change..':'..native_change end
     local identity=#parts==10 and table.concat(parts,':') or ''
     local control=(fs.readfile(run..'control-generation') or 'initial'):match('^%s*(%S+)')
     if not control then return false end

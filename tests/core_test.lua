@@ -60,6 +60,9 @@ check(core.config({passwall_watch='1'}).proxy_client=='passwall','legacy enabled
 check(core.config({passwall_watch='1',proxy_client='auto'}).proxy_client=='auto','explicit automatic selection is preserved')
 check(invalid({proxy_client='openclash;id'}),'client command injection is rejected')
 check(not core.config().passwall_watch,'upgrades do not silently enable PassWall monitoring')
+check(not core.config().passwall_direct_hold,'direct-only outage hold is opt-in')
+check(core.config({passwall_direct_hold='1'}).passwall_direct_hold,'explicit direct-only outage hold is accepted')
+check(invalid({passwall_direct_hold='yes;id'}),'reject malformed direct-hold switch')
 check(not core.config().passwall_log_watch,'upgrades do not silently enable log monitoring')
 check(core.config().passwall_log_interval==1,'default log interval is one second')
 check(core.config({passwall_log_interval='10'}).passwall_log_interval==10,'custom bounded log interval')
@@ -158,6 +161,35 @@ check(hold_bootstrap:find('add set inet proxy_guard hold_open_ifaces { type ifna
     'policy bootstrap installs the hold-open set')
 check(not hold_bootstrap:find('flush set inet proxy_guard hold_open_ifaces',1,true),
     'policy refresh preserves the active safety valve')
+local direct=core.config({enabled='1',mode='guard',passwall_watch='1'})
+direct.passwall_path='dual'
+local direct_rules=core.rules(direct,hold_devices)
+check(direct_rules:find('set direct_hold_ifaces { type ifname; flags timeout; timeout 6s; }',1,true)~=nil,
+    'direct outage hold has a leased interface set')
+local direct_pos=direct_rules:find('iifname @direct_hold_ifaces',1,true)
+local direct_open=direct_rules:find('iifname @hold_open_ifaces return',1,true)
+local direct_service=direct_rules:find('iifname != @service_ifaces',1,true)
+check(direct_pos and direct_service and direct_open and direct_open<direct_pos and direct_pos<direct_service,
+    'direct-hold bypass runs after hold-open and before the service drop')
+local direct_v4=direct_rules:find('meta nfproto ipv4 meta l4proto { tcp, udp } fib daddr type != local th dport != 53',1,true)
+local direct_v6=direct_rules:find('meta nfproto ipv6 meta l4proto { tcp, udp } fib daddr type != local th dport != 53',1,true)
+local direct_reply=direct_rules:find('oifname @direct_hold_ifaces meta nfproto ipv4 meta l4proto { tcp, udp } fib saddr type != local th sport != 53',1,true)
+check(direct_v4 and direct_v6 and direct_reply,'direct-hold bypass covers both families and replies, not local proxy traffic or DNS')
+local direct_single=core.config({enabled='1',mode='guard',passwall_watch='1'})
+direct_single.passwall_path='ipv4'
+local direct_single_rules=core.rules(direct_single,hold_devices)
+check(direct_single_rules:find('meta nfproto ipv4 meta l4proto { tcp, udp } fib daddr type != local th dport != 53',1,true) and
+    not direct_single_rules:find('nfproto ipv6 meta l4proto { tcp, udp } fib daddr type != local th dport != 53',1,true),
+    'IPv4-only PassWall paths never arm the IPv6 direct-hold bypass')
+local direct_other=core.config({enabled='1',mode='guard',passwall_watch='1'})
+local direct_other_rules=core.rules(direct_other,hold_devices)
+check(direct_other_rules:find('set direct_hold_ifaces',1,true)~=nil and
+    not direct_other_rules:find('@direct_hold_ifaces',1,true),
+    'non-PassWall clients retain the inert direct-hold set without any bypass rule')
+local direct_bootstrap=core.bootstrap(direct,hold_devices)
+check(direct_bootstrap:find('add set inet proxy_guard direct_hold_ifaces { type ifname; flags timeout; timeout 6s; }',1,true)~=nil and
+    not direct_bootstrap:find('flush set inet proxy_guard direct_hold_ifaces',1,true),
+    'bootstrap installs but never flushes the leased direct-hold set')
 local command=core.probe_command(c,c.targets[1])
 check(command:find('socks5h://127.0.0.1:1070',1,true)~=nil,'remote DNS via SOCKS')
 check(command:find('--noproxy',1,true)~=nil and not command:find('--insecure',1,true),'proxy/TLS mandatory')

@@ -185,6 +185,9 @@ msgstr "هر سه سرویس متوقف شد"
 msgid "Allow detailed public diagnostics"
 msgstr "اجازهٔ عیب‌یابی تفصیلی سرویس عمومی"
 
+msgid "Allow direct traffic during outage holds"
+msgstr "اجازه ترافیک مستقیم در حین نگه‌داشت قطعی"
+
 msgid "Allowed LAN IPv4 networks"
 msgstr "شبکه‌های IPv4 مجاز در شبکهٔ محلی"
 
@@ -940,6 +943,9 @@ msgstr "تخلیهٔ جریان فعال است؛ مسدودسازی اتصال�
 
 msgid "Follow selected detection mode"
 msgstr "پیروی از حالت بررسی انتخاب‌شده"
+
+msgid "For PassWall and PassWall2 only. While the guard blocks during a client outage or reload, destinations that the verified PassWall split classifies as direct stay reachable. Proxied and unclassified destinations, ICMP, external DNS and local proxy ports stay blocked. Requires service monitoring and disabled flow offloading."
+msgstr "فقط برای PassWall و PassWall2. هنگامی که نگهبان در زمان قطعی یا بارگذاری مجدد کلاینت مسدود می‌کند، مقصدهایی که تفکیک تأییدشده PassWall مستقیم تشخیص می‌دهد در دسترس می‌مانند. مقصدهای پروکسی و طبقه‌بندی‌نشده، ICMP، DNS خارجی و پورت‌های پروکسی محلی مسدود می‌مانند. نیازمند پایش سرویس و غیرفعال بودن بارگذاری جریان‌هاست."
 
 msgid "For a single-device trial, also limit its IPv6 addresses or explicitly empty this list. ::/0 includes all IPv6 sources on the ingress devices."
 msgstr "برای آزمایش یک دستگاه، نشانی‌های IPv6 آن را نیز محدود کنید یا این فهرست را صریحاً خالی بگذارید. ::/0 همهٔ مبدأهای IPv6 رابط‌های ورودی را شامل می‌شود."

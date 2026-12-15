@@ -75,7 +75,7 @@ if (mode == 'disable') {
     let after=tables();
     if (after==null || has(after,'proxy_guard') || has(after,'proxy_guard_update') || has(after,'proxy_guard_path')) exit(1);
     if (stat(marker) && !unlink(marker)) exit(1);
-    for (let file in [scope_base,scope_base+'.new',run+'/pw-scope-repair',run+'/pw-scope-change',run+'/pw-watch-unverified',run+'/pw-watch-socket.json'])
+    for (let file in [scope_base,scope_base+'.new',run+'/pw-scope-repair',run+'/pw-scope-change',run+'/pw-native-change',run+'/pw-watch-unverified',run+'/pw-watch-socket.json'])
         if (stat(file) && !unlink(file)) exit(1);
 }
 else {

@@ -620,4 +620,38 @@ check(index(nohold_script,'flush set inet proxy_guard hold_open_ifaces')>=0 &&
 check(index(old_policy_script,'hold_open_ifaces')<0,
     'an older installed policy is not sent unknown-set commands');
 
+// Direct-only outage hold: leased in both tables, refreshed while holding,
+// cleared whenever the hold or option no longer applies.
+let direct_config={...config(),interfaces:['br-lan','br-guest'],direct_hold:true,hold_enabled:true};
+let direct_holding={holding:true,hold_suspended:false};
+let direct_script=gate_script(direct_config,direct_holding,false,6,false,true,true);
+check(index(direct_script,'flush set inet proxy_guard direct_hold_ifaces')>=0 &&
+    index(direct_script,'flush set inet proxy_guard_path direct_hold_ifaces')>=0,
+    'every direct-hold transaction flushes both tables before leasing');
+check(index(direct_script,'add element inet proxy_guard direct_hold_ifaces { "br-lan" timeout 6s, "br-guest" timeout 6s }')>=0 &&
+    index(direct_script,'add element inet proxy_guard_path direct_hold_ifaces { "br-lan" timeout 6s, "br-guest" timeout 6s }')>=0,
+    'a direct-only hold leases every protected interface in both tables');
+check(index(direct_script,'service_ifaces')>=0 && index(direct_script,'add element inet proxy_guard service_ifaces')<0,
+    'the direct-only lease never restores the ordinary service permit');
+let direct_paused=gate_script(direct_config,{holding:false,hold_suspended:false},true,6,false,true,true);
+check(index(direct_paused,'add element inet proxy_guard direct_hold_ifaces')<0 &&
+    index(direct_paused,'add element inet proxy_guard_path direct_hold_ifaces')<0,
+    'an ordinary service transaction clears both direct-hold sets');
+let direct_path=gate_script(direct_config,{holding:false,hold_suspended:false},false,6,false,true,true);
+check(index(direct_path,'add element inet proxy_guard direct_hold_ifaces')>=0 &&
+    index(direct_path,'add element inet proxy_guard_path direct_hold_ifaces')>=0,
+    'a PassWall path hold arms the direct lease without a service hold');
+let direct_safety=gate_script(direct_config,{holding:true,hold_suspended:true},false,6,false,true,true);
+check(index(direct_safety,'flush set inet proxy_guard direct_hold_ifaces')>=0 &&
+    index(direct_safety,'add element inet proxy_guard direct_hold_ifaces')<0 &&
+    index(direct_safety,'add element inet proxy_guard hold_open_ifaces { "br-lan", "br-guest" }')>=0,
+    'the safety valve clears the direct-only lease before opening hold-open');
+let direct_disabled=gate_script({...direct_config,direct_hold:false},direct_holding,false,6,false,true,true);
+check(index(direct_disabled,'flush set inet proxy_guard direct_hold_ifaces')>=0 &&
+    index(direct_disabled,'proxy_guard_path direct_hold_ifaces')<0,
+    'opting out clears the main lease without touching an unrequested path set');
+let direct_old=gate_script(direct_config,direct_holding,false,6,false,true,false);
+check(index(direct_old,'direct_hold_ifaces')<0,
+    'an older installed policy is not sent unknown direct-hold set commands');
+
 print(sprintf('PASS %d fast state assertions\n',n));

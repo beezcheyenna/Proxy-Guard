@@ -185,6 +185,9 @@ msgstr "3つのサービスがすべて停止"
 msgid "Allow detailed public diagnostics"
 msgstr "詳細な公開診断を許可"
 
+msgid "Allow direct traffic during outage holds"
+msgstr "障害保持中に直接通信を許可"
+
 msgid "Allowed LAN IPv4 networks"
 msgstr "アクセスを許可する LAN IPv4 ネットワーク"
 
@@ -940,6 +943,9 @@ msgstr "フローオフロードが有効なため、既存接続の遮断を保
 
 msgid "Follow selected detection mode"
 msgstr "選択した検査モードに従う"
+
+msgid "For PassWall and PassWall2 only. While the guard blocks during a client outage or reload, destinations that the verified PassWall split classifies as direct stay reachable. Proxied and unclassified destinations, ICMP, external DNS and local proxy ports stay blocked. Requires service monitoring and disabled flow offloading."
+msgstr "PassWall および PassWall2 専用です。クライアントの停止や再読み込み中にガードが遮断している間、検証済みの PassWall 分流で直接通信と判定された宛先のみ接続を維持します。プロキシ・未分類の宛先、ICMP、外部 DNS、ローカルプロキシポートは遮断されたままです。サービスの監視が必要で、フローオフロードは無効にしてください。"
 
 msgid "For a single-device trial, also limit its IPv6 addresses or explicitly empty this list. ::/0 includes all IPv6 sources on the ingress devices."
 msgstr "単一端末の試験では IPv6 アドレスも制限するか、この一覧を明示的に空にしてください。::/0 は受信インターフェースの全 IPv6 送信元を含みます。"

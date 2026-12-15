@@ -214,6 +214,7 @@ function M.config(raw)
         proxy_client = raw.proxy_client or ((raw.passwall_watch=='1' or raw.passwall_watch==true) and 'passwall' or 'auto'),
         client_auto_ports = raw.client_auto_ports == '1' or raw.client_auto_ports == true,
         passwall_watch = raw.passwall_watch == '1' or raw.passwall_watch == true,
+        passwall_direct_hold = raw.passwall_direct_hold == '1' or raw.passwall_direct_hold == true,
         passwall_log_watch = raw.passwall_log_watch == '1' or raw.passwall_log_watch == true,
         passwall_log_interval = number(raw.passwall_log_interval,1,1,10,'运行日志检查间隔'),
         boot_guard = raw.boot_guard == '1' or raw.boot_guard == true,
@@ -249,7 +250,7 @@ function M.config(raw)
     assert(({auto=true,passwall=true,passwall2=true,openclash=true,nikki=true,homeproxy=true})[c.proxy_client],'代理客户端类型无效')
     assert(raw.client_auto_ports==nil or raw.client_auto_ports=='0' or raw.client_auto_ports=='1' or type(raw.client_auto_ports)=='boolean','客户端端口开关无效')
     assert(c.passwall_trigger=='any' or c.passwall_trigger=='all','快速保护触发条件无效')
-    for _,key in ipairs({'passwall_watch','passwall_log_watch','boot_guard','fast_wait_enabled','fast_stable_enabled'}) do
+    for _,key in ipairs({'passwall_watch','passwall_direct_hold','passwall_log_watch','boot_guard','fast_wait_enabled','fast_stable_enabled'}) do
         assert(raw[key]==nil or raw[key]=='0' or raw[key]=='1' or type(raw[key])=='boolean','快速保护开关无效')
     end
     for _,key in ipairs({'self_heal','resource_monitor','udp_check','exit_check','ipv6_protect'}) do
@@ -482,6 +483,9 @@ function M.rules(c, devices)
         -- hold_suspended is set, and has no timeout so a watcher crash
         -- cannot turn the safety valve back into an unbounded outage.
         lines[#lines+1]=' set hold_open_ifaces { type ifname; }'
+        -- A direct-only outage hold is leased by the fast watcher and drives
+        -- the verified PassWall split installed in proxy_guard_path.
+        lines[#lines+1]=' set direct_hold_ifaces { type ifname; flags timeout; timeout '..M.FAST_LEASE_SECONDS..'s; }'
     end
     local function drop(reason)
         return ' counter drop comment "proxy-guard:'..reason..'"'
@@ -537,6 +541,22 @@ function M.rules(c, devices)
         if c.schedule_enabled then lines[#lines+1]='  jump schedule_gate' end
         if c.passwall_watch then
             lines[#lines+1]='  '..name..' @hold_open_ifaces return'
+            if c.passwall_path then
+                -- During an outage hold, TCP/UDP from armed protected
+                -- interfaces is classified by the verified PassWall split in
+                -- proxy_guard_path before PassWall can TPROXY it. Any other
+                -- protocol stays blocked by the ordinary service gate.
+                local holdmatch=name..' @direct_hold_ifaces meta nfproto ipv4 meta l4proto { tcp, udp }'
+                if direction.chain=='decision' then
+                    holdmatch=holdmatch..' fib daddr type != local th dport != 53'
+                else
+                    holdmatch=holdmatch..' fib saddr type != local th sport != 53'
+                end
+                lines[#lines+1]='  '..holdmatch..' return'
+                if c.passwall_path:match('dual$') then
+                    lines[#lines+1]='  '..(holdmatch:gsub('nfproto ipv4','nfproto ipv6'))..' return'
+                end
+            end
             lines[#lines+1]='  '..name..' != @service_ifaces'..drop('services')
         end
         if c.heartbeat_enabled then lines[#lines+1]='  '..name..' != @heartbeat_ifaces'..drop('official_https') end
@@ -777,7 +797,7 @@ function M.bootstrap(c,devices)
         if name then
             local definition,items=body:match('^(.-) elements = { (.-) };%s*$')
             out[#out+1]='add set inet proxy_guard '..name..' { '..(definition or body)..' }'
-            if name~='healthy_ifaces' and name~='service_ifaces' and name~='hold_open_ifaces' and name~='healthy_times' and name~='heartbeat_ifaces' and name~='api_blocks' then
+            if name~='healthy_ifaces' and name~='service_ifaces' and name~='hold_open_ifaces' and name~='direct_hold_ifaces' and name~='healthy_times' and name~='heartbeat_ifaces' and name~='api_blocks' then
                 out[#out+1]='flush set inet proxy_guard '..name
                 if items then out[#out+1]='add element inet proxy_guard '..name..' { '..items..' }' end
             end

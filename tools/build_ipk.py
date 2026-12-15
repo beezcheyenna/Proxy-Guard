@@ -15,6 +15,19 @@ BASE_DEPENDS='luci-base, lua, libuci-lua, luci-lib-jsonc, luci-lib-nixio, rpcd-m
 SPECS=[
  ('luci-app-proxy-guard',VERSION,'package/root',BASE_DEPENDS,['/etc/config/proxy_guard'],'Local proxy fault protection'),
 ]
+BINARY_SUFFIXES={'.lmo','.png','.jpg','.jpeg','.gif','.ico','.gz','.tgz','.zip','.woff','.woff2','.ttf','.otf','.so','.bin'}
+def normalize_payload(key,content):
+    """Force UTF-8 text package payloads to LF regardless of checkout line endings."""
+    if Path(key).suffix.lower() in BINARY_SUFFIXES or b'\x00' in content:
+        return content
+    try:
+        content.decode('utf-8')
+    except UnicodeDecodeError:
+        return content
+    normalized=content.replace(b'\r\n',b'\n').replace(b'\r',b'\n')
+    if b'\r' in normalized:
+        raise SystemExit(f'CR byte remained in text package file: {key}')
+    return normalized
 def tar_gz(files):
     stream=io.BytesIO()
     with tarfile.open(fileobj=stream,mode='w',format=tarfile.GNU_FORMAT) as archive:
@@ -48,7 +61,7 @@ def main():
             key=path.relative_to(root).as_posix()
             mode=0o755 if key.startswith(('etc/init.d/','etc/hotplug.d/','usr/libexec/','www/cgi-bin/')) else 0o644
             if key in ('etc/config/proxy_guard_access','etc/config/proxy_guard'):mode=0o600
-            content=path.read_bytes()
+            content=normalize_payload(key,path.read_bytes())
             if key=='www/luci-static/resources/view/proxy-guard/overview.js':
                 content=content.replace(b'@PROXY_GUARD_VERSION@',PACKAGE_VERSION.encode('ascii'))
             files.append(('./'+key,content,mode))

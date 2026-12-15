@@ -8,9 +8,17 @@ if not ok then
     package.loaded['luci.jsonc']=json
 end
 local core=require 'proxy-guard.core'
-for _,name in ipairs({'proxy-guard.settings','proxy-guard.clients','proxy-guard.passwall-path','proxy-guard.journal'}) do
+for _,name in ipairs({'proxy-guard.settings','proxy-guard.passwall-path','proxy-guard.journal'}) do
     package.loaded[name]={}
 end
+package.loaded['proxy-guard.clients']={
+    resolve=function(client)
+        return {client=client or 'passwall',requested=client or 'passwall',available=true,
+            socks_port=1070,installed={},required={},checks={},dns_mode='dnsmasq'}
+    end,
+    profile_matches=function() return false end,
+    bind=function(c) return c end
+}
 package.loaded['proxy-guard.extensions']={
     heartbeat_state=function() return {} end,
     api_summary=function() return {} end
@@ -58,4 +66,18 @@ local base=core.config({enabled='1',mode='guard',fast_hold_enabled='0',fast_hold
 local tuned=core.config({enabled='1',mode='guard',fast_hold_enabled='1',fast_hold_seconds='37'})
 assert(worker.policy_stamp(base,{})==worker.policy_stamp(tuned,{}),
     'bounded-hold tuning does not replace the firewall policy')
-print('PASS 7 fast-config publish wiring assertions')
+local direct_default=published({enabled='1',mode='guard',passwall_watch='1'})
+assert(direct_default.passwall_direct_hold==false and direct_default.direct_hold==false,
+    'direct-only outage hold remains opt-in')
+captured=nil
+local direct=core.config({enabled='1',mode='guard',passwall_watch='1',passwall_direct_hold='1'})
+direct.passwall_path='dual'
+publish(direct,{config_stamp='fast-config-test'})
+assert(captured and captured.fast_config.passwall_direct_hold==true and captured.fast_config.direct_hold==true,
+    'configured direct-only outage hold reaches the fast watcher with the PassWall path')
+local direct_off=core.config({enabled='1',mode='guard',passwall_watch='1',passwall_direct_hold='0'})
+local direct_on=core.config({enabled='1',mode='guard',passwall_watch='1',passwall_direct_hold='1'})
+direct_off.passwall_path='dual';direct_on.passwall_path='dual'
+assert(worker.policy_stamp(direct_off,{})==worker.policy_stamp(direct_on,{}),
+    'direct-only hold is observation-only once its inert structures are installed')
+print('PASS fast-config publish wiring assertions')

@@ -185,6 +185,9 @@ msgstr "All three services stopped"
 msgid "Allow detailed public diagnostics"
 msgstr "Allow detailed public diagnostics"
 
+msgid "Allow direct traffic during outage holds"
+msgstr "Allow direct traffic during outage holds"
+
 msgid "Allowed LAN IPv4 networks"
 msgstr "Allowed LAN IPv4 networks"
 
@@ -940,6 +943,9 @@ msgstr "Flow offloading is enabled; blocking existing connections cannot be guar
 
 msgid "Follow selected detection mode"
 msgstr "Follow selected detection mode"
+
+msgid "For PassWall and PassWall2 only. While the guard blocks during a client outage or reload, destinations that the verified PassWall split classifies as direct stay reachable. Proxied and unclassified destinations, ICMP, external DNS and local proxy ports stay blocked. Requires service monitoring and disabled flow offloading."
+msgstr "For PassWall and PassWall2 only. While the guard blocks during a client outage or reload, destinations that the verified PassWall split classifies as direct stay reachable. Proxied and unclassified destinations, ICMP, external DNS and local proxy ports stay blocked. Requires service monitoring and disabled flow offloading."
 
 msgid "For a single-device trial, also limit its IPv6 addresses or explicitly empty this list. ::/0 includes all IPv6 sources on the ingress devices."
 msgstr "For a single-device trial, also limit its IPv6 addresses or explicitly empty this list. ::/0 includes all IPv6 sources on the ingress devices."

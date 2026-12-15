@@ -699,6 +699,9 @@ return view.extend({
         o = s.taboption('fast', form.Flag, 'passwall_watch', _("Monitor proxy client services"),
             _("Check the selected client every second using its configured TCP, UDP and DNS capabilities. Unconfigured capabilities are shown separately. Keep the existing real proxy checks and preserve router, LAN and DNS access."));
         o.default = '0'; o.rmempty = false;
+        o = s.taboption('fast', form.Flag, 'passwall_direct_hold', _("Allow direct traffic during outage holds"),
+            _("For PassWall and PassWall2 only. While the guard blocks during a client outage or reload, destinations that the verified PassWall split classifies as direct stay reachable. Proxied and unclassified destinations, ICMP, external DNS and local proxy ports stay blocked. Requires service monitoring and disabled flow offloading."));
+        o.depends('passwall_watch', '1'); o.default = '0'; o.rmempty = false; o.retain = true;
         o = s.taboption('fast', form.Flag, 'boot_guard', _("Enable boot protection"),
             _("At boot or activation, block protected devices until the selected client configured services start, then wait without external probes. Validate the proxy before restoring access and beginning enhanced monitoring. Router, LAN and DNS remain available."));
         o.depends('passwall_watch', '1'); o.default = '0'; o.rmempty = false; o.retain = true;

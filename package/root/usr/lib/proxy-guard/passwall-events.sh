@@ -110,6 +110,7 @@ previous=
 retry_at=0
 retry_delay=1
 scope_pending=
+native_pending=
 last=
 while kill -0 "$owner" 2>/dev/null && kill -0 "$child" 2>/dev/null &&
     same_request && [ ! -e "$run/stopped" ] && [ ! -e "$run/removing" ]; do
@@ -134,7 +135,7 @@ while kill -0 "$owner" 2>/dev/null && kill -0 "$child" 2>/dev/null &&
                 esac
                 ;;
             "add table inet $native"|"delete table inet $native"|"flush table inet $native")
-                scope_pending=1 ;;
+                native_pending=1 ;;
             *" inet $native "*)
                 rest=${line#* }; kind=${rest%% *}
                 rest=${rest#* inet "$native" }; object=${rest%% *}
@@ -142,7 +143,7 @@ while kill -0 "$owner" 2>/dev/null && kill -0 "$child" 2>/dev/null &&
                     rule|chain)
                         case "$object" in
                             dstnat|"${prefix}_DNS"|"${prefix}_NAT"|mangle_prerouting|"${prefix}_RULE"|"${prefix}_MANGLE"|"${prefix}_MANGLE_V6")
-                                scope_pending=1 ;;
+                                native_pending=1 ;;
                         esac
                         ;;
                     set|element)
@@ -154,7 +155,7 @@ while kill -0 "$owner" 2>/dev/null && kill -0 "$child" 2>/dev/null &&
                 ;;
         esac
     fi
-    [ -n "$pending$scope_pending" ] || continue
+    [ -n "$pending$scope_pending$native_pending" ] || continue
     read -r up other </proc/uptime
     tick=${up%.*}
     [ "$last" != "$tick" ] || continue
@@ -162,6 +163,13 @@ while kill -0 "$owner" 2>/dev/null && kill -0 "$child" 2>/dev/null &&
     if [ -n "$scope_pending" ]; then
         invalidate pw-scope-change
         scope_pending=
+    fi
+    if [ -n "$native_pending" ]; then
+        # Native PassWall table/chain churn changes its generation, but is
+        # not a Proxy Guard scope change: preserve a verified split while the
+        # same PassWall configuration is temporarily unavailable.
+        invalidate pw-native-change
+        native_pending=
     fi
     [ -n "$pending" ] || continue
     sync_elements

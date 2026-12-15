@@ -907,7 +907,9 @@ const messages = {
     "无法核验 PassWall 防火墙事件订阅": "Could not verify the PassWall firewall event subscription",
     "无法核验 PassWall2 防火墙事件订阅": "Could not verify the PassWall2 firewall event subscription",
     "等待 PassWall2 当前 nftables 转发规则就绪": "Waiting for the current PassWall2 nftables forwarding rules",
-    "无法核验代理客户端转发方式": "Could not verify how the proxy client forwards traffic"
+    "无法核验代理客户端转发方式": "Could not verify how the proxy client forwards traffic",
+    "中断保持期间允许直连流量": "Allow direct traffic during outage holds",
+    "仅适用于 PassWall 和 PassWall2。当防护在客户端中断或重载期间阻断时，经校验的 PassWall 分流判定为直连的目标仍可访问；代理、未分类目标、ICMP、外部 DNS 和本地代理端口保持阻断。需要开启服务监视并禁用流量卸载。": "For PassWall and PassWall2 only. While the guard blocks during a client outage or reload, destinations that the verified PassWall split classifies as direct stay reachable. Proxied and unclassified destinations, ICMP, external DNS and local proxy ports stay blocked. Requires service monitoring and disabled flow offloading."
 };
 const pattern = new RegExp(Object.keys(messages).sort((a, b) => b.length - a.length).map(value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
 

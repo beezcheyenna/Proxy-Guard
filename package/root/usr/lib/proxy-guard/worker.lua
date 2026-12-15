@@ -211,17 +211,18 @@ end
 local function policy_stamp(c,devices)
     local ingress={}
     for name,d in pairs(devices) do ingress[name]={kind=d.kind,index=d.index,pending=d.pending,bridge_filter_mac=d.bridge_filter_mac} end
-    -- schema 3 adds the persistent hold-open set to the installed policy.
-    -- Force one policy replacement on upgrade so an older live table cannot
-    -- silently lack the set; observation-only hold tuning must not do so.
-    local policy={version=core.VERSION,schema=3,devices=ingress}
-    if c.passwall_path then policy.passwall_path_schema=1 end
+    -- schema 4 adds the leased direct-hold gate to the installed policy and
+    -- path schema 2 adds its private hold chain. Force one policy replacement
+    -- on upgrade so an older live table cannot silently lack them;
+    -- observation-only tuning must not do so.
+    local policy={version=core.VERSION,schema=4,devices=ingress}
+    if c.passwall_path then policy.passwall_path_schema=2 end
     -- Settings that only govern observation must not reset packet permits.
     local observation_only={debug=true,log_kib=true,resource_monitor=true,
         diagnostics_enabled=true,diagnostics_interval=true,diagnostics_ttl=true,ipv6_scope_mode=true}
     for _,key in ipairs({'interval','web_sensitive_interval','public_hb_interval','public_hb_sensitive_interval',
         'sensitive_interval','heartbeat_lease','lease_seconds','probe_budget','api_default_seconds','api_max_seconds',
-        'fast_hold_enabled','fast_hold_seconds'}) do
+        'fast_hold_enabled','fast_hold_seconds','passwall_direct_hold'}) do
         observation_only[key]=true
     end
     for k,v in pairs(c) do
@@ -412,7 +413,7 @@ local function table_state(stamp,include_global)
         end
         if s then
             if s.name=='healthy_ifaces' or s.name=='healthy_times' or s.name=='service_ifaces' or
-                s.name=='hold_open_ifaces' or s.name=='heartbeat_ifaces' or s.name=='api_blocks' then s.elem=nil end
+                s.name=='hold_open_ifaces' or s.name=='direct_hold_ifaces' or s.name=='heartbeat_ifaces' or s.name=='api_blocks' then s.elem=nil end
             stable(s)
             if s.elem then
                 local order={}
@@ -614,6 +615,7 @@ local function publish(c,s)
     local policy=c.mode=='guard' and decoded(policy_path) or nil
     s.fast_config={enabled=c.passwall_watch,services_watch=c.passwall_watch,mode=c.mode,interfaces=fast_interfaces,
         clock_watch=c.enabled and c.mode=='guard' and c.schedule_enabled,socks_port=c.socks_port,passwall_path=c.passwall_path,
+        passwall_direct_hold=c.passwall_direct_hold,direct_hold=c.passwall_direct_hold and c.passwall_path~=nil,
         policy_epoch=policy and policy.epoch,policy_instance=policy and policy.instance,
         heartbeat_raw_stamp=c.heartbeat_enabled and c._raw_stamp or nil,
         -- The user configuration stays identifiable while PassWall rebuilds its
@@ -1786,7 +1788,7 @@ function M.cleanup()
     os.remove(run..'/fast.json')
     os.remove(run..'/fast-poll')
     os.remove(run..'/fast-transaction.nft')
-    for _,name in ipairs({'supervision.json','worker-health.json','recovery-hold.json','service-start-uptime','daemon.pid','fast_watch.pid','supervisor.pid','maintenance.json','pw-watch-request','pw-watch-ready','pw-full-request','pw-full-busy','pw-decision.json','pw-transaction.json','pw-set-change','pw-scope-repair','pw-scope-base.json','pw-scope-change','pw-watch-unverified','pw-watch-socket.json','pw-image.json','pw-shape.nft','heartbeat_watch.pid','heartbeat-health.json','heartbeat.json','heartbeat-poll','api-requests.json','api-uuid','heartbeat-events.jsonl','heartbeat-events.jsonl.1','api-events.jsonl','api-events.jsonl.1','diagnostic_watch.pid','diagnostic-request-id',
+    for _,name in ipairs({'supervision.json','worker-health.json','recovery-hold.json','service-start-uptime','daemon.pid','fast_watch.pid','supervisor.pid','maintenance.json','pw-watch-request','pw-watch-ready','pw-full-request','pw-full-busy','pw-decision.json','pw-transaction.json','pw-set-change','pw-scope-repair','pw-scope-base.json','pw-scope-change','pw-native-change','pw-watch-unverified','pw-watch-socket.json','pw-image.json','pw-shape.nft','heartbeat_watch.pid','heartbeat-health.json','heartbeat.json','heartbeat-poll','api-requests.json','api-uuid','heartbeat-events.jsonl','heartbeat-events.jsonl.1','api-events.jsonl','api-events.jsonl.1','diagnostic_watch.pid','diagnostic-request-id',
         'diagnostic-request.json','diagnostics.json','event-diagnostics.json','exit-mismatch.json','public-observation.json','diagnostic-events.jsonl','diagnostic-events.jsonl.1',
         'display-status.json','clock-epoch','health-result.json','health-intent.json','health-poll','schedule-poll',
         'heartbeat-progress.json','probe-wake'}) do os.remove(run..'/'..name);os.remove(run..'/'..name..'.new') end

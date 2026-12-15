@@ -185,6 +185,9 @@ msgstr "三项服务均停止"
 msgid "Allow detailed public diagnostics"
 msgstr "允许详细公共诊断"
 
+msgid "Allow direct traffic during outage holds"
+msgstr "中断保持期间允许直连流量"
+
 msgid "Allowed LAN IPv4 networks"
 msgstr "允许访问的局域网 IPv4"
 
@@ -940,6 +943,9 @@ msgstr "当前启用了流量卸载，无法保证阻断已有连接；插件不
 
 msgid "Follow selected detection mode"
 msgstr "跟随所选检测模式"
+
+msgid "For PassWall and PassWall2 only. While the guard blocks during a client outage or reload, destinations that the verified PassWall split classifies as direct stay reachable. Proxied and unclassified destinations, ICMP, external DNS and local proxy ports stay blocked. Requires service monitoring and disabled flow offloading."
+msgstr "仅适用于 PassWall 和 PassWall2。当防护在客户端中断或重载期间阻断时，经校验的 PassWall 分流判定为直连的目标仍可访问；代理、未分类目标、ICMP、外部 DNS 和本地代理端口保持阻断。需要开启服务监视并禁用流量卸载。"
 
 msgid "For a single-device trial, also limit its IPv6 addresses or explicitly empty this list. ::/0 includes all IPv6 sources on the ingress devices."
 msgstr "单设备试验须同时限制该设备的 IPv6 地址，或明确清空此列表；::/0 表示入口上的所有 IPv6 来源。"

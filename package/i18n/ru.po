@@ -185,6 +185,9 @@ msgstr "Все три службы остановлены"
 msgid "Allow detailed public diagnostics"
 msgstr "Разрешить подробную диагностику публичного сервиса"
 
+msgid "Allow direct traffic during outage holds"
+msgstr "Разрешать прямое подключение во время удержания при сбое"
+
 msgid "Allowed LAN IPv4 networks"
 msgstr "Разрешенные сети LAN IPv4"
 
@@ -940,6 +943,9 @@ msgstr "Разгрузка потоков включена; блокировка
 
 msgid "Follow selected detection mode"
 msgstr "Следовать выбранному режиму проверки"
+
+msgid "For PassWall and PassWall2 only. While the guard blocks during a client outage or reload, destinations that the verified PassWall split classifies as direct stay reachable. Proxied and unclassified destinations, ICMP, external DNS and local proxy ports stay blocked. Requires service monitoring and disabled flow offloading."
+msgstr "Только для PassWall и PassWall2. Когда защита блокирует трафик во время сбоя или перезагрузки клиента, остаются доступны только направления, которые проверенная схема разделения PassWall считает прямыми. Проксируемые и неклассифицированные направления, ICMP, внешний DNS и локальные прокси-порты остаются заблокированными. Требуется мониторинг служб и отключённое разгрузочное перенаправление потоков."
 
 msgid "For a single-device trial, also limit its IPv6 addresses or explicitly empty this list. ::/0 includes all IPv6 sources on the ingress devices."
 msgstr "Для испытания одного устройства также ограничьте его адреса IPv6 или явно опустошите этот список. ::/0 включает в себя все источники IPv6 на входных устройствах."

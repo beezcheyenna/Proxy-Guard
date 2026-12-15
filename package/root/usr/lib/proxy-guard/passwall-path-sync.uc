@@ -4,6 +4,7 @@ import { translate, elements } from './passwall-verdict.uc';
 import { passwall2_policy } from './passwall2-verdict.uc';
 import { dispatch_matches, forward_row } from './passwall-proof.uc';
 import { sample_scope, verified_wan } from './passwall-scope.uc';
+import { identity_config, can_preserve as hold_preserve } from './passwall-hold.uc';
 
 let run='/var/run/proxy-guard/', table='proxy_guard_path';
 let path=run+'pw-decision.json', writepath=run+'pw-transaction.json';
@@ -33,7 +34,13 @@ function current_watcher() {
 }
 let redirect=mode=='redirect-dual' || mode=='redirect-ipv4';
 let families=(mode=='dual' || mode=='redirect-dual')?[4,6]:[4], now=clock(true)[0];
-let scope_change=readfile(run+'pw-scope-change') || '';
+function scope_token() {
+    let guard=readfile(run+'pw-scope-change') || '';
+    let native=readfile(run+'pw-native-change') || '';
+    return native!='' ? guard+':'+native : guard;
+}
+let guard_scope=readfile(run+'pw-scope-change') || '';
+let scope_change=scope_token();
 function command(s) {
     let f=popen(s,'r'); if (!f) die('cannot read firewall');
     let data=f.read('all'), status=f.close();
@@ -52,6 +59,17 @@ function identity() {
         push(out,s.inode,s.size,s.mtime,s.ctime);
     }
     return join(':',out);
+}
+function config_identity() {
+    let s=stat(cfg);
+    if (!s || s.type!='file' || !s.size) return null;
+    return join(':',[epoch,family,s.inode,s.size,s.mtime,s.ctime]);
+}
+function direct_hold_enabled() {
+    try {
+        let s=json(readfile(run+'status.json')||'');
+        return !!(s && s.fast_config && s.fast_config.direct_hold===true);
+    } catch (e) { return false; }
 }
 function current() {
     try { return json(readfile(path)||''); } catch(e) { return {}; }
@@ -86,7 +104,7 @@ function acquire() {
 function same_inputs(expected) {
     return current_watcher() && identity()==expected &&
         !passwall_lock_active(lockfile) && (readfile(run+'pw-set-change')||'')==change &&
-        (readfile(run+'pw-scope-change')||'')==scope_change;
+        scope_token()==scope_change;
 }
 function commit(commands,expected) {
     store(writepath,sprintf('%J',{nftables:commands}));
@@ -103,9 +121,24 @@ function flush() {
     for (let name in ['dns_split','dns_rules','split4','split6','redirect4','mangle4']) push(out,{flush:{chain:{family:'inet',table,name}}});
     return out;
 }
-function clear(error) {
-    commit(flush());
-    store(path,sprintf('%J',{epoch,family,control,closed:true,updated:now,error,previous:old.previous || old.identity}));
+// A locked or temporarily unavailable PassWall keeps the last verified split
+// for the direct-only outage hold only while its configuration is unchanged.
+// Every other failure still clears the split to fail closed.
+function can_preserve() {
+    let known=old && (old.config || identity_config(old.identity));
+    return hold_preserve(direct_hold_enabled(),old,epoch,family,control,guard_scope,
+        known,config_identity());
+}
+function clear(error,preserve) {
+    let token=config_identity();
+    if (!preserve) {
+        commit(flush());
+        store(path,sprintf('%J',{epoch,family,control,closed:true,updated:now,error,
+            previous:old.previous || old.identity,config:token,guard_scope,preserved:false}));
+    } else {
+        store(path,sprintf('%J',{epoch,family,control,closed:true,updated:now,error,
+            previous:old.previous || old.identity,config:token,guard_scope,preserved:true}));
+    }
 }
 function repair_needed() {
     acquire();
@@ -121,7 +154,9 @@ if (requested && ((before || '')!=job[3] || scope_change!=job[5] ||
     (readfile(run+'pw-set-change')||'')!=change || !current_watcher())) exit(75);
 try {
     if (!before || passwall_lock_active(lockfile)) {
-        if (!old.closed || old.epoch!=epoch) clear();
+        if (can_preserve()) {
+            if (!old.closed || old.epoch!=epoch || !old.preserved) clear(null,true);
+        } else if (!old.closed || old.epoch!=epoch || old.preserved) clear(null,false);
         exit(75);
     }
     let history=old.previous || old.identity;
@@ -174,13 +209,14 @@ try {
         // A failed read gets a closed retry. Reinstall only when the live
         // structural data itself demonstrates missing or incorrect objects.
         if (index(''+e,'incomplete private forwarding scope')>=0 ||
+            index(''+e,'incomplete private direct-hold scope')>=0 ||
             index(''+e,'unexpected private base hook')>=0 || index(''+e,'missing private address scope')>=0)
             repair_needed();
         die(e);
     }
     if (sprintf('%J',actual)!=sprintf('%J',reference.shape)) repair_needed();
 
-    for (let row in own.nftables) if (row.set && index(['sources4','sources6','local4','local6'],row.set.name)<0)
+    for (let row in own.nftables) if (row.set && index(['sources4','sources6','local4','local6','direct_hold_ifaces'],row.set.name)<0)
         push(cmds,{delete:{set:{family:'inet',table,name:row.set.name}}});
     let watched={},readsets={};
     for (let name, info in plan.sets) readsets[info.original]=true;
@@ -201,7 +237,7 @@ try {
         if (s.flags) set.flags=s.flags;
         if (s['auto-merge']) set['auto-merge']=true;
         // Source set identifiers live in a different nft table.
-        if (index(['sources4','sources6','local4','local6'],name)>=0) die('set name conflict');
+        if (index(['sources4','sources6','local4','local6','direct_hold_ifaces'],name)>=0) die('set name conflict');
         let values=elements(s,clock(true)[0]-now+1,info.grants);
         if (length(values)) set.elem=values;
         push(cmds,{add:{set}});
@@ -221,10 +257,11 @@ try {
     if (!same_inputs(before)) die('PassWall generation changed');
     let completed=clock(true)[0];
     store(path,sprintf('%J',{epoch,family,control,identity:before,sets:watched,
-        updated:completed,audit_seconds:completed-now,change,scope_change}));
+        updated:completed,audit_seconds:completed-now,change,scope_change,guard_scope,
+        config:config_identity(),preserved:false}));
     if (requested && readfile(request_path)==ticket) unlink(request_path);
 } catch(e) {
     warn('Proxy Guard: '+e+'\n');
-    try { clear(substr(''+e,0,480)); } catch(err) { warn('Proxy Guard: cannot close split policy: '+err+'\n');if (still_ours()) unlink(path); }
+    try { clear(substr(''+e,0,480),can_preserve()); } catch(err) { warn('Proxy Guard: cannot close split policy: '+err+'\n');if (still_ours()) unlink(path); }
     exit(1);
 }

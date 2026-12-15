@@ -18,7 +18,7 @@ function listing(selector) {
 export function sample_scope(table_rows) {
     let rows=table_rows || listing('-t list table inet proxy_guard_path');
     return fixed_scope(rows, name=>{
-        // Only the four fixed, tightly bounded configuration sets are read.
+        // Only the fixed, tightly bounded configuration sets are read.
         for (let row in listing('list set inet proxy_guard_path '+name))
             if (row.set && row.set.name==name) return row.set;
         return null;

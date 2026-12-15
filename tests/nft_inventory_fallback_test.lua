@@ -113,7 +113,7 @@ check(not sample().complete,'handle-less storage cannot authorize a missing tabl
 -- The fast watcher owns short-lived permits and the bounded-hold safety valve.
 -- Their elements must not look like policy damage and trigger a reinstall that
 -- also changes the native path-audit epoch.
-local dynamic_sets={'healthy_ifaces','service_ifaces','hold_open_ifaces','heartbeat_ifaces','api_blocks'}
+local dynamic_sets={'healthy_ifaces','service_ifaces','hold_open_ifaces','direct_hold_ifaces','heartbeat_ifaces','api_blocks'}
 local all_sets={'interfaces'}
 for _,name in ipairs(dynamic_sets) do all_sets[#all_sets+1]=name end
 local function set_document(active)

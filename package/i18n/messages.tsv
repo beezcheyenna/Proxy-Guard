@@ -905,3 +905,5 @@ HTTPS 未通过，本轮跳过 UDP 检测	UDP check skipped because HTTPS did no
 无法核验 PassWall2 防火墙事件订阅	Could not verify the PassWall2 firewall event subscription	PassWall2 のファイアウォールイベントの購読を確認できませんでした
 等待 PassWall2 当前 nftables 转发规则就绪	Waiting for the current PassWall2 nftables forwarding rules	PassWall2 の現在の nftables 転送ルールが有効になるのを待っています
 无法核验代理客户端转发方式	Could not verify how the proxy client forwards traffic	プロキシクライアントの転送方式を確認できませんでした
+中断保持期间允许直连流量	Allow direct traffic during outage holds	障害保持中に直接通信を許可
+仅适用于 PassWall 和 PassWall2。当防护在客户端中断或重载期间阻断时，经校验的 PassWall 分流判定为直连的目标仍可访问；代理、未分类目标、ICMP、外部 DNS 和本地代理端口保持阻断。需要开启服务监视并禁用流量卸载。	For PassWall and PassWall2 only. While the guard blocks during a client outage or reload, destinations that the verified PassWall split classifies as direct stay reachable. Proxied and unclassified destinations, ICMP, external DNS and local proxy ports stay blocked. Requires service monitoring and disabled flow offloading.	PassWall および PassWall2 専用です。クライアントの停止や再読み込み中にガードが遮断している間、検証済みの PassWall 分流で直接通信と判定された宛先のみ接続を維持します。プロキシ・未分類の宛先、ICMP、外部 DNS、ローカルプロキシポートは遮断されたままです。サービスの監視が必要で、フローオフロードは無効にしてください。
