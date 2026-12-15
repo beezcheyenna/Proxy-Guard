@@ -110,7 +110,8 @@ export function step(c, old, o) {
     local_trigger = local_trigger || !remote_up;
     let log = c.log_watch && o.log;
     let log_pending = log && log.pending == true && o.log_recovery_ready!=true;
-    let log_trigger = log && ((log.trip || 0) != (s.log_seen || 0) || (log_pending && !s.log_pending));
+    let interrupted = log && (log.interruption || 0)!=(s.log_interruption || 0);
+    let log_trigger = log && (interrupted || (log.trip || 0) != (s.log_seen || 0) || (log_pending && !s.log_pending));
     let gap_hold=service_gap && !s.holding && (stamp_changed || !same_services || o.stale ||
         log_trigger || log_pending || (c.log_watch && (!log || log.available!=true)) ||
         !number(o.service_gate_until) || o.service_gate_until<=o.up);
@@ -211,6 +212,10 @@ export function step(c, old, o) {
     if (s.phase == 'delay' && o.up >= s.delay_until && !log_pending) {
         s.phase = 'sensitive'; s.notice = s.notice || 'sensitive';
     }
+    if (interrupted) {
+        s.probe_floor=o.probe;
+        s.binding_probe_after=max(s.binding_probe_after || 0,o.up+1);
+    }
     if (rebound) {
         s.stamp = c.stamp;
         // Uptime is in whole seconds. A request that started in the change
@@ -252,6 +257,7 @@ export function step(c, old, o) {
     s.identities = o.identities;
     s.log_pending = log_pending == true;
     s.log_seen = log ? (log.trip || 0) : 0;
+    s.log_interruption = log ? (log.interruption || 0) : 0;
     if (o.generation) s.generation = o.generation;
     s.stale = o.stale == true;
     s.probe_seen = o.probe > s.probe_seen ? o.probe : s.probe_seen;

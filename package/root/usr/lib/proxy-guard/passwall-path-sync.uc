@@ -88,6 +88,21 @@ function same_inputs(expected) {
         !passwall_lock_active(lockfile) && (readfile(run+'pw-set-change')||'')==change &&
         (readfile(run+'pw-scope-change')||'')==scope_change;
 }
+// Denies must be re-read after native expiry. A timer alone cannot grant direct.
+let recheck;
+function copy_elements(source, grants) {
+    let t=clock(true)[0];
+    if (!grants) for (let item in source.elem || []) {
+        let e=item.elem;
+        if (!e || e.expires==null) continue;
+        let at=t+int(e.expires)+1;
+        if (!recheck || at<recheck) recheck=at;
+    }
+    return elements(source,t-now+1,grants);
+}
+function check_job(expected) {
+    if (!still_ours() || !same_inputs(expected)) exit(75);
+}
 function commit(commands,expected) {
     store(writepath,sprintf('%J',{nftables:commands}));
     acquire();
@@ -142,18 +157,25 @@ try {
         let cmds=[];
         for (let setname in changed_sets) {
             if (!match(setname,/^[A-Za-z_][A-Za-z0-9_]{0,200}$/) || !old.sets[setname]) continue;
+            check_job(before);
             let d=json(command('nft -j list set inet '+native+' '+setname)), source;
             for (let it in d.nftables) if (it.set && it.set.name==setname && it.set.table==native) source=it.set;
             if (!source) die('missing live PassWall set');
             for (let copy in old.sets[setname]) {
                 let base={family:'inet',table,name:copy.name};
                 push(cmds,{flush:{set:base}});
-                let elem=elements(source,clock(true)[0]-now+1,copy.grants);
+                let elem=copy_elements(source,copy.grants);
                 if (length(elem)) push(cmds,{add:{element:{family:'inet',table,name:copy.name,elem}}});
             }
         }
-        if (!same_inputs(before) || !still_ours()) die('PassWall generation changed');
-        if (length(cmds)) commit(cmds,before);
+        check_job(before);
+        if (length(cmds)) {
+            // Terse shape omits elements. Invalidate the full image before
+            // committing, even if interrupted before publishing old.change.
+            store(run+'pw-image.json','');
+            commit(cmds,before);
+        }
+        if (recheck && (!old.recheck || recheck<old.recheck)) old.recheck=recheck;
         old.change=change;store(path,sprintf('%J',old));exit(0);
     }
     // Only a snapshot written by the stock running instance can authorize direct.
@@ -161,6 +183,7 @@ try {
     let doc=json(command('nft -j -t list table inet '+native));
     if (!dispatch_matches(readfile(saved)||'',command('nft -t list table inet '+native),mode,verified_wan,second))
         die('PassWall dispatch is changing');
+    check_job(before);
     let method=redirect?'redirect':'tproxy';
     let plan=second?passwall2_policy(doc.nftables,families,method):translate(filter(doc.nftables,forward_row),families,method), cmds=flush();
     // The private table may have survived a process crash before bookkeeping.
@@ -188,6 +211,7 @@ try {
     // batch. Fetch exactly the referenced native sets individually and check
     // the completed service generation again before committing the copy.
     for (let setname in keys(readsets)) {
+        check_job(before);
         let d=json(command('nft -j list set inet '+native+' '+setname));
         for (let row in d.nftables) if (row.set && row.set.table==native && row.set.name==setname)
             readsets[setname]=row.set;
@@ -202,7 +226,7 @@ try {
         if (s['auto-merge']) set['auto-merge']=true;
         // Source set identifiers live in a different nft table.
         if (index(['sources4','sources6','local4','local6'],name)>=0) die('set name conflict');
-        let values=elements(s,clock(true)[0]-now+1,info.grants);
+        let values=copy_elements(s,info.grants);
         if (length(values)) set.elem=values;
         push(cmds,{add:{set}});
     }
@@ -221,7 +245,7 @@ try {
     if (!same_inputs(before)) die('PassWall generation changed');
     let completed=clock(true)[0];
     store(path,sprintf('%J',{epoch,family,control,identity:before,sets:watched,
-        updated:completed,audit_seconds:completed-now,change,scope_change}));
+        updated:completed,audit_seconds:completed-now,change,scope_change,recheck}));
     if (requested && readfile(request_path)==ticket) unlink(request_path);
 } catch(e) {
     warn('Proxy Guard: '+e+'\n');

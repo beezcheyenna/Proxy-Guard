@@ -10,7 +10,13 @@ out = {}
 out['dns'] = (data['dns'].is_a?(Hash) ? data['dns'] : {}).slice('enable', 'listen')
 out['tun'] = (data['tun'].is_a?(Hash) ? data['tun'] : {}).slice('enable', 'device')
 out['authentication'] = Array(data['authentication']).take(1)
-out['listeners'] = Array(data['listeners']).take(64).map { |row| row.is_a?(Hash) ? row.slice('name', 'type', 'port', 'device', 'udp', 'users') : {} }
+out['listeners'] = Array(data['listeners']).take(64).map do |row|
+  next {} unless row.is_a?(Hash)
+  listener = row.slice('name', 'type', 'port', 'device', 'udp')
+  first = row['users'].first if row['users'].is_a?(Array)
+  listener['users'] = [first.slice('username', 'password')] if first.is_a?(Hash)
+  listener
+end
 def encode_json(value)
   case value
   when Hash

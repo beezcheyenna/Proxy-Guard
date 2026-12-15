@@ -20,6 +20,45 @@ def installed_hook(makefile):
     return body[start:end]
 
 
+def check_startup_links(makefile):
+    text = Path(makefile).read_text().replace('$$', '$')
+    start = text.index('pg_check_link()')
+    end = text.index('/etc/init.d/proxy-guard-setup start', start)
+    # Both init scripts report success even if a link is missing.
+    script = text[start:end].replace('/etc/', './etc/')
+    with tempfile.TemporaryDirectory(prefix='pg-links-') as tmp:
+        work = Path(tmp)
+        links = work / 'etc/rc.d'
+        scripts = work / 'etc/init.d'
+        links.mkdir(parents=True)
+        scripts.mkdir()
+        for name in ('proxy-guard', 'proxy-guard-setup'):
+            target = scripts / name
+            target.write_text('#!/bin/sh\nexit 0\n')
+            target.chmod(0o755)
+
+        def run_hook():
+            return subprocess.run(['/bin/sh', '-c', script], cwd=work, capture_output=True, timeout=5).returncode
+
+        expected = ('S18proxy-guard', 'K10proxy-guard', 'S17proxy-guard-setup', 'K09proxy-guard-setup')
+        for name in expected:
+            (links / name).symlink_to('../init.d/' + name[3:])
+        legacy = links / 'K9proxy-guard-setup'
+        legacy.symlink_to('../init.d/proxy-guard-setup')
+        assert run_hook() == 0 and not legacy.is_symlink()
+        for name in expected:
+            link = links / name
+            link.unlink()
+            assert run_hook() != 0, name
+            wrong = 'proxy-guard' if name.endswith('-setup') else 'proxy-guard-setup'
+            link.symlink_to('../init.d/' + wrong)
+            assert run_hook() != 0, name
+            link.unlink()
+            link.symlink_to('../init.d/' + name[3:])
+        assert run_hook() == 0
+    print('PASS installation verifies all four startup links and removes the legacy link')
+
+
 def check(makefile, name, exits, expected, calls, pauses, sleep_exit=0):
     with tempfile.TemporaryDirectory(prefix='pg-postinst-') as tmp:
         work = Path(tmp)
@@ -68,6 +107,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--makefile', type=Path, default=Path(__file__).resolve().parents[1] / 'package/Makefile')
     options = parser.parse_args()
+    check_startup_links(options.makefile)
     cases = [
         ('uncontended install', [0], 0, 1, 0, 0),
         ('temporary lock is released', [75, 0], 0, 2, 1, 0),

@@ -124,6 +124,8 @@ function activityText(s) {
     if (!monitor && s.schedule && s.schedule.active) return phases.scheduled;
     if (!monitor && s.enforcement === 'blocked' && s.block_reasons?.includes('api'))
         return _("API timed block is active");
+    if (s.passwall_path_pending && s.probe_waiting === 'path' && !s.probe_running)
+        return pgI18n.runtime('等待防火墙规则核验');
     if (f) {
         if (f.phase === 'log_wait' || (f.log_watch && f.log_watch.pending)) return _("Waiting for client startup and configured services to recover");
         if (f.phase === 'boot_wait') return _("Waiting for configured proxy services to start");
@@ -411,10 +413,16 @@ return view.extend({
         }
         if (this.statusRequest) return this.statusRequest;
         this.statusSuperseded = false;
+        const requestedAt = performance.now();
         this.statusRequest = readStatus(true).then(s => {
             if (this.statusSuperseded || document.hidden) return;
+            if (performance.now() - requestedAt >= statusWarningAfterMs) {
+                this.statusWarningAt = 0;
+                this.statusSuperseded = true;
+                return;
+            }
             this.updateStatus(s);
-            this.statusWarningAt = performance.now() + statusWarningAfterMs;
+            this.statusWarningAt = requestedAt + statusWarningAfterMs;
         }).catch(err => {
             if (this.statusSuperseded || document.hidden) return;
             this.statusBox.className = 'alert-message danger';
@@ -466,7 +474,9 @@ return view.extend({
 
     currentDraft: function() {
         const draft = Object.assign({}, uci.get ? uci.get('proxy_guard', 'main') : {}, this.extraDraft || {});
+        for (const key of this.removedDraft || []) delete draft[key];
         this.formSection.children.forEach(option => {
+            if (!option.option || /^[._]/.test(option.option)) return;
             const value = option.formvalue('main');
             if (value != null) draft[option.option] = value;
         });
@@ -585,7 +595,7 @@ return view.extend({
         return preflightCall(draft).then(result => {
             const labels = {configured_offload:_("Configured flow offloading"),running_offload:_("Active kernel flowtables"),bridge_filtering:_("Bridge filtering"),kernel_features:_("Required nftables kernel features"),client_mode:_("Proxy client forwarding mode"),homeproxy_tun_ipv6_udp:_("HomeProxy TUN IPv6 UDP compatibility"),configuration:_("Configuration format"),interfaces:_("Ingress devices"),compatibility:_("Firewall compatibility"),
                 socks_listener:_("Local SOCKS listener"),udp_runtime:_("UDP check support library"),passwall_services:_("Proxy client services"),
-                ipv6_scope:_("IPv6 covers all sources on the selected devices"),schedule_clock:_("System clock"),
+                ipv6_scope:_("IPv6 covers all sources on the selected devices"),ipv6_off:_("IPv6 traffic is outside this protection scope"),schedule_clock:_("System clock"),
                 topology:_("Traffic bypassing this router cannot be protected; validate the actual topology")};
             const levels = {ok:_("Passed"),warning:_("Please verify"),error:_("Needs attention"),off:_("Disabled")};
             box.textContent = (result.checks || []).map(row => {
@@ -656,7 +666,7 @@ return view.extend({
     },
 
     formSnapshot: function() {
-        return JSON.stringify([this.extraDraft||{},this.formSection.children.map(option =>
+        return JSON.stringify([this.extraDraft||{},this.removedDraft||[],this.formSection.children.map(option =>
             [option.option, option.formvalue('main')])]);
     },
 
@@ -695,7 +705,7 @@ return view.extend({
         o.default = 'auto'; o.rmempty = false;
         o = s.taboption('fast', form.Flag, 'client_auto_ports', _("Use detected client listener ports"),
             _("Use verified SOCKS, proxy listener and DNS redirect exception ports for this plugin. Keep this off to use manual ports. Client, DNS, route and NAT settings are not changed."));
-        o.default = '0'; o.rmempty = false; o.depends('passwall_watch', '1');
+        o.default = '0'; o.rmempty = false; o.retain = true; o.depends('passwall_watch', '1');
         o = s.taboption('fast', form.Flag, 'passwall_watch', _("Monitor proxy client services"),
             _("Check the selected client every second using its configured TCP, UDP and DNS capabilities. Unconfigured capabilities are shown separately. Keep the existing real proxy checks and preserve router, LAN and DNS access."));
         o.default = '0'; o.rmempty = false;
@@ -741,7 +751,9 @@ return view.extend({
         o.value('', '—');
         o.value('daily', _("Every day"));
         o.value('weekdays', _("Weekly (choose days)"));
-        o.default = ''; o.rmempty = false; o.retain = true;
+        const schedule = uci.get?.('proxy_guard','main') || {};
+        o.default = schedule.schedule_start && schedule.schedule_end && schedule.schedule_repeat == null ? 'daily' : '';
+        o.rmempty = false; o.retain = true;
         o.depends('schedule_enabled', '1');
         o.validate = function(section, value) {
             return value === 'daily' || value === 'weekdays' ||
@@ -1050,8 +1062,10 @@ return view.extend({
 
     saveForm: function() {
         // Save stages this session's UCI changes; it does not start the service.
+        for(const key of this.removedDraft||[])uci.unset('proxy_guard','main',key);
         for(const [key,value]of Object.entries(this.extraDraft||{}))uci.set('proxy_guard','main',key,value);
         return this.map.save().then(() => {
+            this.removedDraft=[];
             this.savedFormSnapshot = this.formSnapshot();
             this.updateDraftIndicator();
         });
@@ -1069,7 +1083,7 @@ return view.extend({
     },
 
     handleReset: function() {
-        this.extraDraft={};
+        this.extraDraft={};this.removedDraft=[];
         return this.map.reset().then(() => {
             this.savedFormSnapshot = this.formSnapshot();
             this.updateDraftIndicator();

@@ -153,11 +153,26 @@ endef
 define Package/luci-app-proxy-guard/postinst
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
-rm -f /var/run/proxy-guard/removing
+rm -f /var/run/proxy-guard/removing /var/run/proxy-guard/uninstall-ready || exit 1
 /usr/libexec/proxy-guard-migrate || exit 1
 chmod 600 /etc/config/proxy_guard || exit 1
-/etc/init.d/proxy-guard enable
+pg_check_link() {
+    [ -L "/etc/rc.d/$$1$$2" ] && [ "$$(readlink "/etc/rc.d/$$1$$2")" = "../init.d/$$2" ] &&
+        [ -x "/etc/rc.d/$$1$$2" ] || {
+        echo "Proxy Guard: invalid startup link /etc/rc.d/$$1$$2" >&2
+        return 1
+    }
+}
+# rc.common enable can succeed when only one of its two links was made.
+/etc/init.d/proxy-guard enable || exit 1
+pg_check_link S18 proxy-guard || exit 1
+pg_check_link K10 proxy-guard || exit 1
 /etc/init.d/proxy-guard-setup enable || exit 1
+pg_check_link S17 proxy-guard-setup || exit 1
+pg_check_link K09 proxy-guard-setup || exit 1
+if [ "$$(readlink /etc/rc.d/K9proxy-guard-setup)" = ../init.d/proxy-guard-setup ]; then
+    rm -f /etc/rc.d/K9proxy-guard-setup || exit 1
+fi
 /etc/init.d/proxy-guard-setup start || exit 1
 /usr/libexec/proxy-guard-languages || exit 1
 (umask 077; /usr/libexec/proxy-guard-policy-refresh) || exit 1
@@ -203,6 +218,27 @@ define Package/luci-app-proxy-guard/prerm
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
 if [ "$${PKG_UPGRADE:-0}" != 1 ]; then
+    pg_run=/var/run/proxy-guard
+    pg_removed=0
+    pg_main=0
+    pg_setup=0
+    pg_main_enabled=0
+    pg_setup_enabled=0
+    /etc/init.d/proxy-guard running instance1 && pg_main=1
+    /etc/init.d/proxy-guard-setup running && pg_setup=1
+    [ ! -L /etc/rc.d/S18proxy-guard ] || pg_main_enabled=1
+    [ ! -L /etc/rc.d/S17proxy-guard-setup ] || pg_setup_enabled=1
+    pg_abort_remove() {
+        [ "$$pg_removed" = 0 ] || return 0
+        rm -f "$$pg_run/removing" "$$pg_run/uninstall-ready"
+        # apk can proceed to post-deinstall after an error. Do not launch
+        # processes that would outlive their program files in that case.
+        command -v apk >/dev/null 2>&1 && return 0
+        [ "$$pg_setup_enabled" = 0 ] || /etc/init.d/proxy-guard-setup enable || :
+        [ "$$pg_main_enabled" = 0 ] || /etc/init.d/proxy-guard enable || :
+        [ "$$pg_setup" = 0 ] || /etc/init.d/proxy-guard-setup start || :
+        [ "$$pg_main" = 0 ] || /etc/init.d/proxy-guard start || :
+    }
     pg_context_rc=0
     ucode /usr/lib/proxy-guard/opkg-context.uc >/dev/null || pg_context_rc=$$?
     if [ "$$pg_context_rc" = 0 ]; then
@@ -213,25 +249,36 @@ if [ "$${PKG_UPGRADE:-0}" != 1 ]; then
         chmod 700 /var/run/proxy-guard || exit 1
         cp /usr/lib/proxy-guard/opkg-context.uc /var/run/proxy-guard/opkg-context.uc || exit 1
         chmod 600 /var/run/proxy-guard/opkg-context.uc || exit 1
+        trap pg_abort_remove EXIT
+        trap 'exit 1' HUP INT TERM
         touch /var/run/proxy-guard/removing || exit 1
         /etc/init.d/proxy-guard stop || exit 1
         ucode -e 'import { open } from "fs"; let f=open("/var/lock/proxy-guard.lock","a",0o600); if (!f) exit(75); let deadline=clock(true)[0]+15; while (!f.lock("xn")) { if (clock(true)[0]>=deadline) exit(75); sleep(100); } f.close();' || exit 1
+        pg_removed=1
         exit 0
     elif [ "$$pg_context_rc" != 2 ]; then
         exit "$$pg_context_rc"
     fi
     mkdir -p /var/run/proxy-guard || exit 1
     chmod 700 /var/run/proxy-guard || exit 1
-    touch /var/run/proxy-guard/removing || exit 1
+    trap pg_abort_remove EXIT
+    trap 'exit 1' HUP INT TERM
+    touch "$$pg_run/removing" || exit 1
     /etc/init.d/proxy-guard-setup stop || exit 1
-    /etc/init.d/proxy-guard-setup disable || exit 1
-    rm -rf /etc/proxy-guard/setup
-    if ! /etc/init.d/proxy-guard stop ||
-       ! /usr/libexec/proxy-guard cleanup ||
-       ! /etc/init.d/proxy-guard disable; then
-        rm -f /var/run/proxy-guard/removing
-        exit 1
+    /etc/init.d/proxy-guard stop || exit 1
+    pg_links_ok=1
+    /etc/init.d/proxy-guard-setup disable || pg_links_ok=0
+    /etc/init.d/proxy-guard disable || pg_links_ok=0
+    if [ "$$(readlink /etc/rc.d/K9proxy-guard-setup)" = ../init.d/proxy-guard-setup ]; then
+        rm -f /etc/rc.d/K9proxy-guard-setup || pg_links_ok=0
     fi
+    # opkg aborts here. apk may still remove the files, so clean the
+    # owned firewall before returning the link error to apk.
+    [ "$$pg_links_ok" = 1 ] || command -v apk >/dev/null 2>&1 || exit 1
+    /usr/libexec/proxy-guard cleanup || exit 1
+    [ "$$pg_links_ok" = 1 ] || exit 1
+    touch "$$pg_run/uninstall-ready" || exit 1
+    pg_removed=1
 fi
 exit 0
 endef
@@ -239,6 +286,12 @@ endef
 define Package/luci-app-proxy-guard/postrm
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
+# Only a completed explicit uninstall can discard the confirmed backup.
+if [ "$${PKG_UPGRADE:-0}" != 1 ] && [ -f /var/run/proxy-guard/uninstall-ready ]; then
+    rm -rf /etc/proxy-guard/setup || exit 1
+    rmdir /etc/proxy-guard 2>/dev/null || :
+    rm -f /var/run/proxy-guard/uninstall-ready
+fi
 rm -f /tmp/luci-indexcache /tmp/luci-indexcache.*
 rm -rf /tmp/luci-modulecache/
 /etc/init.d/rpcd reload 2>/dev/null

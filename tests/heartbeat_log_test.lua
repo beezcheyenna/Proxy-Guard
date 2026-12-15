@@ -57,6 +57,18 @@ for _,adjustment in ipairs({0,300,-300}) do
  assert(#log.entries==3 and log.entries[1].time<=log.entries[2].time and
      log.entries[2].time<=log.entries[3].time)
 end
+local future={}
+for i=1,205 do
+ future[i]=json.stringify({time=1800010000+i,recorded_uptime=100+i,level='info',event='old',message='old'})..'\n'
+end
+journal.read=function(path)
+ if path:match('/events%.jsonl%.1$') then return table.concat(future) end
+ if path:match('/heartbeat%-events%.jsonl$') then
+    return json.stringify({time=1800000000,recorded_uptime=306,level='error',event='new',message='latest'})..'\n'
+ end
+end
+local latest=worker.logs(false).entries
+assert(#latest==200 and latest[200].event=='new','new event hidden after wall-clock rollback')
 journal.read=original_read
 print('PASS recovery chronology across rotated journals, clock steps and fast process generations')
 

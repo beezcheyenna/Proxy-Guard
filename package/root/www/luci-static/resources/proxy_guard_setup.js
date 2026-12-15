@@ -35,6 +35,9 @@ function errorMessage(value) {
 const errorText=e=>errorMessage(e && (e.message||e.error)) || _('Unable to complete setup');
 const list=value=>Array.isArray(value)?value:value?[value]:[];
 const lines=value=>Array.from(new Set(String(value||'').split(/[\s,]+/).filter(Boolean)));
+const presetOf=d=>d.mode==='guard'&&d.passwall_watch==='1'&&d.boot_guard==='1'?'boot':d.mode||'monitor';
+const hasSchedule=d=>!!(d.schedule_start&&d.schedule_end&&d.schedule_start!==d.schedule_end&&
+ (!d.schedule_repeat||d.schedule_repeat==='daily'||d.schedule_repeat==='weekdays'&&list(d.schedule_weekdays).length));
 const assertResult=r=>{if(!r||r.ok!==true)throw new Error(r&&r.error||_('Invalid setup response'));return r;};
 function field(label,input) {
  return E('div',{class:'pg-setup-field'},[E('label',{for:input.id},[label]),input]);
@@ -86,13 +89,30 @@ return baseclass.extend({
    else if(!this.rawView&&!info.wizard_complete&&!this.shown){this.shown=true;setTimeout(()=>this.open(false),0);}
   }).catch(e=>view.showActionError(e));
  },
+ dirty:function(){
+  const v=this.view;
+  return this.rawView ? v.editor && v.editor.value!==v.savedText :
+   v.savedFormSnapshot!=null && v.formSnapshot()!==v.savedFormSnapshot;
+ },
+ settled:function(){
+  if(this.suspendedWizard||this.dirty()){
+   this.view.updateDraftIndicator?.();
+   this.view.showActionError(new Error('configuration_changed'));
+   if(this.suspendedWizard){
+    this.suspendedWizard=false;
+    this.renderWizard();
+   }
+   return Promise.resolve();
+  }
+  return this.reloadForm();
+ },
  reloadForm:async function(){
   const view=this.view;
   if(this.rawView){
    await view.reloadRaw();
    return Promise.all([view.refresh(),ui.changes.init()]);
   }
-  view.extraDraft={};
+  view.extraDraft={};view.removedDraft=[];
   const reload=async()=>{
    uci.unload('proxy_guard');
    await view.map.load();
@@ -135,7 +155,7 @@ return baseclass.extend({
     const old=this.active,cancelledByPage=this.cancelTarget===old.id;
     this.active=null;this.cancelTarget=null;clearTimeout(this.transactionTimer);this.epoch=(this.epoch||0)+1;ui.hideModal();
     const result=info.last_result;
-    await this.reloadForm().catch(e=>this.view.showActionError(e));
+    await this.settled().catch(e=>this.view.showActionError(e));
     if(!result||result.id!==old.id)return;
     if(result.phase==='confirmed'){
      if(cancelledByPage)this.view.showActionError(new Error(_('These settings were already confirmed.')));
@@ -169,6 +189,10 @@ return baseclass.extend({
   if(result.confirmation_required){this.setTransaction(Object.assign({owned:true},result.transaction),performance.now());this.showTransaction();}
  },
  showTransaction:function(){
+  if(this.wizardOpen){
+   this.suspendedWizard=true;this.wizardOpen=false;this.renderEpoch++;
+   if(this.step!==0 || this.discovery.interfaces.some(row=>this.inputs[row.device]?.checked))this.capture(false);
+  }
   this.transactionMessage=E('p',{role:'status','aria-live':'polite'});
   this.confirmButton=E('button',{type:'button',class:'cbi-button cbi-button-action',disabled:true,click:()=>this.finish(false)},[_('Keep these settings')]);
   this.cancelButton=E('button',{type:'button',class:'cbi-button cbi-button-neutral',click:()=>this.finish(true)},[_('Restore previous settings')]);
@@ -223,7 +247,7 @@ return baseclass.extend({
    }
    this.active=null;this.cancelTarget=null;this.epoch++;clearTimeout(this.transactionTimer);ui.hideModal();
    if(cancel&&response.phase==='confirmed')this.view.showActionError(new Error(_('These settings were already confirmed.')));
-   return this.reloadForm().catch(e=>this.view.showActionError(e));
+   return this.settled().catch(e=>this.view.showActionError(e));
   }).catch(e=>{
    if(epoch!==this.epoch||this.active?.id!==t.id)return;
    this.active.verification='unverified';
@@ -234,13 +258,27 @@ return baseclass.extend({
    this.view.showActionError(new Error(errorText(e)));
   }).finally(()=>{this.finishing=false;this.renderTransaction();});
  },
- fill:function(draft){
-  const view=this.view;view.extraDraft=view.extraDraft||{};
+ fill:function(draft,replace){
+  const view=this.view;
+  if(replace){
+   view.extraDraft={};
+   view.removedDraft=Object.keys(uci.get('proxy_guard','main')||{}).filter(k=>k[0]!=='.'&&!(k in draft));
+   draft=Object.assign({},draft);
+   for(const option of view.formSection.children){
+    const key=option.option;
+    if(!key||key[0]==='.'||key[0]==='_'||key in draft)continue;
+    const current=option.formvalue('main');
+    draft[key]=key==='schedule_repeat'&&hasSchedule(draft)?'daily':
+     option.default??(Array.isArray(current)?[]:key==='enabled'?'0':'');
+   }
+  }
+  view.extraDraft=view.extraDraft||{};
   for(const key of Object.keys(draft)){
-   if(key.charAt(0)==='.')continue;
+   if(key[0]==='.'||key[0]==='_')continue;
    const option=view.formSection.children.find(o=>o.option===key);
-   if(option){const widget=option.getUIElement('main');if(widget)widget.setValue(draft[key]);}
-   else view.extraDraft[key]=draft[key];
+   const widget=option?.getUIElement('main');
+   if(widget)widget.setValue(draft[key]);
+   else if(!replace||!view.removedDraft.includes(key))view.extraDraft[key]=draft[key];
   }
   if(view.map.checkDepends)view.map.checkDepends();
   view.updateDraftIndicator();
@@ -248,19 +286,31 @@ return baseclass.extend({
  restorePrevious:function(){
   if(this.active)return this.showTransaction();
   return previousCall().then(assertResult).then(r=>{
-   this.fill(r.draft);
+   this.fill(r.draft,true);
    pgI18n.modal(ui,_('Review restored settings'),[E('p',{},[_('The previous settings are loaded into the form. Review them and use Save & Apply to activate them.')]),E('button',{type:'button',class:'cbi-button',click:ui.hideModal},[_('Close')])]);
   }).catch(e=>this.view.showActionError(e));
  },
  open:function(reset){
   if(this.active)return this.showTransaction();
-  this.step=0;this.scopeChosen=false;this.presetInitialized=false;this.portsKey=null;this.renderEpoch=(this.renderEpoch||0)+1;this.reset=reset;this.draft=Object.assign({},uci.get('proxy_guard','main')||{});
+  this.step=0;this.scopeChosen=false;this.presetInitialized=false;this.portsKey=null;this.renderEpoch=(this.renderEpoch||0)+1;this.reset=reset;
+  this.draft=Object.assign({},this.view.currentDraft?.()||uci.get('proxy_guard','main')||{});
+  // A click can beat the first setup_info response. Only initialize from
+  // discovery after the router positively identifies a new installation.
+  this.shown=true;
+  this.existing=!reset && (this.info?.wizard_complete!==false || this.draft.setup_complete==='1' || this.dirty());
   const epoch=this.renderEpoch;
   return discoverCall(this.draft.proxy_client||'auto').then(assertResult).then(data=>{
    if(epoch!==this.renderEpoch)return;
-   this.discovery=data;this.ipv6Choice=null;this.ipv6Acknowledged=false;this.ipv6CustomSources=null;
+   this.discovery=Object.assign({},data,{interfaces:data.interfaces.slice()});
+   this.ipv6Choice=null;this.ipv6Acknowledged=false;this.ipv6CustomSources=null;
    if(reset)this.draft=Object.assign({},data.defaults||{});
-   else if(this.info?.wizard_complete) this.portsKey=(this.draft.proxy_client||'auto')+':'+data.client.client;
+   else if(this.existing){
+    this.portsKey=(this.draft.proxy_client||'auto')+':'+data.client.client;
+    for(const device of list(this.draft.interfaces)){
+     if(!this.discovery.interfaces.some(row=>row.device===device))
+      this.discovery.interfaces.push({device,name:_('Unknown state'),saved:true,sources4:[],sources6:[]});
+    }
+   }
    this.renderWizard();
   }).catch(e=>this.view.showActionError(e));
  },
@@ -269,8 +319,8 @@ return baseclass.extend({
    const selected=this.discovery.interfaces.filter(row=>this.inputs[row.device].checked);
    if(!selected.length)throw new Error(_('Select at least one LAN ingress device'));
    const devices=selected.map(row=>row.device);
-   const initialize=!this.scopeChosen && (this.reset || !this.info || !this.info.wizard_complete);
-   const changed=initialize || devices.slice().sort().join('\0')!==list(this.draft.interfaces).slice().sort().join('\0');
+   const changed=!this.existing && (!this.scopeChosen ||
+    devices.slice().sort().join('\0')!==list(this.draft.interfaces).slice().sort().join('\0'));
    this.draft.interfaces=devices;this.scopeChosen=true;
    if(changed){
     for(const key of ['sources4','sources6'])this.draft[key]=Array.from(new Set(selected.flatMap(row=>row[key]||[])));
@@ -281,18 +331,18 @@ return baseclass.extend({
    }
   }else if(this.step===1){
    if(this.mode.value==='boot')this.watch.checked=true;
+   if(this.mode.value!==this.initialMode || !this.existing ||
+      this.mode.value==='guard' && this.watch.checked && this.draft.passwall_watch!=='1')
+    this.draft.boot_guard=this.mode.value==='boot'?'1':'0';
    this.draft.mode=this.mode.value==='monitor'?'monitor':'guard';
-   this.draft.boot_guard=this.mode.value==='boot'?'1':'0';
    this.draft.enabled=this.enable.checked?'1':'0';
    this.draft.socks_port=this.socks.value;
    this.draft.proxy_client=this.client.value;
-   const watch=this.watch.checked?'1':'0';
-   if(this.reset||!this.info?.wizard_complete||watch!==(this.draft.passwall_watch||'0')){
-    this.draft.passwall_log_watch=watch;
-    this.draft.client_auto_ports=watch;
-   }
-   this.draft.passwall_watch=watch;
-   this.draft.schedule_enabled=this.schedule.checked?'1':'0';
+   this.draft.passwall_watch=this.watch.checked?'1':'0';
+   this.draft.passwall_log_watch=this.logWatch.checked?'1':'0';
+   this.draft.client_auto_ports=this.autoPorts.checked?'1':'0';
+   this.draft.schedule_enabled=this.schedule.checked&&hasSchedule(this.draft)?'1':'0';
+   if(hasSchedule(this.draft)&&!this.draft.schedule_repeat)this.draft.schedule_repeat='daily';
    const portsKey=this.client.value+':'+this.discovery.client.client;
    if(this.portsKey!==portsKey&&this.discovery.client.available&&(this.client.value==='auto'||this.client.value===this.discovery.client.client)){
     this.draft.proxy_ports=list(this.discovery.client.proxy_ports).map(String);
@@ -318,6 +368,7 @@ return baseclass.extend({
  },
  renderWizard:function(){
   this.renderEpoch=(this.renderEpoch||0)+1;this.nextPending=false;
+  this.wizardOpen=true;
   this.inputs=Object.create(null);const body=[];
   const names=[_('LAN ingress devices'),_('Protection preset'),_('Scope and exceptions'),_('Review settings')];
   // Keep the step number and total in order inside right-to-left titles.
@@ -327,32 +378,47 @@ return baseclass.extend({
   if(this.step===0){
    for(const row of this.discovery.interfaces){
     const current=list(this.draft.interfaces);
-    const checked=!this.scopeChosen&&(this.reset||this.info&&!this.info.wizard_complete)?row.recommended:current.includes(row.device);
+    const checked=!this.scopeChosen&&!this.existing?row.recommended:current.includes(row.device);
     const input=E('input',{id:'pg-setup-if-'+row.device,type:'checkbox',checked:checked?true:null});
     this.inputs[row.device]=input;
-    body.push(toggle(row.device+' ('+row.name+')',input,(row.up?_('Interface is up'):_('Interface is down'))+' · '+row.sources4.concat(row.sources6).join(', ')));
+    body.push(toggle(row.device+' ('+row.name+')',input,row.saved?'':(row.up?_('Interface is up'):_('Interface is down'))+' · '+row.sources4.concat(row.sources6).join(', ')));
    }
    if(!this.discovery.interfaces.length)body.push(E('p',{},[_('No eligible LAN device was found. Configure the existing network first; this wizard does not create interfaces.')]));
   }else if(this.step===1){
    const profile=this.discovery.client;
    if(!this.presetInitialized){
-    if(this.reset||!this.info||!this.info.wizard_complete){
+    if(!this.existing){
      this.draft.enabled='1';
      this.draft.passwall_watch=profile.available?'1':'0';
+     this.draft.passwall_log_watch=this.draft.client_auto_ports=this.draft.passwall_watch;
      if(profile.available){this.draft.proxy_client=profile.client;this.draft.socks_port=String(profile.socks_port);}
     }
     this.presetInitialized=true;
    }
-   this.mode=select('pg-setup-mode',presets(),this.draft.boot_guard==='1'?'boot':this.draft.mode||'monitor');
+   this.initialMode=presetOf(this.draft);
+   this.mode=select('pg-setup-mode',presets(),this.initialMode);
    this.enable=E('input',{id:'pg-setup-enabled',type:'checkbox',checked:this.draft.enabled==='1'?true:null});
    this.client=select('pg-setup-client',['auto','passwall','passwall2','openclash','nikki','homeproxy'].map(v=>[v,v==='auto'?_('Automatic detection'):v]),this.draft.proxy_client||'auto');
    this.socks=E('input',{id:'pg-setup-socks',type:'number',min:1,max:65535,value:this.draft.socks_port||'1070'});
    this.watch=E('input',{id:'pg-setup-watch',type:'checkbox',checked:this.draft.passwall_watch==='1'?true:null});
-   this.mode.addEventListener('change',()=>{if(this.mode.value==='boot')this.watch.checked=true;});
-   this.schedule=E('input',{id:'pg-setup-schedule',type:'checkbox',checked:this.draft.schedule_enabled==='1'?true:null});
+   this.logWatch=E('input',{id:'pg-setup-log',type:'checkbox',checked:this.draft.passwall_log_watch==='1'?true:null});
+   this.autoPorts=E('input',{id:'pg-setup-auto',type:'checkbox',checked:this.draft.client_auto_ports==='1'?true:null});
+   this.initialSocks=this.socks.value;
+   const dependencies=()=>{
+    if(this.mode.value==='boot')this.watch.checked=true;
+    this.watch.disabled=this.mode.value==='boot';
+    this.logWatch.disabled=this.autoPorts.disabled=!this.watch.checked;
+   };
+   this.socks.addEventListener('input',()=>{this.autoPorts.checked=false;});
+   this.autoPorts.addEventListener('change',()=>{this.initialSocks=this.socks.value;});
+   this.mode.addEventListener('change',dependencies);
+   this.watch.addEventListener('change',dependencies);dependencies();
+   const plan=hasSchedule(this.draft);
+   this.schedule=E('input',{id:'pg-setup-schedule',type:'checkbox',disabled:plan?null:true,checked:plan&&this.draft.schedule_enabled==='1'?true:null});
    body.push(field(_('Preset'),this.mode),toggle(_('Enable after Save & Apply'),this.enable),
     field(_('Proxy client'),this.client),field(_('Local SOCKS port'),this.socks),
-    toggle(_('Monitor client services and lifecycle logs'),this.watch),toggle(_('Keep scheduled protection enabled'),this.schedule));
+    toggle(_('Monitor proxy client services'),this.watch),toggle(_('Watch proxy client runtime log'),this.logWatch),
+    toggle(_('Use detected client listener ports'),this.autoPorts),toggle(_('Keep scheduled protection enabled'),this.schedule));
    if(!profile.available){
     const errors={no_supported_client_installed:_('No supported proxy client found'),
      selected_client_not_installed:_('Selected proxy client is not installed'),
@@ -371,7 +437,7 @@ return baseclass.extend({
     this.inputs[key]=input;
     rows[key]=field(label,input);
    }
-   const existing=this.info && this.info.wizard_complete && !this.reset;
+   const existing=this.existing;
    const prefixes=list(this.draft.sources6);
    const existingScope=this.draft.ipv6_protect==='0' || !prefixes.length ? 'none' :
      this.draft.ipv6_scope_mode==='detected' ? 'detected' : prefixes.length===1 && prefixes[0]==='::/0' ? 'all' : 'custom';
@@ -382,11 +448,11 @@ return baseclass.extend({
     ['none',_('Do not match IPv6 sources')]],scope);
    this.ipv6Acknowledge=E('input',{id:'pg-setup-ipv6-confirm',type:'checkbox',checked:this.ipv6Acknowledged?true:null});
    const ipv6Input=this.inputs.sources6;
-   const updateScope=choice=>{
+   const updateScope=(choice,initial=false)=>{
     rows.sources6.hidden=choice==='' || choice==='none';
     ipv6Input.readOnly=choice!=='custom';
     if (choice==='all') ipv6Input.value='::/0';
-    else if (choice==='detected') {
+    else if (choice==='detected'&&!(existing&&initial)) {
      const selected=this.discovery.interfaces.filter(row=>list(this.draft.interfaces).includes(row.device));
      ipv6Input.value=Array.from(new Set(selected.flatMap(row=>row.sources6||[]))).join('\n');
     } else if (choice==='custom') ipv6Input.value=this.ipv6CustomSources ?? prefixes.join('\n');
@@ -397,7 +463,7 @@ return baseclass.extend({
     this.ipv6Acknowledge.checked=false;
    });
    ipv6Input.addEventListener('input',()=>{this.ipv6Acknowledge.checked=false;});
-   updateScope(scope);
+   updateScope(scope,true);
    body.push(rows.sources4,field(_('IPv6 protection scope'),this.ipv6Mode),rows.sources6,
     E('p',{class:'alert-message warning'},[_('IPv4 and IPv6 scopes are independent. Selecting one IPv4 device does not select the same device in IPv6. All-source IPv6 matching includes other devices routed through these ingress interfaces; no IPv6 matching leaves that traffic unprotected.')]),
     toggle(_('I have checked the IPv6 scope independently of IPv4'),this.ipv6Acknowledge),
@@ -412,7 +478,10 @@ return baseclass.extend({
   }else{
    this.draft.setup_complete='1';
    const yes=value=>value==='1'?_('Enabled'):_('Disabled');
-   const preset=this.draft.boot_guard==='1'?'boot':this.draft.mode;
+   const preset=presetOf(this.draft),watching=this.draft.passwall_watch==='1';
+   const automatic=watching&&this.draft.client_auto_ports==='1';
+   const detected=this.discovery.client;
+   const ports=key=>Array.from(new Set([...list(this.draft[key]),...(automatic&&detected.available?list(detected[key]):[])].map(String))).join(', ');
    const mode=(presets().find(option=>option[0]===preset) || presets()[0])[1];
    const ipv6Scope=this.draft.ipv6_protect==='0' ? _('IPv6 traffic is outside this protection scope') :
       list(this.draft.sources6).join(', ');
@@ -424,13 +493,15 @@ return baseclass.extend({
     [_('Allowed LAN IPv4 networks'),list(this.draft.local4).join(', ')],
     [_('Allowed LAN IPv6 networks'),list(this.draft.local6).join(', ')],
     [_('Proxy client'),this.draft.proxy_client==='auto'?_('Automatic detection'):this.draft.proxy_client],
-    [_('Local SOCKS port'),this.draft.socks_port],
-    [_('Local proxy ingress ports'),list(this.draft.proxy_ports).join(', ')],
-    [_('DNS redirect destination ports'),list(this.draft.dns_ports).join(', ')],
-    [_('Monitor client services and lifecycle logs'),yes(this.draft.passwall_watch)],
-    [_('Block during startup and proxy failures'),yes(this.draft.boot_guard)],
+    [_('Use detected client listener ports'),yes(automatic?'1':'0')],
+    [_('Local SOCKS port'),automatic&&detected.available&&detected.socks_port?String(detected.socks_port):this.draft.socks_port],
+    [_('Local proxy ingress ports'),ports('proxy_ports')],
+    [_('DNS redirect destination ports'),ports('dns_ports')],
+    [_('Monitor proxy client services'),yes(this.draft.passwall_watch)],
+    [_('Watch proxy client runtime log'),yes(watching&&this.draft.passwall_log_watch)],
+    [_('Block during startup and proxy failures'),yes(preset==='boot'?'1':'0')],
     [_('Scheduled protection'),yes(this.draft.schedule_enabled)+(this.draft.schedule_enabled==='1' ?
-        ' · \u2066'+this.draft.schedule_start+'–'+this.draft.schedule_end+' UTC'+this.draft.schedule_utc_offset+'\u2069' : '')],
+        ' · \u2066'+this.draft.schedule_start+'–'+this.draft.schedule_end+' UTC'+(this.draft.schedule_utc_offset||'+00:00')+'\u2069' : '')],
     [_('Verify proxy exit IPv4'),yes(this.draft.exit_check)+(this.draft.exit_check==='1'?' · '+this.draft.expected_exit4:'')]
    ];
    body.push(E('table',{class:'pg-setup-review','aria-label':_('Review settings')},
@@ -445,19 +516,19 @@ return baseclass.extend({
    if(step===1)this.client.disabled=true;
    try{
     if(step===1){
-     const previousPort=String(this.discovery.client.socks_port||this.draft.socks_port||'');
-     const manualPort=this.socks.value!==previousPort;
+     if(this.socks.value!==this.initialSocks)this.autoPorts.checked=false;
      const result=assertResult(await discoverCall(this.client.value));
      if(epoch!==this.renderEpoch)return;
      this.discovery.client=result.client;
-     if(result.client.available&&!manualPort)this.socks.value=String(result.client.socks_port);
+     if(this.watch.checked&&this.autoPorts.checked&&result.client.available&&result.client.socks_port)
+      this.socks.value=String(result.client.socks_port);
     }
     this.capture();this.step++;this.renderWizard();
    }catch(e){if(epoch===this.renderEpoch)this.wizardError.textContent=errorText(e);}
    finally{if(epoch===this.renderEpoch){this.nextPending=false;button.disabled=false;if(step===1)this.client.disabled=false;}}
   };
-  const later=()=>{this.renderEpoch++;this.nextPending=false;ui.hideModal();};
-  const apply=()=>{this.fill(this.draft);ui.hideModal();return this.view.handleSaveApply();};
+  const later=()=>{this.wizardOpen=false;this.renderEpoch++;this.nextPending=false;ui.hideModal();};
+  const apply=()=>{this.wizardOpen=false;this.fill(this.draft,this.reset);ui.hideModal();return this.view.handleSaveApply();};
   body.push(E('div',{class:'pg-setup-footer'},[
    E('button',{type:'button',class:'cbi-button cbi-button-neutral',click:later},[_('Set up later')]),
    ...(this.step ? [E('button',{type:'button',class:'cbi-button cbi-button-neutral',

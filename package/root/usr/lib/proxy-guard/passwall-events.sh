@@ -34,6 +34,7 @@ marker() {
 same_request || exit 1
 dir=$(mktemp -d "$run/pw-events.XXXXXX") || exit 1
 child=
+reader=
 own_socket=
 # A fresh subscription cannot vouch for notifications missed by its predecessor.
 invalidate() {
@@ -49,13 +50,16 @@ cleanup() {
         invalidate || :
     fi
     if [ -n "$child" ]; then kill "$child" 2>/dev/null || :; wait "$child" 2>/dev/null || :; fi
-    rm -f "$dir/stream" "$dir/change" "$dir/ready" "$dir/socket" "$dir/unverified"
+    if [ -n "${reader:-}" ]; then kill "$reader" 2>/dev/null || :; wait "$reader" 2>/dev/null || :; fi
+    rm -f "$dir/stream" "$dir/batches" "$dir/change" "$dir/ready" "$dir/socket" "$dir/unverified"
     rmdir "$dir" 2>/dev/null || :
 }
 trap cleanup EXIT
 trap 'exit 0' HUP INT TERM
-mkfifo "$dir/stream"
-exec 7<>"$dir/stream"
+mkfifo "$dir/stream" "$dir/batches"
+exec 7<>"$dir/stream" 8<>"$dir/batches"
+lua /usr/lib/proxy-guard/passwall-batch.lua "$native" <&7 >&8 &
+reader=$!
 nft monitor >"$dir/stream" 2>/dev/null &
 child=$!
 same_request && kill -0 "$child" 2>/dev/null || exit 1
@@ -111,10 +115,10 @@ retry_at=0
 retry_delay=1
 scope_pending=
 last=
-while kill -0 "$owner" 2>/dev/null && kill -0 "$child" 2>/dev/null &&
+while kill -0 "$owner" 2>/dev/null && kill -0 "$child" 2>/dev/null && kill -0 "$reader" 2>/dev/null &&
     same_request && [ ! -e "$run/stopped" ] && [ ! -e "$run/removing" ]; do
     matches "$ready" || break
-    if IFS= read -r -t 1 line <&7; then
+    if IFS= read -r -t 1 line <&8; then
         case "$line" in
             'flush ruleset'|'add table inet proxy_guard_path'|'delete table inet proxy_guard_path'|'flush table inet proxy_guard_path')
                 scope_pending=1 ;;
@@ -164,5 +168,11 @@ while kill -0 "$owner" 2>/dev/null && kill -0 "$child" 2>/dev/null &&
         scope_pending=
     fi
     [ -n "$pending" ] || continue
+    # No incremental baseline exists during the first bulk import.
+    if [ ! -s "$run/pw-decision.json" ]; then
+        invalidate
+        pending= dirty= retrying=
+        continue
+    fi
     sync_elements
 done

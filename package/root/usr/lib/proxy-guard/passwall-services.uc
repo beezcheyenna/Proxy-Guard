@@ -5,7 +5,7 @@ function port_identity(port) {
     for (let name in ['tcp', 'tcp6', 'udp', 'udp6']) {
         for (let line in split(readfile('/proc/net/' + name) || '', '\n')) {
             let fields = split(trim(line), /\s+/);
-            if (length(fields) > 9 && match(fields[1], ':' + sprintf('%04X', port) + '$') &&
+            if (length(fields)>9 && int(split(fields[1],':')[1],16)==port &&
                 (fields[3] == '0A' || fields[3] == '07')) push(sockets, fields[9]);
         }
     }

@@ -168,7 +168,7 @@ export function consume(s, text, wall, up, baseline, reset, client, interval_sta
         }
         if (e.kind == 'complete' || e.kind == 'cancelled') {
             // A stale/invalid completion must never authorize a release.
-            if (!fresh || s.pending && s.pending_time != null && e.time < s.pending_time) {
+            if (!fresh || s.pending && (s.clock_rebased || s.pending_time != null && e.time < s.pending_time)) {
                 s.clock_error = true; continue;
             }
             // Cancelling a queued updater restart cannot undo a concurrent
@@ -184,7 +184,18 @@ export function consume(s, text, wall, up, baseline, reset, client, interval_sta
                 s.pending_time = null; s.cancellable = e.kind == 'restart';
             }
             if (e.kind != 'restart') s.cancellable = false;
-            if (s.gap_since!=null && (e.kind=='stopped' || e.kind=='start_failed')) s.gap_since=up;
+            if (s.gap_since!=null) {
+                // Another lifecycle event invalidates the proof gathered while
+                // the gap was pending, even in the same uptime second.
+                s.gap_since=up;
+                s.interruption=(s.interruption || 0)+1;
+                s.rules_ready_at=null;
+            }
+            if (fresh && s.clock_rebased && !baseline && !reset) {
+                // Only a new, appended start can establish a lower time floor.
+                s.pending_time=null;
+                s.clock_rebased=false;
+            }
             if (e.time != null && e.time <= wall + 2)
                 s.pending_time = max(s.pending_time || 0, e.time);
             s.pending = true;
@@ -240,6 +251,8 @@ export function poll(old, wall, up, boot_id, path, client) {
     s.buffer_encoding = 'base64';
     s.client=client; s.path=path;
     let last_wall = s.checked_at, last_up = s.checked_uptime;
+    if (s.pending && last_wall!=null && last_up!=null && up>=last_up &&
+        wall-last_wall < up-last_up-2) s.clock_rebased=true;
     let meta = lstat(path);
     s.checked_at = wall; s.checked_uptime = up;
     // Reject special files before opening: a FIFO must not stall protection.

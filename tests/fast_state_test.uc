@@ -12,6 +12,15 @@ function observation(t) {
     return {up:t,tcp:true,udp:true,dns:true,probe:t,probe_started:t-1,
         probe_ok:true,network_blocked:false,network_healthy:true};
 }
+let cfg=config();cfg.log_watch=true;
+let initial=observation(200);initial.log={pending:true,trip:1};initial.log_recovery_ready=true;
+let prior=step(cfg,null,initial), trip_before=prior.trip;
+let changed_log=observation(201);changed_log.log={trip:1,pending:true,interruption:1};
+prior=step(cfg,prior,changed_log);
+check(prior.holding && prior.trip>trip_before && prior.probe_after>201,'gap restart invalidates the previous probe');
+let late_log=observation(202);late_log.log={trip:1,pending:false,interruption:1};
+prior=step(cfg,prior,late_log);
+check(prior.holding,'a result started before completion cannot release');
 let c=config(), s=null;
 let o=observation(100); o.tcp=o.udp=o.dns=false;
 s=step(c,s,o);

@@ -4,7 +4,7 @@ import { open, readfile, lstat, rename, unlink } from 'fs';
 import { observe_passwall_lock } from './passwall-lock.uc';
 import { heartbeat_renewal, hold_service_gap, step } from './fast-state.uc';
 import { poll as poll_log } from './passwall-log.uc';
-import { heartbeat_gate_remaining, service_gate_remaining, services, recovery_readiness } from './services.uc';
+import { heartbeat_gate_remaining, service_gate_remaining, services, recovery_readiness, dispatch_readiness } from './services.uc';
 
 let run = '/var/run/proxy-guard';
 function read_json(path) {
@@ -55,7 +55,8 @@ function event(s, c) {
     if (c.mode == 'monitor') message += '（仅监测，未阻断）';
     let path=run+'/fast-events.jsonl', warning=run+'/log-warning-fast-events.json';
     let level=(s.notice=='blocked' || s.notice=='permit_expired') && c.mode=='guard' ? 'error' : 'info';
-    let line=sprintf('%J\n', {time:time(),level,event:'fast_'+s.notice,message,
+    let uptime=split(trim(readfile('/proc/uptime') || ''),' ')[0];
+    let line=sprintf('%J\n', {time:time(),recorded_uptime:uptime ? +uptime : null,level,event:'fast_'+s.notice,message,
         incident:s.episode,stage:s.notice,
         passwall_event:source && source.trigger_event,passwall_time:source && source.trigger_time});
     let info=lstat(path);
@@ -163,6 +164,7 @@ function verify_service_gap(c,snapshot,control,epoch,observed) {
 
 let clock_path=run+'/clock-epoch';
 let ready_since=0,checked_rules=0,log_context,log_readiness;
+let nikki_checked,nikki_stamp,nikki_ready;
 let pw_config, pw_lock, last_binding;
 function passwall_changing(client) {
     let s=lstat('/etc/config/'+client);
@@ -233,7 +235,7 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
             for (let name in ['tcp','udp','dns'])
                 if ((!observed.required || observed.required[name]!=false) && !observed[name]) ready=false;
             if (log_cursor.pending && log_cursor.gap_since!=null) {
-                let context=join(':',[c.stamp,client,path,log_cursor.trip,log_cursor.gap_since,c.socks_port,
+                let context=join(':',[c.stamp,client,path,log_cursor.trip,log_cursor.interruption || 0,log_cursor.gap_since,c.socks_port,
                     identities.tcp || '',identities.udp || '',identities.dns || '']);
                 if (log_context!=context) {
                     ready_since=0;checked_rules=0;log_readiness=null;log_context=context;
@@ -241,16 +243,28 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
                 if (ready && up-log_cursor.gap_since>=max(15,2*c.log_interval)) {
                     if (!ready_since) { ready_since=up;log_readiness='stabilizing'; }
                     if (up-ready_since>=2 && up-checked_rules>=2) {
-                        checked_rules=up;log_readiness=recovery_readiness(c.client_profile,c.socks_port);
+                        checked_rules=up;log_readiness=recovery_readiness(c.client_profile,c.socks_port,c.interfaces);
                     }
                     observed.log_recovery_ready=log_readiness=='ready';
                 } else {
                     ready_since=0;
                     log_readiness=ready ? 'waiting_for_completion' : 'services_unverified';
                 }
-            } else { ready_since=0;log_context=null;log_readiness=null; }
+            } else {
+                ready_since=0;log_context=null;log_readiness=null;
+                // A standalone Nikki core never announces transparent takeover.
+                if (log_cursor.pending && client=='nikki' && c.client_profile.core_only && c.mode=='guard')
+                    log_readiness='forwarding_unsupported';
+            }
         }
         else { log_cursor=null;ready_since=0;log_context=null;log_readiness=null; }
+        if (c.mode=='guard' && c.client_profile && c.client_profile.client=='nikki' && !c.client_profile.core_only) {
+            if (nikki_stamp!=c.stamp || nikki_checked==null || up-nikki_checked>=3) {
+                nikki_ready=dispatch_readiness(c.client_profile,c.interfaces);
+                nikki_stamp=c.stamp;nikki_checked=up;
+            }
+            if (nikki_ready!='ready') { observed.remote_ok=false;observed.error=nikki_ready; }
+        } else nikki_stamp=null;
         if (c.passwall_path && passwall_changing(substr(c.passwall_path,0,4)=='pw2-'?'passwall2':'passwall')) {
             observed.remote_ok=false; observed.manual_block=true;
         } else if (!c.passwall_path) { pw_config=null;pw_lock=null; }

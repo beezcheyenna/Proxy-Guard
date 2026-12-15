@@ -101,6 +101,16 @@ check(forwarding_dispatch(lan_nikki,nikki,(mark,device)=>tun_route(mark,device,r
     'the Nikki verdict map and live masked policy route confirm both protocols');
 check(!tun_route(3584,'nikki',rules,[{table:101,dev:'nikki',dst:'default',type:'blackhole'}]),
     'a blackhole route cannot confirm tunnel service');
+let restricted={nftables:[lan_nikki.nftables[0],{set:{name:'lan',type:'ifname',elem:['br-lan']}},
+    table_rules('prerouting_lan',[{match:{left:{meta:{key:'iifname'}},op:'==',right:'@lan'}},
+        lan_nikki.nftables[1].rule.expr[0]]),lan_nikki.nftables[2]]};
+check(forwarding_dispatch(restricted,nikki,()=>true,['br-lan']),'a protected Nikki interface is in the inbound set');
+check(!forwarding_dispatch(restricted,nikki,()=>true,['br-lan','guest']),'all protected interfaces must be covered');
+restricted.nftables[1].set.elem=['guest'];
+check(!forwarding_dispatch(restricted,nikki,()=>true,['br-lan']),'unrelated interface set');
+restricted.nftables[1].set.elem=['br-lan'];
+splice(restricted.nftables,2,0,table_rules('prerouting_lan',[{return:null}]));
+check(!forwarding_dispatch(restricted,nikki,()=>true,['br-lan']),'a prior return shadows dispatch');
 lan_nikki.nftables[1].rule.expr[0].vmap.data='@foreign_dispatch';
 check(!forwarding_dispatch(lan_nikki,nikki,()=>true),
     'an unverified named verdict map cannot establish the LAN path');

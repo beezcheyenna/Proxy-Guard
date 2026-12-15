@@ -155,12 +155,17 @@ local function config(raw,defer_auth,options)
         local client=c._client_profile.client
         if c.enabled and c.mode=='guard' and (client=='passwall' or client=='passwall2') then
             local u=assert(settings.cursor(client),'无法核验代理客户端转发方式')
-            -- PassWall2's default uses IPv4 REDIRECT if the section is absent.
-            if client=='passwall2' then c.passwall_path=passwall_path.mode({},client) end
+            local forwarding={}
             u:foreach(client,'global_forwarding',function(f)
-                c.passwall_path=passwall_path.mode(f,client)
+                forwarding=f
                 return false -- Both clients use the first global_forwarding section.
             end)
+            local runtime
+            if client=='passwall' then
+                runtime={record=read('/tmp/etc/passwall/var'),
+                    snapshot=require('nixio.fs').stat('/tmp/etc/passwall/PSW_RULE.nft')}
+            end
+            c.passwall_path=passwall_path.mode(forwarding,client,runtime)
         end
         assert(c.mode~='guard' or not c._client_profile.listener_conflict,
             'DNS 与代理入口在合并自动端口后重叠：'..tostring(c._client_profile.listener_conflict))
@@ -1067,12 +1072,21 @@ function M.tick(force)
         devices=result
     end
     local stamp=policy_stamp(c,devices)
-    local changed=not previous or previous.config_stamp~=stamp
+    -- If a queued restart is cancelled by an explicit configuration change,
+    -- rebuild with an empty permit and new epoch before lifting the hold.
+    local cancelled=c.enabled and not c.self_heal and read(run..'/recovery-hold.json') or nil
+    local changed=not previous or previous.config_stamp~=stamp or cancelled~=nil
     local s=changed and core.initial(c,now()) or previous
     s.config_stamp=stamp
     local fw=table_state(stamp,c.enabled and c.mode=='guard')
     assert(not fw.error,fw.error)
     local ext=require 'proxy-guard.extensions'
+    local function clear_cancelled_hold()
+        if cancelled and generation==control_generation() and read(run..'/recovery-hold.json')==cancelled then
+            os.remove(run..'/heartbeat.json')
+            os.remove(run..'/recovery-hold.json')
+        end
+    end
     local function wait(reason)
         if s.probe_waiting~=reason then s.probe_waiting_since=now() end
         s.probe_waiting=reason;s.probe_running=false
@@ -1088,6 +1102,7 @@ function M.tick(force)
         if changed then event(c,'info','mode',c.enabled and '仅监测已开启，不添加阻断规则' or '保护已关闭，已撤销插件自己的阻断规则') end
         s.blocked=false
         if not c.enabled then os.remove(run..'/recovery-hold.json');return wait('disabled') end
+        clear_cancelled_hold()
     else
         local compatible,why=compatibility(false,fw)
         if not compatible then
@@ -1106,6 +1121,7 @@ function M.tick(force)
             assert(fw.complete,fw.error or '无法核验刚安装的防火墙规则')
             event(c,'info','armed','保护已开启，等待代理就绪；局域网访问继续保留')
         else persist_policy(c,devices) end
+        clear_cancelled_hold()
         local profile=c._client_profile
         local waiting_runtime=profile and profile.json_core and not profile.available
         if c.passwall_path or waiting_runtime or s.passwall_path_pending then
@@ -1123,7 +1139,7 @@ function M.tick(force)
                 s.passwall_path_pending=true;s.successes=0;s.next_probe=now()
                 if result and s.passwall_path_error~=result then event(c,'warning','passwall_path',result) end
                 s.passwall_path_error=result
-                return wait('log_wait')
+                return wait(waiting_runtime and 'log_wait' or 'path')
             end
             if s.passwall_path_pending then
                 s.passwall_path_pending=nil
@@ -1207,7 +1223,7 @@ function M.tick(force)
     elseif s.cadence~=cadence then
         -- Keep the engine and installed kernel policy. Recompute from the
         -- actual last round and the existing deadline when the interval grows.
-        s.next_probe=s.passwall_probe_after and now() or math.max(now(),(s.last_probe or 0)+cadence)
+        s.next_probe=(s.passwall_probe_after or (s.last_probe or 0)==0) and now() or math.max(now(),s.last_probe+cadence)
         s.cadence=cadence
     end
     if not heartbeat then
@@ -1421,7 +1437,15 @@ function M.tick(force)
              lease_remaining=event_lease_remaining(c,fw,stamp,revoke_result),
              lease_write=s.lease_write,counters=fw.counters})
     end
-    if c.debug or old_phase~=s.phase or fallback_changed or exit_changed then
+    local failure
+    if not s.last_probe_ok then
+        failure=not connectivity and 'https' or not exit_ok and 'exit' or
+            udp.enabled and not udp.ok and (udp.timed_out and 'timeout:'..udp.code or udp.code) or exit_check.outcome or 'inconclusive'
+    end
+    local report_failure=failure and (failure~=s.logged_failure or up-(s.logged_failure_at or 0)>=30)
+    if not failure then s.logged_failure=nil;s.logged_failure_at=nil end
+    if c.debug or old_phase~=s.phase or fallback_changed or exit_changed or report_failure then
+        if failure then s.logged_failure=failure;s.logged_failure_at=up end
         local detail={}
         if heartbeat then
             local host=c.public_hb_url:match('^https://([^/]+)')
@@ -1440,9 +1464,14 @@ function M.tick(force)
             detail[#detail+1]='出口验证: '..(exit_message or '等待验证')..(exit_check.attempted and
                 (', '..via..'curl='..exit_check.curl_code..', HTTP='..exit_check.http_code..', IP='..(exit_check.observed or '')) or '')
         end
+        if udp.enabled then
+            detail[#detail+1]='UDP: '..(udp.skipped and 'skipped, ' or udp.timed_out and 'timeout, ' or '')..tostring(udp.code or '?')..
+                (udp.milliseconds and ', '..udp.milliseconds..'ms' or '')
+        end
         if #detail>0 then
             event(c,c.debug and 'debug' or 'info','probe',table.concat(detail,'; '),
-                {probe=s.last_probe_id,probe_ok=s.last_probe_ok,heartbeat_uptime=heartbeat and heartbeat.checked_uptime})
+                {probe=s.last_probe_id,probe_ok=s.last_probe_ok,heartbeat_uptime=heartbeat and heartbeat.checked_uptime,
+                 udp_code=udp.code,udp_ms=udp.milliseconds,udp_skipped=udp.skipped,udp_timeout=udp.timed_out})
         end
     end
     publish(c,s)
@@ -1615,7 +1644,8 @@ function M.status(with_apply_match,raw,overview)
                     end
                 end
                 if device_ok and c.mode=='guard' and fw.complete and applied and s.enforcement=='blocked' then
-                    if fast.phase=='log_wait' or fast.log_pending then s.phase='blocked'; s.reason='等待客户端本轮启动及已配置服务恢复'
+                    if s.passwall_path_pending and s.probe_waiting=='path' then s.reason='等待防火墙规则核验'
+                    elseif fast.phase=='log_wait' or fast.log_pending then s.phase='blocked'; s.reason='等待客户端本轮启动及已配置服务恢复'
                     elseif fast.phase=='boot_wait' then s.phase='blocked'; s.reason='开机保护等待 TCP、UDP、DNS 全部运行'
                     elseif fast.phase=='delay' then s.phase='blocked'; s.reason='本地代理服务保护等待中'
                     elseif fast.holding then s.phase='recovering'; s.reason='正在敏感检测，等待代理验证通过' end
@@ -1664,6 +1694,10 @@ function M.status(with_apply_match,raw,overview)
             s.enforcement='unverified'; s.firewall_error='等待防火墙规则核验'
             s.permit.counters=nil
         end
+    end
+    if config_ok and c.enabled and read(run..'/recovery-hold.json') then
+        s.phase='error';s.reason='插件自动恢复中，等待新的代理验证'
+        s.firewall_error=s.reason
     end
     if s.phase=='error' then s.enforcement='unverified' end
     -- RPC consumers must see the combined kernel gates, not just the slower
@@ -1742,7 +1776,15 @@ function M.logs(include_api_uuid)
     -- Fast recovery events are read in append order across the rotated and
     -- current journals. Keep that order through wall-clock adjustments.
     local incidents=require('proxy-guard.incidents').group(all)
-    table.sort(all,function(a,b) return a.time==b.time and a._order<b._order or a.time<b.time end)
+    table.sort(all,function(a,b)
+        local x,y=a.recorded_uptime,b.recorded_uptime
+        local ax=type(x)=='number' and x>=0 and x<math.huge
+        local by=type(y)=='number' and y>=0 and y<math.huge
+        if ax~=by then return by end -- Pre-upgrade records precede stamped entries.
+        if not ax then x,y=a.time,b.time end
+        if x==y then return a._order<b._order end
+        return x<y
+    end)
     local events,details={},{}
     for _,item in ipairs(all) do
         item._order=nil
@@ -1778,8 +1820,9 @@ function M.cleanup()
     os.remove(run..'/fast.json')
     os.remove(run..'/fast-poll')
     os.remove(run..'/fast-transaction.nft')
-    for _,name in ipairs({'supervision.json','worker-health.json','recovery-hold.json','service-start-uptime','daemon.pid','fast_watch.pid','supervisor.pid','maintenance.json','pw-watch-request','pw-watch-ready','pw-full-request','pw-full-busy','pw-decision.json','pw-transaction.json','pw-set-change','pw-scope-repair','pw-scope-base.json','pw-scope-change','pw-watch-unverified','pw-watch-socket.json','pw-image.json','pw-shape.nft','heartbeat_watch.pid','heartbeat-health.json','heartbeat.json','heartbeat-poll','api-requests.json','api-uuid','heartbeat-events.jsonl','heartbeat-events.jsonl.1','api-events.jsonl','api-events.jsonl.1','diagnostic_watch.pid','diagnostic-request-id',
-        'diagnostic-request.json','diagnostics.json','event-diagnostics.json','exit-mismatch.json','public-observation.json','diagnostic-events.jsonl','diagnostic-events.jsonl.1',
+    assert(journal.clear(),'日志清空失败')
+    for _,name in ipairs({'supervision.json','worker-health.json','recovery-hold.json','service-start-uptime','daemon.pid','fast_watch.pid','supervisor.pid','maintenance.json','pw-watch-request','pw-watch-ready','pw-full-request','pw-full-busy','pw-decision.json','pw-transaction.json','pw-set-change','pw-scope-repair','pw-scope-base.json','pw-scope-change','pw-watch-unverified','pw-watch-socket.json','pw-image.json','pw-shape.nft','heartbeat_watch.pid','heartbeat-health.json','heartbeat.json','heartbeat-poll','api-requests.json','api-uuid','diagnostic_watch.pid','diagnostic-request-id',
+        'diagnostic-request.json','diagnostics.json','event-diagnostics.json','exit-mismatch.json','public-observation.json',
         'display-status.json','clock-epoch','health-result.json','health-intent.json','health-poll','schedule-poll',
         'heartbeat-progress.json','probe-wake'}) do os.remove(run..'/'..name);os.remove(run..'/'..name..'.new') end
     for _,pattern in ipairs({'exit-response-*','public-basic-*','public-full-*'}) do

@@ -228,7 +228,7 @@ export function passwall_json_binding(profile,kind,global,forwarding,dedicated_d
     profile.binding_key=sprintf('%J',[kind,profile.dns_mode,dns_redirect,client_proxy,
         port(global.tcp_node_socks_port || 1070),port(global.tcp_node_http_port),
         global.tcp_node_socks_bind_local!='0',role,global.tcp_proxy_mode=='disable',
-        global.udp_proxy_mode=='disable',forwarding.use_nft=='1',forwarding.ipv6_tproxy=='1',
+        global.udp_proxy_mode=='disable',forwarding.use_nft,forwarding.prefer_nft,forwarding.ipv6_tproxy=='1',
         forwarding.tcp_proxy_way=='tproxy']);
     // Stock tcp_node-based PassWall generates local SOCKS with the main TCP
     // listener, then its private DNS config. SmartDNS and system dnsmasq do
@@ -328,6 +328,19 @@ export function resolve(requested) {
     if (p.socks_port && type(meta.authentication)=='array' && length(meta.authentication)) {
         p._auth_required=true;p._auth=credential(meta.authentication[0]);
     }
+    // Select credentials from the exact listener used for SOCKS. Do this
+    // before building the core-only TCP check as well.
+    if (!p.socks_port) for (let row in meta.listeners || []) {
+        if ((row.type!='mixed' && row.type!='socks') || !port(row.port)) continue;
+        p.socks_port=port(row.port);
+        if (type(row.users)=='array' && length(row.users)) {
+            let user=row.users[0];
+            p._auth_required=true;
+            if (type(user)=='object' && type(user.username)=='string' && index(user.username,':')<0 &&
+                type(user.password)=='string') p._auth=credential(user.username+':'+user.password);
+        }
+        break;
+    }
     for (let key in ['socks-port','mixed-port','port']) add_proxy_port(p,meta[key]);
     let enabled_udp=client!='openclash' || u.get('openclash','config','enable_udp_proxy')!='0';
     let mode=client=='openclash' ? u.get('openclash','config','en_mode') || '' : null;
@@ -345,7 +358,6 @@ export function resolve(requested) {
         }
     }
     for (let row in meta.listeners || []) {
-        if (row.type=='mixed' || row.type=='socks') { if (!p.socks_port) p.socks_port=port(row.port); }
         if (row.type=='mixed' || row.type=='socks' || row.type=='http') add_proxy_port(p,row.port);
         if (row.type=='redir' && tcp_mode=='redirect' && !length(p.checks.tcp)) collect(p,'tcp',row.port,['tcp'],path);
         if (row.type=='tproxy') {
@@ -360,7 +372,7 @@ export function resolve(requested) {
     if (meta.dns && meta.dns.enable==true) {
         let m=match(meta.dns.listen || '',/:(\d+)$/);
         if (m) collect(p,'dns',m[1],['tcp','udp'],path);
-        else { p.error='client_dns_listener_unavailable'; return p; }
+        else { p.error='client_dns_listener_unavailable'; return finish(p); }
     }
     p.available=p.required.tcp && (p.core_only || !enabled_udp || p.required.udp);
     if (!p.available) p.error='client_listener_configuration_unavailable';

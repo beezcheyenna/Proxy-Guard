@@ -41,6 +41,10 @@ last={epoch=policy.epoch,control='control-a',family='dual',identity=policy.epoch
     updated=145,change='set-a',scope_change='scope-a'}
 files[run..'pw-decision.json']='decision'
 check(sync(146) and not files[request],'current independently verified inputs may resume')
+last.recheck=151
+check(sync(150) and not files[request],'keep denies before expiry')
+check(sync(151) and files[request],'re-read after a silent native expiry')
+last.recheck=nil
 check(sync(235) and files[request],'an aging verified policy is queued before its deadline')
 check(sync(264) and writes==2,'an in-date proof stays valid while refreshing')
 check(not sync(265),'a queued refresh alone must never extend a proof')
@@ -111,4 +115,33 @@ files[run..'pw-watch-unverified']=policy.epoch..'\npasswall2\n'
 admitted,detail=sync(148)
 check(not admitted and detail=='无法核验 PassWall2 防火墙事件订阅','PassWall2 has its own subscription diagnostic')
 os.remove=original_remove
+
+-- Feed the real reader a bulk import split inside names and values.
+local function batches(native,chunk)
+    local input='add table inet '..native..'\n'..
+        ('add element inet '..native..' routes { 192.0.2.1 }\n'):rep(4200)..
+        ('delete element inet '..native..' routes6 { 2001:db8::1 }\n'):rep(1511)..
+        'add element inet other ignored { 192.0.2.1 }\nflush ruleset\n'..
+        'delete set inet proxy_guard_path sources4\nadd element inet '..native..' tail { 192.0.2.1 }\n'
+    local pos,out=1,{}
+    local reader=assert(loadfile(root..'/package/root/usr/lib/proxy-guard/passwall-batch.lua'))
+    local source={read=function(_,size)
+        size=math.min(size,chunk)
+        local data=input:sub(pos,pos+size-1);pos=pos+#data
+        return data
+    end}
+    setfenv(reader,setmetatable({
+        arg={native},require=function(name)assert(name=='nixio');return {stdin=source}end,
+        io={stdout={setvbuf=function()end},write=function(...)out[#out+1]=table.concat({...});return true end}
+    },{__index=_G}))
+    reader()
+    local result=table.concat(out)
+    check(result:find('add table inet '..native..'\n',1,true)==1,'table change is retained')
+    check(result:find(' routes\n',1,true) and result:find(' routes6\n',1,true),'both families reach the writer')
+    check(not result:find('ignored',1,true) and result:find('flush ruleset\n',1,true),'only relevant changes pass')
+    check(result:find('proxy_guard_path sources4\n',1,true) and result:match(' tail\n$'),'scope and final change retained')
+    if chunk==8192 then check(#result<#input/30,'bulk changes are coalesced') end
+end
+batches('passwall',8192)
+batches('passwall2',17)
 print(string.format('PASS %d deferred PassWall reconciliation assertions',count))
