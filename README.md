@@ -8,6 +8,22 @@
 
 Proxy Guard is a LuCI application for OpenWrt and iStoreOS. With protection enabled, it blocks Internet traffic for selected devices after a confirmed proxy failure and restores access after recovery checks pass. Protection covers IPv4 and IPv6, TCP and UDP, including established connections that pass through the router.
 
+<a id="enhanced-fork"></a>
+
+## Proxy-Guard-Enhanced fork
+
+This repository is the [Proxy-Guard-Enhanced](https://github.com/xenstar/Proxy-Guard-Enhanced) fork of [upstream Proxy Guard](https://github.com/beezcheyenna/Proxy-Guard).
+
+| Feature | Upstream 1.0.2 | Proxy-Guard-Enhanced |
+|---|---|---|
+| Maximum recovery hold | Not configurable | Opt-in `fast_hold_enabled` + `fast_hold_seconds` (default 300s); releases at the limit until a fresh probe passes |
+| Direct traffic during PassWall outage | Blocked with all protected traffic | Opt-in `passwall_direct_hold`: direct destinations keep working for leased LAN interfaces; proxied/unclassified traffic stays blocked |
+| PassWall stop/restart | Split is flushed when scope changes | Verified split is preserved across native PassWall churn while PassWall config and Guard scope are unchanged; edits still fail closed |
+| Upgrade safety | Existing policy schema | Policy schema 4 / path schema 2, upgrade-safe policy replacement, hold-open elements excluded from fingerprint |
+| Build reliability | Uses checkout line endings | Text IPK payloads are normalized to LF; local build helper included |
+
+For the complete change list, verification results, and operational limits, see [docs/OUR_CHANGES.md](docs/OUR_CHANGES.md).
+
 <a id="guide-editions"></a>
 
 ## Version 1.0.2

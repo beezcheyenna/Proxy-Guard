@@ -1,12 +1,27 @@
-# Our Fork Changes
+# Proxy-Guard-Enhanced (our fork)
 
 This document records the changes maintained in the fork
-[`xenstar/Proxy-Guard`](https://github.com/xenstar/Proxy-Guard) on branch
-`fix/bounded-hold`. It is separate from the upstream documentation so future
-upstream syncs can see exactly what this fork adds.
+[`xenstar/Proxy-Guard-Enhanced`](https://github.com/xenstar/Proxy-Guard-Enhanced)
+on branch `fix/bounded-hold`. It is separate from the upstream documentation
+so future upstream syncs can see exactly what this fork adds.
 
 - **Upstream base:** `beezcheyenna/Proxy-Guard` at `7c61bc0` (Proxy Guard 1.0.2)
+- **Fork:** `xenstar/Proxy-Guard-Enhanced` (renamed from `xenstar/Proxy-Guard`)
+- **Branch:** `fix/bounded-hold`
 - **Last updated:** 2026-12-16
+
+## Upstream vs Proxy-Guard-Enhanced at a glance
+
+| Capability | Upstream Proxy Guard 1.0.2 | Proxy-Guard-Enhanced (this fork) |
+|---|---|---|
+| **Maximum recovery hold** | No configurable maximum; a stuck recovery/probe gate can keep blocking traffic | Opt-in `fast_hold_enabled` with `fast_hold_seconds` (default `300`, range 10-86400). At the limit the safety valve opens protected traffic until a fresh probe succeeds. |
+| **Upgrade and policy compatibility** | Hold-open policy is not part of the installed policy schema | Policy schema `4`, PassWall path schema `2`; upgrades force one safe policy replacement, hold-open elements are excluded from the policy fingerprint, and proxy-only local PassWall jumps are accepted by proof/verdict checks. |
+| **Direct traffic during a PassWall outage** | Not available: when PassWall fails, protected devices are blocked completely (including direct sessions) | Opt-in `passwall_direct_hold` keeps destinations classified as direct reachable for leased LAN interfaces while the last verified split is active; proxied and unclassified traffic remains blocked. |
+| **PassWall stop/restart handling** | Any scope change invalidates the split and flushes it | Native PassWall table/chain churn uses a separate `pw-native-change` token. A verified split is preserved while PassWall configuration and Guard scope are unchanged; Guard scope changes still flush fail-closed. |
+| **Leased interface safety** | Not applicable | Adds `direct_hold_ifaces` to `proxy_guard` and `proxy_guard_path`; the fast watcher renews a short lease (6s) while the hold is active, and the lease expires automatically if the guard stops. |
+| **UI, config, and translations** | No direct-hold control | New LuCI checkbox, config-schema/default entries, and en/fa/ja/ru/zh-cn catalog strings for the direct-hold option. |
+| **Build reliability** | IPK packages text files using checkout line endings | `tools/build_ipk.py` normalizes text payloads to LF, preventing CRLF from breaking `fw4` on OpenWrt. `tools/build_local.py` builds an IPK from precompiled catalogs. |
+| **Tests and verification** | Upstream test suite | Added direct-hold, bounded-hold, scope-preservation, and watcher-ownership assertions; verified on the router with live stop/start tests. |
 
 ## 1. Bounded recovery hold
 
@@ -18,6 +33,8 @@ Committed before the working changes in this branch:
 - `77c490c` - install the hold-open policy on upgrade
 - `3e7a890` - exclude hold-open elements from the policy fingerprint
 - `1949993` - accept proxy-only local PassWall jumps in proof and verdict checks
+- `a11e843` - preserve direct traffic during PassWall outage holds
+- `7404557` - initial fork documentation
 
 ## 2. Direct-only outage hold for PassWall / PassWall2
 
@@ -119,6 +136,7 @@ Verified on the router on 2026-12-16:
 ## 6. Operational notes and limits
 
 - Direct hold is opt-in and stays off by default.
+- Bounded hold is opt-in and stays off by default.
 - If PassWall's configuration or Proxy Guard's scope changes while PassWall is
   unavailable, the split is flushed to fail closed; the preserved path is only
   for unchanged-configuration outages.
