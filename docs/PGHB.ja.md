@@ -8,11 +8,11 @@
 | --- | --- |
 | 公式 PGHB `https://hb.pghb.app/` | ローカル SOCKS 経由の簡易接続確認。出口 IPv4 の照合を有効にすると同じ応答を利用できます。 |
 | 公式 PGHB `https://hb.pghb.app/f` | 必要なときに詳しい接続情報を取得します。LuCI の「現在のプロキシをテスト」から「詳細診断を実行」を選びます。ルーターの設定で LAN API の診断先にも選べます。 |
-| ルーターの `/cgi-bin/proxy-guard-api/*` | 認証付きの LAN 制御 API。状態取得、診断、一時遮断の開始と取り消しに使います。ルーターの HTTPS アドレスと API UUID を指定します。 [LAN API のリクエストと応答](USAGE.ja.md#local-api) |
+| ルーターの `/cgi-bin/proxy-guard-api/*` | 認証付きの LAN 制御 API。状態取得、診断、一時遮断の開始と取り消しに使います。ルーターの HTTPS アドレスと API UUID を指定します。 [LAN API のリクエストと応答](API.ja.md) |
 
-「現在のプロキシをテスト」は保存前のフォームの設定を使い、「詳細診断を実行」は適用済みのプロキシ設定を使います。診断の成功で確認できるのは、SOCKS を経由したそのリクエストです。通信を通しているかは現在の保護状態で確認してください。
+PGHB の応答で確認できるのは、そのリクエストが SOCKS を経由したことだけです。端末の通信が許可されているかは概要画面で確認してください。 [現在のプロキシをテスト](USER-GUIDE.ja.md#test-current-proxy)
 
-## Proxy Guard 1.0 の検証規則
+## Proxy Guard 2.0.0 の検証規則
 
 - PGHB が HTTP `200` と、`ネットは広大だわ` に完全一致する本文を返す必要があります。UTF-8 で 24 バイト、改行と BOM は含みません。
 - `/f` では新しい `X-PGHB-Nonce` を送り、同じ値が応答に含まれることを診断の合格条件にします。診断用の乱数は別に生成し、API UUID はルーターの HTTPS API にのみ送ります。
@@ -20,15 +20,21 @@
 - 読み取る HTTP 応答ヘッダーの上限は **32 KiB（32,768 バイト）** です。取得した診断ヘッダーの配列も JSON 化した状態で **32 KiB** 以内に収まる必要があります。どちらも書式を含めた全体の制限です。
 - PGHB で出口 IPv4 を照合するときは、`X-PGHB-IP` に期待値と一致する IPv4 が必要です。国や地域、ASN、ブラウザーのヘッダーなどは任意の診断情報で、欠落しても接続確認には影響しません。
 
-診断の `X-PGHB-*` は応答順の文字列として返り、UTF-8 以外には `"encoding":"base64"` が付きます。サーバーで追加した正しい形式の `X-PGHB-*` も診断結果に含められます。このページはプラグインが現在使っている応答の仕様を記録しています。
+診断の `X-PGHB-*` は応答順の文字列として返り、UTF-8 以外には `"encoding":"base64"` が付きます。サーバーで追加した正しい形式の `X-PGHB-*` も診断結果に含められます。
 
 ## 詳細応答の項目
 
-`/f` の設定一覧には **102 個のヘッダー** があります。実際に返る項目はリクエストによって少なくなります。動的な値が空または未定義の場合、Cloudflare がヘッダーを省略することがあります。一部の計測値は取得できない場合に `0` を返します。「欠落・取得不可」は値が省略されたり、診断に使えなかったりする条件を示します。ダッシュは数値の単位がないことを示します。 [Cloudflare の応答ヘッダー規則](https://developers.cloudflare.com/rules/transform/response-header-modification/#important-remarks) · [フィールドの一覧](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/)
+[接続、経路、TLS](#pghb-connection) · [リクエスト情報と反映値](#pghb-request) · [応答情報と定数](#pghb-response)
+
+結果を共有する前に、アドレス、推定位置、TLS 識別子、Cookie・Authorization・URL のクエリなどリクエストから返された値を確認し、機密情報を伏せてください。 [プライバシー](PRIVACY.ja.md)
 
 簡易応答の `/` は IP、国・地域、ASN、TLS、Ray の五項目を使います。IP は Cloudflare が接続元として観測したアドレスです。SOCKS 経由の要求ではプロキシの出口が反映されます。
 
-結果を共有する前に、アドレス、推定位置、TLS 識別子、Cookie・Authorization・URL のクエリなどリクエストから返された値を確認し、機密情報を伏せてください。 [プライバシー](PRIVACY.ja.md)
+TCP と QUIC の RTT は Cloudflare までの接続に関する測定です。ルーター API の `milliseconds` はルーターからの検査にかかった時間です。Cloudflare の受信時刻は秒単位の `Timestamp` と秒未満の `Received-MS` を組み合わせます。`Edge-IP` は Cloudflare のエッジ側アドレス、`IP` は観測した送信元アドレスです。
+
+`/f` の設定一覧には **102 個のヘッダー** があります。実際に返る項目はリクエストによって少なくなります。動的な値が空または未定義の場合、Cloudflare がヘッダーを省略することがあります。一部の計測値は取得できない場合に `0` を返します。 [Cloudflare の応答ヘッダー規則](https://developers.cloudflare.com/rules/transform/response-header-modification/#important-remarks) · [フィールドの一覧](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/)
+
+<a id="pghb-connection"></a>
 
 ### 接続、経路、TLS
 
@@ -68,6 +74,8 @@
 | `X-PGHB-TLS-Client-Random` | `cf.tls_client_random` | — | TLS ハンドシェイク情報を取得できない | なし |
 | `X-PGHB-MTLS-Presented` | `to_string(cf.tls_client_auth.cert_presented)` | — | mTLS を使わない場合は通常 `false` | なし |
 | `X-PGHB-MTLS-Verified` | `to_string(cf.tls_client_auth.cert_verified)` | — | mTLS を使わない場合は通常 `false` | なし |
+
+<a id="pghb-request"></a>
 
 ### リクエスト情報と反映値
 
@@ -126,6 +134,8 @@
 | `X-PGHB-Request-Content-Type` | `http.request.headers["content-type"][0]` | — | リクエストにヘッダーまたは値がない | なし |
 | `X-PGHB-Request-Priority` | `http.request.headers["priority"][0]` | — | リクエストにヘッダーまたは値がない | なし |
 
+<a id="pghb-response"></a>
+
 ### 応答情報と定数
 
 | ヘッダー | Cloudflare の式または固定値 | 単位 | 欠落・取得不可 | 検証での用途 |
@@ -147,8 +157,6 @@
 | `X-PGHB-Schema-Version` | `1` | — | `/f` の固定値 | なし |
 | `X-PGHB-Service` | `PGHB` | — | `/f` の固定値 | なし |
 
-検証に使う二項目にはそれぞれ役割があります。どちらも上記の重複ヘッダー規則の対象です。実際の HTTP ステータスは別に検証し、`X-PGHB-Response-Code` の文字列は診断にのみ使います。
+実際の HTTP ステータスは別に検証し、`X-PGHB-Response-Code` の文字列は診断にのみ使います。
 
-TCP と QUIC の RTT は Cloudflare までの接続に関する測定です。ルーター API の `milliseconds` はルーターからの検査にかかった時間です。Cloudflare の受信時刻は秒単位の `Timestamp` と秒未満の `Received-MS` を組み合わせます。`Edge-IP` は Cloudflare のエッジ側アドレス、`IP` は観測した送信元アドレスです。
-
-[ユーザーガイド](USER-GUIDE.ja.md) · [LAN API](USAGE.ja.md#local-api) · [応答解析のソース](../package/root/usr/lib/proxy-guard/public-heartbeat.lua#L45-L95)
+[ユーザーガイド](USER-GUIDE.ja.md) · [LAN API](API.ja.md) · [応答解析のソース](../package/root/usr/lib/proxy-guard/public-heartbeat.lua#L45-L95)

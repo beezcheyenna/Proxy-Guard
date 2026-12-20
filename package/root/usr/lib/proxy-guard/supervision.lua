@@ -9,7 +9,7 @@ local run='/var/run/proxy-guard'
 local function read(path) local f=io.open(path,'r');if not f then return nil end;local s=f:read('*a');f:close();return s end
 local function decoded(path) local ok,s=pcall(json.parse,read(path) or '');return ok and type(s)=='table' and s or nil end
 local function write(path,value) local f=assert(io.open(path..'.new','w'));assert(f:write(json.stringify(value)));assert(f:close());assert(os.rename(path..'.new',path)) end
-local function up() return tonumber((read('/proc/uptime') or ''):match('^[%d%.]+')) or 0 end
+local function up() return require('proxy_guard_native').uptime() end
 local function control() return (read(run..'/control-generation') or 'initial'):match('^([%w%-]+)') end
 local function configuration()
     local raw=require('proxy-guard.settings').proxy()
@@ -23,51 +23,12 @@ local function configuration()
     end
     return c
 end
-local function proc(pid)
-    local raw=read('/proc/'..pid..'/stat') or ''
-    local tail=raw:match('^%d+ %(.+%) (.*)$')
-    if not tail then return nil end
-    local fields={};for word in tail:gmatch('%S+') do fields[#fields+1]=word end
-    if fields[1]=='Z' or fields[1]=='X' then return nil end
-    return {identity=pid..':'..tostring(fields[20]),ticks=(tonumber(fields[12]) or 0)+(tonumber(fields[13]) or 0)+(tonumber(fields[14]) or 0)+(tonumber(fields[15]) or 0),
-        rss=tonumber((read('/proc/'..pid..'/status') or ''):match('VmRSS:%s+(%d+)')) or 0}
-end
 local function resources(previous,now)
-    local seen,roots,children={},{},{};local rss,ticks,count=0,0,0
-    -- task/children is optional on OpenWrt. Read the proc metadata
-    -- directly using the same stat-path glob.
-    local paths=fs.glob('/proc/[0-9]*/stat')
-    if paths then
-        for path in paths do
-            local pid=path:match('^/proc/(%d+)/stat$')
-            local tail=pid and (read(path) or ''):match('^%d+ %(.+%) (.*)$')
-            local parent=tail and tail:match('^%S+%s+(%d+)')
-            if parent then children[parent]=children[parent] or {};children[parent][#children[parent]+1]=pid end
-        end
-    end
-    local function walk(pid,sample)
-        if seen[pid] or count>=32 then return end;seen[pid]=true
-        local p=sample or proc(pid);if not p then return end
-        rss=rss+p.rss;ticks=ticks+p.ticks;count=count+1
-        for _,child in ipairs(children[pid] or {}) do walk(child) end
-    end
-    for _,role in ipairs({'daemon','fast_watch','supervisor','heartbeat_watch'}) do
-        local pid=(read(run..'/'..role..'.pid') or ''):match('^(%d+)')
-        local command=pid and read('/proc/'..pid..'/cmdline') or ''
-        local argv={};for word in (command or ''):gmatch('[^%z]+') do argv[#argv+1]=word end
-        local owned=role=='fast_watch' and argv[2]=='/usr/lib/proxy-guard/fast-watch.uc' or
-            role~='fast_watch' and argv[2]=='/usr/libexec/proxy-guard' and argv[3]==role
-        if pid and owned then local p=proc(pid);if p then roots[#roots+1]=p.identity;walk(pid,p) end end
-    end
-    table.sort(roots);local identity=table.concat(roots,',')
-    local sizes=0
-    for _,name in ipairs({'events.jsonl','events.jsonl.1','checks.jsonl','checks.jsonl.1','fast-events.jsonl','fast-events.jsonl.1','supervision-events.jsonl','supervision-events.jsonl.1','heartbeat-events.jsonl','heartbeat-events.jsonl.1','api-events.jsonl','api-events.jsonl.1','diagnostic-events.jsonl','diagnostic-events.jsonl.1'}) do
-        local info=fs.lstat(run..'/'..name)
-        if info and info.type=='reg' then sizes=sizes+info.size end
-    end
-    local system_ticks,cores=metrics.cpu_snapshot(read('/proc/stat'))
-    local sample={sample_uptime=now,rss_kib=rss,process_count=count,log_bytes=sizes,
-        cpu_ticks=ticks,system_ticks=system_ticks,cpu_cores=cores,cpu_basis='all_online_cpus',identity=identity}
+    local sample=require('proxy_guard_native').resources()
+    if not sample then return nil end
+    sample.system_ticks,sample.cpu_cores=metrics.cpu_snapshot(read('/proc/stat'))
+    sample.sample_uptime=now
+    sample.cpu_basis='all_online_cpus'
     sample.cpu_percent,sample.cpu_core_percent=metrics.cpu_usage(previous,sample)
     return sample
 end
@@ -94,6 +55,9 @@ local function trial_worker(generation,now)
             local argv=read('/proc/'..pid..'/cmdline') or ''
             local args={}
             for word in argv:gmatch('[^%z]+') do args[#args+1]=word end
+            if #args==2 and args[1]=='/usr/libexec/proxy-guard-core' and args[2]=='daemon' then
+                return true
+            end
             local action=args[3]
             return #args==3 and (args[1]=='ucode' or args[1]=='/usr/bin/ucode') and
                 args[2]=='/usr/lib/proxy-guard/locked.uc' and

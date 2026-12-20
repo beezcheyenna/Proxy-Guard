@@ -34,12 +34,13 @@ marker() {
 same_request || exit 1
 dir=$(mktemp -d "$run/pw-events.XXXXXX") || exit 1
 child=
+reader=
 own_socket=
 # A fresh subscription cannot vouch for notifications missed by its predecessor.
 invalidate() {
     same_request && [ ! -e "$run/stopped" ] && [ ! -e "$run/removing" ] || return 0
     IFS= read -r token </proc/sys/kernel/random/uuid || return 1
-    printf '%s' "$token" >"$dir/change" && mv "$dir/change" "$run/${1:-pw-set-change}"
+    printf '%s%s' "${2:-}" "$token" >"$dir/change" && mv "$dir/change" "$run/${1:-pw-set-change}"
 }
 cleanup() {
     if [ -n "$own_socket" ] && matches "$ready" &&
@@ -49,14 +50,17 @@ cleanup() {
         invalidate || :
     fi
     if [ -n "$child" ]; then kill "$child" 2>/dev/null || :; wait "$child" 2>/dev/null || :; fi
-    rm -f "$dir/stream" "$dir/change" "$dir/ready" "$dir/socket" "$dir/unverified"
+    if [ -n "${reader:-}" ]; then kill "$reader" 2>/dev/null || :; wait "$reader" 2>/dev/null || :; fi
+    rm -f "$dir/stream" "$dir/batches" "$dir/change" "$dir/ready" "$dir/socket" "$dir/unverified"
     rmdir "$dir" 2>/dev/null || :
 }
 trap cleanup EXIT
 trap 'exit 0' HUP INT TERM
-mkfifo "$dir/stream"
-exec 7<>"$dir/stream"
-nft monitor >"$dir/stream" 2>/dev/null &
+mkfifo "$dir/stream" "$dir/batches"
+exec 7<>"$dir/stream" 8<>"$dir/batches"
+lua /usr/lib/proxy-guard/passwall-batch.lua "$native" <&7 >&8 &
+reader=$!
+/usr/libexec/proxy-guard-core "watch-$native" >"$dir/stream" 7>&- 8>&- &
 child=$!
 same_request && kill -0 "$child" 2>/dev/null || exit 1
 # A live pid can still be before exec() or before netlink subscription.
@@ -83,7 +87,13 @@ mv "$dir/ready" "$ready"
 sync_elements() {
     if [ -n "$dirty" ]; then
         if [ -z "$retrying" ]; then previous=$(cat "$run/pw-set-change" 2>/dev/null || :); fi
-        invalidate
+        # Mark a membership-only transaction separately. A new subscription
+        # or a changed set definition must invalidate the path immediately.
+        if [ -n "$element_prefix" ] && [ -n "$previous" ]; then
+            invalidate pw-set-change "elements:${previous##*:}:"
+        else
+            invalidate
+        fi
         dirty=
         retry_at=0
         retry_delay=1
@@ -102,19 +112,21 @@ sync_elements() {
     fi
     pending=
     retrying=
+    element_prefix=elements:
 }
 pending=
 dirty=
+element_prefix=elements:
 retrying=
 previous=
 retry_at=0
 retry_delay=1
 scope_pending=
 last=
-while kill -0 "$owner" 2>/dev/null && kill -0 "$child" 2>/dev/null &&
+while kill -0 "$owner" 2>/dev/null && kill -0 "$child" 2>/dev/null && kill -0 "$reader" 2>/dev/null &&
     same_request && [ ! -e "$run/stopped" ] && [ ! -e "$run/removing" ]; do
     matches "$ready" || break
-    if IFS= read -r -t 1 line <&7; then
+    if IFS= read -r -t 1 line <&8; then
         case "$line" in
             'flush ruleset'|'add table inet proxy_guard_path'|'delete table inet proxy_guard_path'|'flush table inet proxy_guard_path')
                 scope_pending=1 ;;
@@ -147,6 +159,7 @@ while kill -0 "$owner" 2>/dev/null && kill -0 "$child" 2>/dev/null &&
                         ;;
                     set|element)
                         case "$object" in ''|*[!a-zA-Z0-9_]*) continue ;; esac
+                        [ "$kind" != set ] || element_prefix=
                         case " $pending " in *" $object "*) ;; *) pending="$pending $object" ;; esac
                         dirty=1
                         ;;
@@ -164,5 +177,12 @@ while kill -0 "$owner" 2>/dev/null && kill -0 "$child" 2>/dev/null &&
         scope_pending=
     fi
     [ -n "$pending" ] || continue
+    # No incremental baseline exists during the first bulk import.
+    if [ ! -s "$run/pw-decision.json" ]; then
+        invalidate
+        pending= dirty= retrying=
+        element_prefix=elements:
+        continue
+    fi
     sync_elements
 done

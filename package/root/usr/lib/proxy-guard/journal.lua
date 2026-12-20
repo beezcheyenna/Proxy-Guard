@@ -4,7 +4,7 @@ local json=require 'luci.jsonc'
 local nixio=require 'nixio'
 local fs=require 'nixio.fs'
 local read_flags=nixio.open_flags('rdonly','nonblock')
-local append_flags=nixio.open_flags('wronly','creat','append','nonblock')
+local loaded,native=pcall(require,'proxy_guard_native')
 local replace_flags=nixio.open_flags('wronly','creat','trunc','nonblock')
 local private_mode='600'
 local run='/var/run/proxy-guard/'
@@ -12,6 +12,7 @@ local sources={'events','checks','fast-events','supervision-events','heartbeat-e
 local M={}
 
 local function syslog(level,message)
+    if loaded then pcall(native.mirror,level,message);return end
     pcall(os.execute,'logger -t proxy-guard -p daemon.'..level..' -- '..core.quote(message))
 end
 
@@ -68,17 +69,10 @@ end
 
 function M.append(source,limit,record,mirror)
     local ok=pcall(function()
-        local path=run..source..'.jsonl'
-        local line=json.stringify(record)..'\n'
-        local info,regular=log_stat(path)
-        assert(regular)
-        if info and info.size+#line>limit*1024 then
-            assert(os.rename(path,path..'.1'))
-        end
-        local file=assert(open_regular(path,append_flags))
-        local written=file:write(line)
-        local closed=file:close()
-        assert(written==#line and closed)
+        -- A missing native module must never prevent emergency cleanup.
+        assert(loaded)
+        record.recorded_uptime=native.uptime()
+        assert(native.append(source,json.stringify(record)..'\n',limit*1024))
     end)
     if not ok then pcall(M.warning,source,'append')
     else os.remove(warning_path(source)) end

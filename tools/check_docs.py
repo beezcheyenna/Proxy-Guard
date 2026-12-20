@@ -51,7 +51,7 @@ DOCUMENTS = (
     CONTRIBUTING,
     *(localized_pages(f"docs/{name}") for name in GUIDES),
     *(localized_pages(name) for name in (
-        "docs/LOG_COMPATIBILITY", "docs/THIRD_PARTY_NOTICES", "LICENSES/README",
+        "docs/API", "docs/LOG_COMPATIBILITY", "docs/THIRD_PARTY_NOTICES", "LICENSES/README",
     )),
 )
 CHANGELOG_PAGES = localized_pages("docs/CHANGELOG")
@@ -339,10 +339,19 @@ def package_versions(make):
     return version, revision, pro
 
 
+def package_pairs(version, release):
+    ipk = f"luci-app-proxy-guard_{version}-{release}"
+    apk = f"luci-app-proxy-guard-{version}-r{release}"
+    if int(version.split(".")[0]) < 2:
+        return [(f"{ipk}_all.ipk", f"{apk}.apk")]
+    targets = ("x86_64", "aarch64_generic", "aarch64_cortex-a53",
+               "aarch64_cortex-a72", "aarch64_cortex-a76")
+    return [(f"{ipk}_{arch}.ipk", f"{apk}_{arch}.apk") for arch in targets]
+
+
 def standalone_assets(version, release):
-    return {
-        f"luci-app-proxy-guard_{version}-{release}_all.ipk",
-        f"luci-app-proxy-guard-{version}-r{release}.apk",
+    packages = {name for pair in package_pairs(version, release) for name in pair}
+    return packages | {
         f"proxy-guard-source-{version}-r{release}.tar.gz",
         "proxy-guard-local.pem",
         "SHA256SUMS",
@@ -443,14 +452,16 @@ def check_versions(root):
             errors.append(f"{rel}: {problem}")
     pages = sorted(root.glob("docs/USAGE*.md")) + sorted(root.glob("docs/LINUX-AGENT-INSTALL*.md"))
     valid = expected_assets(standard, pro) if pro else standalone_assets(version, revision)
-    binary_names = {name for name in valid if name.endswith((".ipk", ".apk"))}
+    examples = package_pairs(version, revision) if not pro else []
     artifact = re.compile(r"(?:luci-app-proxy-guard(?:-pro)?[_-][0-9][A-Za-z0-9._-]*\.(?:ipk|apk)|proxy-guard-source-[0-9][A-Za-z0-9._-]*\.tar\.gz)")
     for file in pages:
         rel = file.relative_to(root).as_posix()
         if rel in ENGLISH_GUIDE_ALIASES:
             continue
         names = set(artifact.findall(file.read_text()))
-        if not pro and file.name.startswith("USAGE") and not binary_names <= names:
+        if not pro and file.name.startswith("USAGE") and not any(
+            ipk in names and apk in names for ipk, apk in examples
+        ):
             errors.append(f"{rel}: missing current installation examples")
         for name in sorted(names - valid):
             errors.append(f"{rel}: stale artifact example {name}")

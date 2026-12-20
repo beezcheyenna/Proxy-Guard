@@ -5,9 +5,6 @@ msgstr "Content-Type: text/plain; charset=UTF-8\nLanguage: ja\n"
 msgid "("
 msgstr "（"
 
-msgid "(Beijing time)"
-msgstr "（北京時間）"
-
 msgid "(monitor only, no blocking)"
 msgstr "（監視のみ、遮断なし）"
 
@@ -130,6 +127,9 @@ msgstr "Access クライアントシークレット"
 
 msgid "Access is allowed during enhanced monitoring. A confirmed failure blocks access again."
 msgstr "重点監視中は通信を許可します。障害が確認されたら再び遮断します。"
+
+msgid "Access permit expired"
+msgstr "接続許可が期限切れです"
 
 msgid "Access permit expired; Internet access is blocked pending proxy revalidation"
 msgstr "通信許可の有効期限が切れたため、インターネットを遮断してプロキシの状態を再確認します"
@@ -1859,8 +1859,14 @@ msgstr "復旧しきい値"
 msgid "Reload this page before enabling protection."
 msgstr "保護を有効にする前に、このページを再読み込みしてください。"
 
+msgid "Remote maintenance"
+msgstr "リモートメンテナンス"
+
 msgid "Remote maintenance is in progress; Internet protection remains active."
 msgstr "リモートメンテナンス中のため、インターネット保護を維持しています。"
+
+msgid "Remote service unavailable"
+msgstr "リモートサービスを利用できません"
 
 msgid "Repeat"
 msgstr "繰り返し"
@@ -1951,6 +1957,9 @@ msgstr "読み込んだ設定を確認"
 
 msgid "Review settings"
 msgstr "設定内容の確認"
+
+msgid "Risk warning and disclaimer"
+msgstr "リスクに関する注意事項と免責事項"
 
 msgid "Routine exit verification uses ipify by default. Accepts a plain-text IPv4 address or a compatible trace response. Requests always use the local SOCKS proxy. Keep Cloudflare trace out of recurring targets to avoid frequent Cloudflare requests."
 msgstr "通常の出口検証には ipify を使用します。プレーンテキストの IPv4 または互換性のある trace 応答に対応し、リクエストは常にローカル SOCKS プロキシを経由します。Cloudflare への頻繁なアクセスを避けるため、定期チェックの対象に Cloudflare trace を指定しないでください。"
@@ -2672,6 +2681,9 @@ msgstr "毎週（曜日を選択）"
 msgid "Weekly schedules require between one and seven days"
 msgstr "毎週のスケジュールでは 1～7 曜日を選択してください"
 
+msgid "With third-party HTTPS checks, Proxy Guard regularly sends requests to third-party websites through the proxy. Frequent requests may trigger anti-abuse measures on these sites. They may rate-limit the proxy's exit IP address or block it temporarily or permanently. Choose the check interval carefully. You assume the associated risks."
+msgstr "外部 HTTPS による接続確認では、プロキシ経由で外部サイトに定期的にリクエストを送信します。リクエストの頻度が高いと、サイトの不正利用対策により、プロキシの出口 IP アドレスに対してレート制限や一時的または恒久的なアクセス遮断が行われる場合があります。確認間隔は慎重に設定し、ご自身の責任でご利用ください。"
+
 msgid "Worker HTTPS address"
 msgstr "WorkerのHTTPSアドレス"
 
@@ -2683,6 +2695,9 @@ msgstr "に不正なアドレスがあります"
 
 msgid "is outside the allowed range"
 msgstr "が許容範囲外です"
+
+msgid "must be a decimal integer"
+msgstr " は 10 進整数で指定してください"
 
 msgid "processes; memory log bytes:"
 msgstr " プロセス；メモリログのバイト数："

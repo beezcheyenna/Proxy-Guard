@@ -10,7 +10,9 @@ local pending_path=dir..'/pending.json'
 local result_path='/var/run/proxy-guard/setup-result.json'
 local function read(path,limit)
  local f=io.open(path,'r');if not f then return nil end
- local s=f:read((limit or 65536)+1);f:close();assert(#s<=(limit or 65536),'setup_file_too_large');return s
+ local s,err=f:read((limit or 65536)+1);f:close()
+ assert(not err,'setup_read_failed')
+ assert(not s or #s<=(limit or 65536),'setup_file_too_large');return s or ''
 end
 local function decoded(path) local s=read(path,524288);if not s then return nil end;local good,v=pcall(json.parse,s);assert(good and type(v)=='table','setup_state_invalid');return v end
 local function pending()
@@ -50,10 +52,8 @@ local function init()
  assert(os.execute('umask 077; mkdir -p '..dir..' /var/run/proxy-guard /var/lock; chmod 700 '..dir..' /var/run/proxy-guard')==0,'setup_directory_unavailable')
 end
 local function monitor_running()
- local pid=(read('/var/run/proxy-guard/daemon.pid',128) or ''):match('^(%d+)')
- if not pid then return false end
- local argv=read('/proc/'..pid..'/cmdline',4096) or ''
- return (string.char(0)..argv):find(string.char(0)..'/usr/libexec/proxy-guard'..string.char(0)..'daemon'..string.char(0),1,true)~=nil
+ local loaded,native=pcall(require,'proxy_guard_native')
+ return loaded and native.version==core.VERSION and native.session(false)~=nil
 end
 local function current_generation()return (read('/var/run/proxy-guard/control-generation',128) or 'initial'):gsub('%s','')end
 -- Only the live checking phase of this exact saved trial can defer a
@@ -86,7 +86,7 @@ local function complete(p,phase,reason)
  sync()
 end
 local function conflict(p)
- complete(p,'conflict','configuration_changed')
+ if p then complete(p,'conflict','configuration_changed') end
  return {ok=false,phase='conflict',error='configuration_changed'}
 end
 local function restore(p,reason)
@@ -102,9 +102,17 @@ local function restore(p,reason)
   save(pending_path,p)
   sync()
  end
- if current~=p.previous then write(config_path,p.previous);sync() end
+ local command=require('proxy-guard.worker').command
+ if current~=p.previous then
+  local rc=command('ucode /usr/lib/proxy-guard/setup-rollback.uc')
+  if rc==3 then return conflict(p) end
+  if rc==75 then return {ok=false,phase='rollback_pending',reason=reason,apply_busy=true} end
+  assert(rc==0,'setup_replace_failed')
+  sync()
+ end
+ if read(config_path)~=p.previous then return conflict(p) end
  api_auth.sync(api_auth.enabled())
- local rc=require('proxy-guard.worker').command('/usr/libexec/proxy-guard try_apply')
+ local rc=command('/usr/libexec/proxy-guard try_apply')
  if rc~=0 then
   -- A busy lock, missing ingress or failed nft transaction are all retryable
   -- here. The independent supervisor owns decisions about hung processes.
@@ -152,7 +160,8 @@ local function package_busy()
  return good and installer_active(p)
 end
 local function verification(p,c)
- if p.boot~=boot() or current_generation()~=p.generation or read(config_path)~=p.candidate or not monitor_running() then
+ if read('/var/run/proxy-guard/recovery-hold.json')~=nil or
+    p.boot~=boot() or current_generation()~=p.generation or read(config_path)~=p.candidate or not monitor_running() then
   return 'unverified'
  end
  local ok,s,applied=pcall(function()return require('proxy-guard.worker').status(true)end)
@@ -191,12 +200,15 @@ function M.info(owner)
  if p and result.last_result and result.last_result.id==p.id then result.transaction=nil end
  return result
 end
-function M.apply(request)
+local function apply(request,observed)
  if package_busy() then return {ok=false,retry_after_install=true,error='A package operation is in progress. Try again when it finishes.'} end
  init()
  if request.raw_token and request.raw_token~='' then require('proxy-guard.raw').check('proxy_guard',request.raw_token,request.ubus_rpc_session) end
  local sid=request.ubus_rpc_session
  assert(sid==nil or type(sid)=='string' and #sid==32 and sid:match('^%x+$') and sid~=string.rep('0',32),'setup_session_invalid')
+ -- Bind validation and recovery to the very same commit, including when
+ -- preflight takes longer than a second user's UCI update.
+ local current=observed or assert(read(config_path),'setup_configuration_unreadable')
  local raw
  if sid then
   local query=json.stringify({ubus_rpc_session=sid,config='proxy_guard',section='main'})
@@ -220,11 +232,11 @@ function M.apply(request)
   local checked=require('proxy-guard.preflight').check(raw)
   assert(checked.ok,'setup_preflight_failed: '..tostring(checked.error or json.stringify(checked.checks)))
  end
- local current=assert(read(config_path),'setup_configuration_unreadable')
  local before=read(dir..'/confirmed') or current
  if package_busy() then return {ok=false,retry_after_install=true,error='A package operation is in progress. Try again when it finishes.'} end
  local generation=current_generation()
  local p={id=uuid(),token=uuid(),owner=sid or 'local',previous=before,boot=boot(),phase='checking',deadline=up()+120,generation=generation}
+ if read(config_path)~=current then return conflict(observed and p) end
  if c.enabled then
   p.requested=raw
   if not sid then p.candidate=current end
@@ -234,6 +246,7 @@ function M.apply(request)
   sync()
  end
  if sid then
+  if read(config_path)~=current then return conflict(c.enabled and p) end
   local payload=json.stringify({ubus_rpc_session=sid,config='proxy_guard'})
   if os.execute('ubus -t 5 call uci commit '..core.quote(payload)..' >/dev/null 2>&1')~=0 then
    -- Leave the durable trial for recovery if a commit completed but its
@@ -241,10 +254,14 @@ function M.apply(request)
    error('setup_commit_failed')
   end
  end
- p.candidate=assert(read(config_path),'setup_configuration_unreadable')
+ p.candidate=sid and assert(read(config_path),'setup_configuration_unreadable') or current
  if not api_auth.enabled() then api_auth.sync(false) end
+ -- Disabling also publishes a confirmed backup. Never adopt a different
+ -- commit as that backup, or discard an older trial on an uncommitted off.
+ if not same_trial(raw,cursor_raw()) or read(config_path)~=p.candidate then
+  return conflict((c.enabled or observed) and p)
+ end
  if c.enabled then
-  if not same_trial(raw,cursor_raw()) then return conflict(p) end
   write(dir..'/trial-expected',p.candidate)
   p.requested=nil
   save(pending_path,p)
@@ -256,6 +273,21 @@ function M.apply(request)
  end
  request_apply(generation)
  return {ok=true,queued=true,confirmation_required=c.enabled,transaction=c.enabled and {id=p.id,token=p.token,phase=p.phase} or nil}
+end
+function M.apply(request)return apply(request)end
+local function restore_interrupted(p)
+ local current=read(config_path)
+ if p.requested and not same_trial(p.requested,cursor_raw()) then
+  if current==p.previous then
+   complete(p,'rolled_back','interrupted_commit')
+   return {ok=true,phase='rolled_back',reason='interrupted_commit'}
+  end
+  return conflict(p)
+ end
+ -- Old journals and interrupted package upgrades do not have a draft
+ -- identity. Keep their existing rollback contract.
+ p.candidate=assert(current,'setup_configuration_unreadable')
+ return restore(p,p.package_install and 'package_install_interrupted' or current_generation()~=p.generation and 'service_stopped' or 'interrupted_commit')
 end
 function M.tick(on_boot)
  init()
@@ -276,20 +308,7 @@ function M.tick(on_boot)
   return {ok=true,phase='idle'}
  end
  if p.phase=='committing' then return finish_confirmation(p) end
- if p.candidate==nil then
-  local current=read(config_path)
-  if p.requested and not same_trial(p.requested,cursor_raw()) then
-   if current==p.previous then
-    complete(p,'rolled_back','interrupted_commit')
-    return {ok=true,phase='rolled_back',reason='interrupted_commit'}
-   end
-   return conflict(p)
-  end
-  -- Old journals and interrupted package upgrades do not have a draft
-  -- identity. Keep their existing rollback contract.
-  p.candidate=assert(current,'setup_configuration_unreadable')
-  return restore(p,p.package_install and 'package_install_interrupted' or current_generation()~=p.generation and 'service_stopped' or 'interrupted_commit')
- end
+ if p.candidate==nil then return restore_interrupted(p) end
  if p.phase=='rollback_pending' then return restore(p,p.rollback_reason or 'runtime_self_check_failed') end
  if on_boot or p.boot~=boot() then return restore(p,'restart_before_confirmation') end
  if read(config_path)~=p.candidate then complete(p,'conflict','configuration_changed');return {ok=false,phase='conflict'} end
@@ -313,6 +332,11 @@ function M.confirm(request,cancel)
  end
  local expired=p.boot~=boot() or up()>=(p.deadline or 0)
  if cancel then
+  if p.candidate==nil then
+   local result=restore_interrupted(p)
+   if result.phase=='rollback_pending' then result.ok=true;result.queued=true end
+   return result
+  end
   local reason=expired and (p.phase=='confirming' and 'confirmation_timeout' or 'self_check_timeout') or 'user_cancelled'
   local result=restore(p,reason)
   if result.phase=='rollback_pending' then
@@ -427,13 +451,14 @@ end
 function M.observe()
  if package_busy() then return {ok=true,phase='package_updating'} end
  init()
- if read(pending_path) then return {ok=true,phase='pending'} end
+ if read(pending_path,524288) then return {ok=true,phase='pending'} end
  local baseline=read(dir..'/confirmed')
- if not baseline or read(config_path)==baseline then return {ok=true,phase='idle'} end
+ local observed=assert(read(config_path),'setup_configuration_unreadable')
+ if not baseline or observed==baseline then return {ok=true,phase='idle'} end
  if not api_auth.enabled() then api_auth.sync(false) end
- local good,result=pcall(M.apply,{})
+ local good,result=pcall(apply,{},observed)
  if not good then
-  return restore({id=uuid(),candidate=read(config_path),previous=baseline,owner='unclaimed',boot=boot(),generation=current_generation()},'external_self_check_failed')
+  return restore({id=uuid(),candidate=observed,previous=baseline,owner='unclaimed',boot=boot(),generation=current_generation()},'external_self_check_failed')
  end
  if result.confirmation_required then
   local p=assert(pending());p.owner='unclaimed';save(pending_path,p)

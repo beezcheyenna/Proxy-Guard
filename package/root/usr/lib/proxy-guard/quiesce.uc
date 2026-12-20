@@ -27,7 +27,7 @@ for (let role in ['daemon','fast_watch','heartbeat_watch']) {
     let pid=trim(readfile('/var/run/proxy-guard/'+role+'.pid') || '');
     if (!match(pid,/^\d+$/)) continue;
     let argv=split(readfile('/proc/'+pid+'/cmdline') || '', '\x00');
-    if (!((role=='daemon' || role=='heartbeat_watch') && argv[1]=='/usr/libexec/proxy-guard' && argv[2]==role) &&
+    if (!((role=='daemon' || role=='heartbeat_watch') && argv[0]=='/usr/libexec/proxy-guard-core' && argv[1]==role && length(argv)==3) &&
         !(role=='fast_watch' && argv[1]=='/usr/lib/proxy-guard/fast-watch.uc')) continue;
     collect(pid);
 }

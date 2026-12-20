@@ -1,6 +1,7 @@
 -- Pure configuration, state and firewall policy; no network or filesystem effects.
 local M = {}
-M.VERSION = '1.0.2'
+M.VERSION = '2.0.0'
+M.PACKAGE_RELEASE = 8
 M.FAST_LEASE_SECONDS = 6
 local official_host = 'hb.pghb.app'
 local official_url = 'https://' .. official_host .. '/'
@@ -19,6 +20,12 @@ local function number(value, default, low, high, label)
     local n = tonumber(value == nil and default or value)
     assert(n and n == math.floor(n) and n >= low and n <= high, label .. ' 超出允许范围')
     return n
+end
+
+local function checked_port(value, default, label)
+    assert(value==nil or type(value)=='number' or type(value)=='string' and value:match('^%d+$'),
+        label .. ' 须为十进制整数')
+    return number(value,default,1,65535,label)
 end
 
 local function clock_seconds(value)
@@ -156,7 +163,7 @@ end
 local function https_host(url)
     assert(type(url)=='string' and not url:find('[%c%s]') and #url<=512,'HTTPS 地址无效')
     local host=url:match('^https://([^/?#]+)')
-    assert(host and host:match('^[%w%.%-]+$') and host:find('%.') and not ipv4(host),'检测目标必须使用 HTTPS 域名，不支持认证信息或自定义端口')
+    assert(host and #host<=253 and host:match('^[%w%.%-]+$') and host:find('%.') and not ipv4(host),'检测目标必须使用 HTTPS 域名，不支持认证信息或自定义端口')
     for label in host:gmatch('[^.]+') do
         assert(#label<=63 and label:match('^[%w]') and label:match('[%w]$'),'检测域名无效')
     end
@@ -197,7 +204,7 @@ function M.config(raw)
         fail_threshold = number(raw.fail_threshold,3,1,10,'失败次数'),
         recover_threshold = number(raw.recover_threshold,2,1,10,'恢复次数'),
         startup_grace = number(raw.startup_grace,150,0,600,'启动等待'),
-        socks_port = number(raw.socks_port,1070,1,65535,'SOCKS 端口'),
+        socks_port = checked_port(raw.socks_port,1070,'SOCKS 端口'),
         log_kib = number(raw.log_kib,64,16,512,'日志大小'),
         debug = raw.debug == '1' or raw.debug == true,
         self_heal = raw.self_heal == nil or raw.self_heal == '1' or raw.self_heal == true,
@@ -208,7 +215,7 @@ function M.config(raw)
         resource_monitor = raw.resource_monitor == '1' or raw.resource_monitor == true,
         udp_check = raw.udp_check == '1' or raw.udp_check == true,
         udp_server = raw.udp_server or '',
-        udp_port = number(raw.udp_port,53,1,65535,'UDP 检查端口'),
+        udp_port = checked_port(raw.udp_port,53,'UDP 检查端口'),
         udp_query = raw.udp_query or 'example.com',
         udp_timeout = number(raw.udp_timeout,3,1,10,'UDP 检查超时'),
         proxy_client = raw.proxy_client or ((raw.passwall_watch=='1' or raw.passwall_watch==true) and 'passwall' or 'auto'),
@@ -288,11 +295,11 @@ function M.config(raw)
         assert(not full_exemption(c['local'..family],family),'局域网豁免合并后不能覆盖整个互联网')
     end
     for _,v in ipairs(list(raw.proxy_ports or {'1070'})) do
-        c.proxy_ports[#c.proxy_ports+1] = number(v,1070,1,65535,'本机代理端口')
+        c.proxy_ports[#c.proxy_ports+1] = checked_port(v,1070,'本机代理端口')
     end
     assert(#c.proxy_ports<=16,'本机代理端口过多')
     for _,v in ipairs(list(raw.dns_ports or {'53'})) do
-        local port=number(v,53,1,65535,'DNS 服务端口')
+        local port=checked_port(v,53,'DNS 服务端口')
         for _,proxy in ipairs(c.proxy_ports) do assert(port~=proxy,'DNS 服务端口不能与代理入口端口重叠') end
         c.dns_ports[#c.dns_ports+1]=port
     end
@@ -368,6 +375,26 @@ function M.load_config(raw)
     assert(raw['.type']==nil or raw['.type']=='proxy_guard','插件配置类型无效')
     local values={}
     for key,value in pairs(raw) do values[key]=value end
+    -- LuCI retains drafts when an optional section is hidden. Keep those
+    -- values in UCI, but validate only the active settings at runtime.
+    if values.api_enabled==nil or values.api_enabled=='0' or values.api_enabled==false then
+        values.api_default_seconds=nil; values.api_max_seconds=nil
+        values.diagnostics_interval=nil; values.diagnostics_ttl=nil
+    end
+    if values.self_heal=='0' or values.self_heal==false then
+        values.self_heal_stale=nil; values.self_heal_cooldown=nil
+        -- Supervision still displays the limit and retains restart history while paused.
+        local limit,window=tonumber(values.self_heal_limit),tonumber(values.self_heal_window)
+        if not limit or limit%1~=0 or limit<1 or limit>10 then values.self_heal_limit=nil end
+        if not window or window%1~=0 or window<60 or window>3600 then values.self_heal_window=nil end
+    end
+    if values.udp_check=='0' or values.udp_check==false or values.udp_check==nil then
+        values.udp_server=nil; values.udp_port=nil; values.udp_query=nil; values.udp_timeout=nil
+    end
+    if values.schedule_enabled=='0' or values.schedule_enabled==false or values.schedule_enabled==nil then
+        values.schedule_start=nil; values.schedule_end=nil; values.schedule_repeat=nil
+        values.schedule_weekdays=nil; values.schedule_utc_offset=nil
+    end
     for _,key in ipairs({'interfaces','sources4','sources6','local4','local6','proxy_ports','targets'}) do
         values[key]=values[key] or {}
     end
@@ -463,6 +490,38 @@ local function elements(values, quoted)
     return table.concat(result,', ')
 end
 
+-- Rule-owned address sets have no auto-merge. A prefix contains every
+-- longer prefix with the same leading bits, including noncanonical CIDRs.
+local function routed_addresses(values,family)
+    local by_prefix,keys={},{}
+    for _,value in ipairs(values) do
+        local bits,length=network_bits(value,family)
+        if length==0 then return nil end -- whole family
+        local key=table.concat(bits,'',1,length)
+        if not by_prefix[key] then
+            by_prefix[key]=value
+            keys[#keys+1]=key
+        end
+    end
+    table.sort(keys)
+    local ranges,previous={}
+    for _,key in ipairs(keys) do
+        if not previous or key:sub(1,#previous)~=previous then
+            ranges[#ranges+1]=by_prefix[key]
+            previous=key
+        end
+    end
+    return #ranges==1 and ranges[1] or ('{ '..elements(ranges)..' }')
+end
+
+-- This is a kernel capability, never a setting supplied by a client.
+function M.can_suspend(states)
+    for state in (states or ''):gmatch('%S+') do
+        if state=='mem' or state=='freeze' or state=='standby' or state=='disk' then return true end
+    end
+    return false
+end
+
 function M.rules(c, devices)
     assert(c.enabled and c.mode=='guard','Only guard mode may install rules')
     assert(devices,'Resolved ingress devices are required')
@@ -478,6 +537,11 @@ function M.rules(c, devices)
     end
     local function drop(reason)
         return ' counter drop comment "proxy-guard:'..reason..'"'
+    end
+    if c.resume_guard then
+        -- Ordinary nft element timeouts can pause in S3. Also require a short
+        -- realtime window, even when service monitoring is disabled.
+        lines[#lines+1]=' set resume_times { typeof meta time; flags interval; }'
     end
     if c.schedule_enabled then
         lines[#lines+1]=' set healthy_times { typeof meta time; flags interval; }'
@@ -523,6 +587,7 @@ function M.rules(c, devices)
     for _,direction in ipairs({{chain='decision',interface='iifname'},{chain='reply_decision',interface='oifname'}}) do
         local name=direction.interface
         lines[#lines+1]=' chain '..direction.chain..' {'
+        if c.resume_guard then lines[#lines+1]='  meta time != @resume_times'..drop('permit') end
         if c.passwall_watch then lines[#lines+1]='  '..name..' != @service_ifaces'..drop('services') end
         if c.heartbeat_enabled then lines[#lines+1]='  '..name..' != @heartbeat_ifaces'..drop('official_https') end
         if c.api_enabled then lines[#lines+1]='  '..name..' @api_blocks'..drop('api') end
@@ -535,7 +600,7 @@ function M.rules(c, devices)
         local selector=family==4 and 'ip' or 'ip6'
         lines[#lines+1]=' chain guard'..family..' {'
         if #c.proxy_ports>0 then
-            lines[#lines+1]='  fib daddr type local meta l4proto { tcp, udp } th dport { '..elements(c.proxy_ports)..' } jump decision'
+            lines[#lines+1]='  meta l4proto { tcp, udp } th dport { '..elements(c.proxy_ports)..' } fib daddr type local jump decision'
         end
         lines[#lines+1]='  '..selector..' daddr @local'..family..' return'
         lines[#lines+1]='  fib daddr type local return'
@@ -543,7 +608,7 @@ function M.rules(c, devices)
         lines[#lines+1]=' }'
         lines[#lines+1]=' chain reply'..family..' {'
         if #c.proxy_ports>0 then
-            lines[#lines+1]='  fib saddr type local meta l4proto { tcp, udp } th sport { '..elements(c.proxy_ports)..' } jump reply_decision'
+            lines[#lines+1]='  meta l4proto { tcp, udp } th sport { '..elements(c.proxy_ports)..' } fib saddr type local jump reply_decision'
         end
         lines[#lines+1]='  '..selector..' saddr @local'..family..' return'
         lines[#lines+1]='  fib saddr type local return'
@@ -570,36 +635,33 @@ function M.rules(c, devices)
         lines[#lines+1]='  jump guard'..family
         lines[#lines+1]=' }'
     end
-    lines[#lines+1]=' chain prerouting { type filter hook prerouting priority -310; policy accept;'
-    for _,iface in ipairs(c.interfaces) do
-        local d=assert(devices[iface],'Missing ingress device')
-        local match='iifname "'..iface..'"'
-        if d.bridge_filter_mac then match=match..' ether daddr '..d.bridge_filter_mac
-        elseif d.mac or d.pending or d.kind==1 then match=match..' meta pkttype host' end
-        -- Defer DNS until after existing destination NAT. This is not an
-        -- unconditional DNS allow: dns_prerouting checks the final endpoint.
-        lines[#lines+1]='  '..match..' ip saddr @sources4 meta l4proto { tcp, udp } th dport 53 return'
-        lines[#lines+1]='  '..match..' ip6 saddr @sources6 meta l4proto { tcp, udp } th dport 53 return'
-        lines[#lines+1]='  '..match..' ip saddr @sources4 jump guard4'
-        lines[#lines+1]='  '..match..' ip6 saddr @sources6 jump guard6'
+    -- Incoming and deferred DNS checks share the same bridge and source scope.
+    local function scoped_rules(target)
+        for _,iface in ipairs(c.interfaces) do
+            local d=assert(devices[iface],'Missing ingress device')
+            local match='iifname "'..iface..'"'
+            if d.bridge_filter_mac then match=match..' ether daddr '..d.bridge_filter_mac
+            elseif d.mac or d.pending or d.kind==1 then match=match..' meta pkttype host' end
+            lines[#lines+1]='  '..match..' ip saddr @sources4 jump '..target..'4'
+            lines[#lines+1]='  '..match..' ip6 saddr @sources6 jump '..target..'6'
+        end
     end
+    -- Defer port 53 to the hook after destination NAT. Classify each packet
+    -- once before looking up address sets for each protected interface.
+    lines[#lines+1]=' chain prerouting { type filter hook prerouting priority -310; policy accept;'
+    lines[#lines+1]='  meta l4proto { tcp, udp } th dport 53 return'
+    scoped_rules('guard')
+    lines[#lines+1]=' }'
+    lines[#lines+1]=' chain dns_requests {'
+    scoped_rules('dns')
     lines[#lines+1]=' }'
     lines[#lines+1]=' chain dns_prerouting { type filter hook prerouting priority -90; policy accept;'
-    for _,iface in ipairs(c.interfaces) do
-        local match='iifname "'..iface..'"'
-        if devices[iface].bridge_filter_mac then match=match..' ether daddr '..devices[iface].bridge_filter_mac
-        elseif devices[iface].mac or devices[iface].pending or devices[iface].kind==1 then match=match..' meta pkttype host' end
-        for _,family in ipairs({4,6}) do
-            local selector=family==4 and 'ip' or 'ip6'
-            -- Use one protocol per original-tuple expression so older nft
-            -- versions retain the service-port datatype and byte order.
-            for _,protocol in ipairs({'tcp','udp'}) do
-                lines[#lines+1]='  '..match..' '..selector..' saddr @sources'..family..' meta l4proto '..protocol..' ct direction original ct original proto-dst 53 jump dns'..family
-            end
-            -- NOTRACK/invalid packets have no original tuple. They still need
-            -- the ordinary destination check after the early DNS deferral.
-            lines[#lines+1]='  '..match..' '..selector..' saddr @sources'..family..' meta l4proto { tcp, udp } th dport 53 jump dns'..family
-        end
+    -- Check the current port even for untracked packets. Use goto so a
+    -- request matching both the current and original port is evaluated once.
+    lines[#lines+1]='  meta l4proto { tcp, udp } th dport 53 goto dns_requests'
+    for _,protocol in ipairs({'tcp','udp'}) do
+        -- Older nft versions need the protocol to type the original port.
+        lines[#lines+1]='  meta l4proto '..protocol..' ct direction original ct original proto-dst 53 goto dns_requests'
     end
     lines[#lines+1]=' }'
     -- The inet postrouting hook cannot distinguish bridge transit from routed
@@ -613,6 +675,22 @@ function M.rules(c, devices)
             -- even when netifd changes the bridge MAC or recreates the device.
             local transit=d.bridge_filter_mac and ('ether daddr != '..d.bridge_filter_mac) or 'meta pkttype != host'
             lines[#lines+1]='  iifname "'..iface..'" oifname "'..iface..'" '..transit..' return'
+        end
+    end
+    -- Recheck outgoing routed traffic after DNAT. During boot or fw4
+    -- reload this must not depend on the earlier packet type or a positive
+    -- lookup in a named scope set being refreshed. Keep the same permits
+    -- and exemptions. Local input and same-bridge transit stay outside.
+    local ingress=elements(c.interfaces,true)
+    if #c.interfaces>1 then ingress='{ '..ingress..' }' end
+    for _,family in ipairs({4,6}) do
+        local sources=c['sources'..family]
+        if #sources>0 then
+            local selector=family==4 and 'ip' or 'ip6'
+            local source=routed_addresses(sources,family)
+            local destinations=assert(routed_addresses(M.local_destinations(c,family),family))
+            local match=source and (' '..selector..' saddr '..source) or ''
+            lines[#lines+1]='  iifname '..ingress..match..' '..selector..' daddr != '..destinations..' jump decision'
         end
     end
     lines[#lines+1]='  oifname @interfaces ip daddr @sources4 jump reply4'
@@ -662,38 +740,6 @@ function M.lease(c,allow,wall,options)
     end
     return table.concat(lines,'\n')..'\n',allow,slot
 end
-
-function M.curl_result(out)
-    local code,total,connect,tls,first=out:match('PG_METRICS (%d%d%d) ([%d%.]+) ([%d%.]+) ([%d%.]+) ([%d%.]+)%s*$')
-    local function ms(value) return math.floor((tonumber(value) or 0)*1000+0.5) end
-    code=tonumber(code) or 0
-    return code,ms(total),{proxy_tcp_ms=ms(connect),tls_ready_ms=ms(tls),
-        first_http_byte_ms=code>0 and ms(first) or nil}
-end
-
-function M.proxy_options(c)
-    local options='--proxy '..M.quote('socks5h://127.0.0.1:'..c.socks_port)
-    if c._socks_curl_file then
-        assert(c._socks_curl_file:match('^/var/run/proxy%-guard/socks%-[a-z0-9]+%-%d+%.conf$'),'Invalid private SOCKS authentication path')
-        options=options..' --config '..M.quote(c._socks_curl_file)
-    end
-    return options
-end
-function M.probe_command(c,t,body_path,official)
-    local versions=official and ' --tlsv1.2 --tls-max 1.3' or ' --tlsv1.2'
-    local prefix,timeout='',c.timeout
-    if timeout<2 then
-        -- Curl builds with a synchronous resolver reject sub-second DNS
-        -- budgets even for the numeric local proxy. Bound the whole process.
-        prefix='ucode /usr/lib/proxy-guard/curl-deadline.uc '..math.floor(timeout*1000)..' '
-        timeout=2
-    end
-    return prefix..'curl -q --globoff --silent --show-error '..M.proxy_options(c)..
-        ' --noproxy '..M.quote('')..' --proto =https'..versions..' --connect-timeout '..timeout..
-        ' --max-time '..timeout..' --retry 0 --max-filesize 4096 --output '..M.quote(body_path or '/dev/null')..
-        ' --write-out '..M.quote('PG_METRICS %{http_code} %{time_total} %{time_connect} %{time_appconnect} %{time_starttransfer}')..' '..M.quote(t.url)
-end
-
 
 -- Trace is a bounded key=value response, never HTML or a bare status-code check.
 function M.is_trace_url(url)
@@ -752,22 +798,33 @@ end
 -- permission elements and their original deadlines without renewing them.
 function M.bootstrap(c,devices)
     local out={'# Generated Proxy Guard policy; permission sets start empty.', 'add table inet proxy_guard'}
+    -- Empty the owned chains first, keeping their base hooks registered.
+    -- Never flush and refill a live address interval tree. Under reload
+    -- traffic that can briefly misclassify both sides of a prefix boundary.
+    -- New rules reference new sets in the same nft transaction. The old
+    -- rules keep their complete scope until the generation changes.
+    local sets,rules={},{}
     local chain
     local function rule(name,value)
         value=value:match('^%s*(.-)%s*$')
         if value=='' then return end
         value=value:gsub('"(%d%d):(%d%d):(%d%d)"',function(h,m,s) return tostring(tonumber(h)*3600+tonumber(m)*60+tonumber(s)) end)
-        out[#out+1]='add rule inet proxy_guard '..name..' '..value
+        rules[#rules+1]='add rule inet proxy_guard '..name..' '..value
     end
     for line in M.rules(c,devices):gmatch('[^\n]+') do
         local name,body=line:match('^ set ([%w_]+) { (.*) }$')
         if name then
             local definition,items=body:match('^(.-) elements = { (.-) };%s*$')
-            out[#out+1]='add set inet proxy_guard '..name..' { '..(definition or body)..' }'
-            if name~='healthy_ifaces' and name~='service_ifaces' and name~='healthy_times' and name~='heartbeat_ifaces' and name~='api_blocks' then
-                out[#out+1]='flush set inet proxy_guard '..name
-                if items then out[#out+1]='add element inet proxy_guard '..name..' { '..items..' }' end
+            local create='add set inet proxy_guard '..name..' { '..(definition or body)..' }'
+            sets[#sets+1]=create
+            if name:match('^sources[46]$') or name:match('^local[46]$') then
+                -- The first add also makes this work on a fresh ruleset.
+                sets[#sets+1]='delete set inet proxy_guard '..name
+                sets[#sets+1]=create
+            elseif name=='interfaces' then
+                sets[#sets+1]='flush set inet proxy_guard '..name
             end
+            if items then sets[#sets+1]='add element inet proxy_guard '..name..' { '..items..' }' end
         else
             local cname,rest=line:match('^ chain ([%w_]+) {(.*)$')
             if cname then
@@ -783,6 +840,8 @@ function M.bootstrap(c,devices)
             elseif chain then rule(chain,line) end
         end
     end
+    for _,line in ipairs(sets) do out[#out+1]=line end
+    for _,line in ipairs(rules) do out[#out+1]=line end
     return table.concat(out,'\n')..'\n'
 end
 

@@ -1,8 +1,8 @@
 # Licensing scope and third-party material
 
 [English](LICENSING.md) · [简体中文](LICENSING.zh-CN.md) · [日本語](LICENSING.ja.md) · [Русский](LICENSING.ru.md) · [فارسی](LICENSING.fa.md)
-Original project code and documentation use the [MIT license](../LICENSE). Third-party components and upstream-derived material keep their applicable terms.
 
+Original project code and documentation use the [MIT license](../LICENSE). Third-party components and upstream-derived material keep their applicable terms.
 
 ## License records
 
@@ -10,9 +10,9 @@ Original project code and documentation use the [MIT license](../LICENSE). Third
 
 ## UCI and firmware dependencies
 
-Lua, ucode, LuCI, UCI, rpcd, firewall4, and curl come from the firmware feeds. The application IPK and APK contain the application files. At UCI revision `16ff0badbde7e17ec3bd1f827ffe45922956cf86`, `libuci.c` has an LGPL v2.1 header and `lua/uci.c` a GPL v2 header. Cached package metadata uses LGPL-2.1. The Lua backend imports the Lua binding directly. The frontend JavaScript UCI module and the ucode UCI module are separate components.
+Lua, ucode, LuCI, UCI, rpcd, firewall4, and curl come from the firmware feeds. At UCI revision `16ff0badbde7e17ec3bd1f827ffe45922956cf86`, `libuci.c` has an LGPL v2.1 header and `lua/uci.c` a GPL v2 header. Cached package metadata uses LGPL-2.1. The Lua backend imports the Lua binding directly. The frontend JavaScript UCI module and the ucode UCI module are separate components.
 
-These records preserve the upstream declarations. Where a distribution constitutes a GPL-covered combination, comply with the terms and applicable corresponding-source requirements for that combination. Assess the actual material and integration.
+Where a distribution constitutes a GPL-covered combination, comply with the terms and applicable corresponding-source requirements for that combination. Assess the actual material and integration.
 
 ## Log recognition material
 
@@ -28,7 +28,5 @@ The parser and control logic are original. Copyrightable upstream-derived materi
 ## Distribution
 
 Keep MIT, copyright, and applicable third-party notices with original project code. For copied or modified upstream material retain source notices and modification records and follow applicable requirements. If distributing additional system libraries, firmware, proxy cores, `node_modules`, or binaries, review the actual contents and source obligations. See the [disclaimer](DISCLAIMER.md) for project terms.
-
-Upstream references:
 
 [GNU GPL FAQ](https://www.gnu.org/licenses/gpl-faq.en.html) · [GNU license compatibility](https://www.gnu.org/licenses/license-compatibility.en.html) · [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)

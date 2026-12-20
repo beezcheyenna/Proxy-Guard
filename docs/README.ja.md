@@ -4,34 +4,36 @@
 
 **プロキシ障害時に、保護対象端末の意図しない直接接続を防ぎます。**
 
-**対応プロキシクライアント：** PassWall · PassWall2 · OpenClash · Nikki · HomeProxy。対応状況はクライアントのバージョンと転送モードによって異なります。[互換性ガイド](COMPATIBILITY.ja.md)
+Proxy Guard は OpenWrt と iStoreOS 向けの LuCI キルスイッチです。
 
-Proxy Guard は OpenWrt と iStoreOS 向けの LuCI アプリです。保護を有効にすると、プロキシ障害を確認した時点で選択した端末のインターネット通信を遮断し、復旧確認に成功すると再開します。ルーターを通る IPv4・IPv6 の TCP・UDP 通信が対象で、確立済みの接続も含みます。
+通常はプロキシクライアントの既存のルールに従って通信を振り分けます。保護モードでプロキシの障害を確認すると、**通常は直接接続する通信も含めて**、対象アドレスのインターネット通信を双方向に遮断します。LAN、DNS、管理用の通信は設定した例外に従って許可します。
+
+復旧確認に合格し、ほかの遮断理由がすべて解消すると、自動的に通信を再開します。
+
+**対応プロキシクライアント：** PassWall · PassWall2 · OpenClash · Nikki · HomeProxy
+
+[インストール](USAGE.ja.md) · [クイック設定](GUIDED-SETUP.ja.md) · [互換性](COMPATIBILITY.ja.md) · [トラブルシューティング](RECOVERY.ja.md)
 
 <a id="guide-editions"></a>
 
-## バージョン 1.0.2
+## バージョン 2.0.0
 
-このバージョンでは、opkg を使う機種には IPK（`1.0.2-1`）、apk を使う機種には APK（`1.0.2-r1`）を選びます。 [GitHub リリース](https://github.com/beezcheyenna/Proxy-Guard/releases) · [インストールガイド](USAGE.ja.md) · [更新履歴](CHANGELOG.ja.md)
-
-対応する nftables 構成で保護機能を有効にし、保護モードとプロキシクライアントのサービス監視を選ぶと、PassWall または PassWall2 のノード切り替え中にプロキシを経由すべき通信を遮断します。切り替え後の転送ルールとプロキシ接続を確認してから通信を再開します。
+このバージョンでは、opkg を使う機種には IPK（`2.0.0-8`）、apk を使う機種には APK（`2.0.0-r8`）を選びます。 [GitHub リリース](https://github.com/beezcheyenna/Proxy-Guard/releases) · [更新履歴](CHANGELOG.ja.md)
 
 <a id="guide-setup"></a>
 
 ## インストールと初期設定
 
-1. インストールガイドに従い、ファームウェアに合うパッケージを選びます。APK は同じリリースで提供される公開鍵を先に登録します。
-2. LuCI の **サービス → プロキシ接続保護** を開きます。ウィザードでクライアント、SOCKS ポート、入口インターフェース、アドレス範囲、ローカル通信の例外を確認します。最初は **監視のみ** を選び、**保存して適用** を押し、確認ダイアログで設定を確定してから、端末 1 台の通信経路を確認してください。
-3. 保護モードに切り替えて **保存して適用** を押します。自己診断に合格したら、30 秒以内に設定を確定します。ルールの確認が済むまで確定ボタンは無効で、カウントダウンは続きます。確定しなかった設定は自動で元に戻ります。
+初期状態では保護は無効です。LuCI の「サービス → プロキシ接続保護」で「監視のみ」を選び、範囲を確認してから「保護」に切り替えます。自己診断後 30 秒以内に確定しないと以前の設定に戻ります。
 
-初回インストール時は保護、スケジュールによる遮断、出口 IPv4 の照合、LAN 制御 API が無効です。**保存**は変更の一時保存で、**保存して適用**で反映されます。
+[保護の動作確認](GUIDED-SETUP.ja.md#verify)
 
 ## 主な機能
 
-- **プロキシ保護。** 起動時、指定時間帯、またはプロキシ障害を確認したときにインターネット接続を遮断します。時間帯の終了時に確認結果が有効で、ほかの遮断理由も解消していれば、接続を再開できます。
+- **プロキシ保護。** 起動時、指定時間帯、またはプロキシ障害を確認したときにインターネット接続を遮断します。
 - **接続確認。** 既定は公式 HTTPS です。外部サイトの HTTPS への切り替えと、出口 IPv4 の確認もできます。
-- **状態と復旧。** 遮断理由やイベントログを確認し、現在のプロキシ設定をテストできます。新規インストール時のリソース使用量表示は無効です。
-- **LAN 制御 API。** 状態の確認や時間指定の遮断に使えます。LuCI で UUID を再発行できます。 [API の使い方](USAGE.ja.md#local-api)
+- **状態と復旧。** 遮断理由やイベントログを確認し、現在のプロキシ設定をテストできます。
+- **LAN 制御 API。** 状態の確認、診断の実行、時間を指定した遮断の開始と解除ができます。 [API の使い方](API.ja.md)
 
 <a href="images/luci-overview-ja.png"><img src="images/luci-overview-ja.png" alt="接続状態、基本設定、ログ、保存ボタンを含む LuCI の概要全体" width="640"></a>
 
@@ -40,12 +42,14 @@ Proxy Guard は OpenWrt と iStoreOS 向けの LuCI アプリです。保護を�
 
 ## 互換性と保護範囲
 
-LuCI と firewall4/nftables が必要です。対象はルーターを実際に通る通信です。たとえば同じサブネット内で NAT を使わない場合、戻りの通信がルーターを経由しないことがあります。設定した LAN、DNS、管理アクセスの例外は維持されます。転送モードとフローオフロードの制限は[互換性ガイド](COMPATIBILITY.ja.md)を参照してください。
+LuCI と firewall4/nftables が必要です。保護対象はこのルーターを通る IPv4・IPv6 の新規および既存の TCP・UDP 接続です。このルーターを経由しない通信は遮断できません。
+
+[保護モードの前提条件](COMPATIBILITY.ja.md#requirements) · [PassWall と PassWall2 のノード切り替え](COMPATIBILITY.ja.md#passwall--passwall2)
 
 <a id="guide-docs"></a>
 
 ## ドキュメント
 
-[ユーザーガイド](USER-GUIDE.ja.md) · [インストールと削除](USAGE.ja.md) · [トラブルシューティングと復旧](RECOVERY.ja.md) · [ソースからのビルド](BUILDING.ja.md) · [プライバシー](PRIVACY.ja.md) · [PGHB ハートビートと診断](PGHB.ja.md)
+[ユーザーガイド](USER-GUIDE.ja.md) · [ソースからのビルド](BUILDING.ja.md) · [プライバシー](PRIVACY.ja.md) · [PGHB ハートビートと診断](PGHB.ja.md) · [テストマトリクス](TEST-MATRIX.ja.md)
 
 [MIT ライセンス](../LICENSE) · [第三者ソフトウェアの表示](THIRD_PARTY_NOTICES.ja.md) · [免責事項](DISCLAIMER.ja.md) · [貢献方法](CONTRIBUTING.ja.md)

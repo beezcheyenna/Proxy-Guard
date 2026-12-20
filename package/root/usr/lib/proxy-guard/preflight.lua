@@ -19,8 +19,9 @@ function M.check(raw)
         local compatible,reason,details=worker.compatibility(true)
         if type(details)=='table' then for _,row in ipairs(details) do rows[#rows+1]=row end
         else add('compatibility',compatible and 'ok' or 'error');rows[#rows].detail=reason end
-        local time_set=c.schedule_enabled and 'set times { typeof meta time; flags interval; }' or ''
-        local time_rule=c.schedule_enabled and 'meta time @times return' or ''
+        local resume=core.can_suspend(read('/sys/power/state'))
+        local time_set=(resume or c.schedule_enabled) and 'set times { typeof meta time; flags interval; }' or ''
+        local time_rule=(resume and 'meta time != @times drop\n   ' or '')..(c.schedule_enabled and 'meta time @times return' or '')
         -- Validate only expressions installed by this draft.
         local feature_check=string.format([[TZ=UTC0 nft -c -f - >/dev/null 2>&1 <<'PG_FEATURES'
  table inet __proxy_guard_preflight {
@@ -74,11 +75,18 @@ PG_FEATURES
             end
         end
     end
-    local listening=false;local port=string.format('%04X',c.socks_port)
-    for line in read('/proc/net/tcp'):gmatch('[^\n]+') do
-        local ip,p,state=line:match('^%s*%d+:%s+(%x+):(%x+)%s+%S+%s+(%x+)')
-        if p==port and state=='0A' and (ip=='0100007F' or ip=='00000000') then listening=true end
+    local port=string.format('%04X',c.socks_port)
+    local function listens(path,addresses)
+        for line in read(path):gmatch('[^\n]+') do
+            local ip,p,state=line:match('^%s*%d+:%s+(%x+):(%x+)%s+%S+%s+(%x+)')
+            if p==port and state=='0A' and addresses[ip] then return true end
+        end
+        return false
     end
+    -- Match the native observer's mapped loopback. A wildcard tcp6 entry
+    -- alone does not tell us whether the listener accepts IPv4 connections.
+    local listening=listens('/proc/net/tcp',{['0100007F']=true,['00000000']=true}) or
+        listens('/proc/net/tcp6',{['0000000000000000FFFF00000100007F']=true})
     add('socks_listener',listening and 'ok' or 'warning')
     local available=require('proxy-guard.udp').available();add('udp_runtime',not c.udp_check and 'off' or available and 'ok' or 'error')
     local services
@@ -98,7 +106,7 @@ PG_FEATURES
     end
     local broad=false;for _,net in ipairs(c.sources6) do if net=='::/0' then broad=true end end
     if broad then add('ipv6_scope','warning') end
-    if #c.sources6==0 then add('ipv6_scope','warning');rows[#rows].detail='IPv6 不在本次保护范围内' end
+    if #c.sources6==0 then add('ipv6_off','warning') end
     if c.mode=='guard' and c.schedule_enabled then add('schedule_clock',core.schedule(c,os.time()).clock_valid and 'ok' or 'error') end
     add('topology','warning')
     local ok=true;for _,row in ipairs(rows) do if row.level=='error' then ok=false end end

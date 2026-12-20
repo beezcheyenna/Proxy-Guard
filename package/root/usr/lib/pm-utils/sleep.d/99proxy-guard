@@ -1,0 +1,9 @@
+#!/bin/sh
+# pm-utils runs the matching reverse hook on resume and on cancelled sleep.
+case "$1" in
+    suspend|hibernate) action=prepare-sleep ;;
+    resume|thaw) action=post-resume ;;
+    *) exit 0 ;;
+esac
+
+exec ucode /usr/lib/proxy-guard/fast-watch.uc "$action"

@@ -4,34 +4,36 @@
 
 **When the proxy fails, block unintended direct connections from protected devices.**
 
-**Proxy clients:** PassWall · PassWall2 · OpenClash · Nikki · HomeProxy. Support depends on the client version and forwarding mode. [Compatibility guide](docs/COMPATIBILITY.md)
+Proxy Guard is a LuCI kill switch for OpenWrt and iStoreOS.
 
-Proxy Guard is a LuCI application for OpenWrt and iStoreOS. With protection enabled, it blocks Internet traffic for selected devices after a confirmed proxy failure and restores access after recovery checks pass. Protection covers IPv4 and IPv6, TCP and UDP, including established connections that pass through the router.
+When the proxy is healthy, the client’s routing rules still decide which connections go direct. In Protect mode, a confirmed proxy failure blocks Internet traffic in both directions for the selected addresses, **including traffic normally routed directly**. Configured LAN, DNS and management exceptions stay in effect.
+
+Access resumes automatically when recovery checks pass and all other blocks clear.
+
+**Proxy clients:** PassWall · PassWall2 · OpenClash · Nikki · HomeProxy
+
+[Installation](docs/USAGE.md) · [Quick setup](docs/GUIDED-SETUP.md) · [Compatibility](docs/COMPATIBILITY.md) · [Troubleshooting](docs/RECOVERY.md)
 
 <a id="guide-editions"></a>
 
-## Version 1.0.2
+## Version 2.0.0
 
-The package revisions for this version are IPK (`1.0.2-1`) for opkg and APK (`1.0.2-r1`) for apk. [GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases) · [Installation guide](docs/USAGE.md) · [Changelog](docs/CHANGELOG.md)
-
-With protection enabled in **Protect** mode and proxy-client service monitoring turned on, Proxy Guard blocks traffic that requires the proxy while PassWall or PassWall2 switches nodes on supported nftables configurations. Access resumes after it verifies the new forwarding rules and proxy connection.
+The package revisions for this version are IPK (`2.0.0-8`) for opkg and APK (`2.0.0-r8`) for apk. [GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases) · [Changelog](docs/CHANGELOG.md)
 
 <a id="guide-setup"></a>
 
 ## Installation and first setup
 
-1. Follow the installation guide to choose the package for your firmware. For APK, import the public key provided with the same release first.
-2. In LuCI, open **Services → Proxy Guard**. Run the wizard and review the proxy client, SOCKS port, ingress interfaces, address scopes and local exceptions. Start in **Monitor only**, click **Save & Apply**, confirm the settings and verify one device’s traffic path.
-3. When ready, select protection mode and click **Save & Apply**. After the self-check, keep the settings within 30 seconds. If the rules need verification, the keep button is disabled while the same countdown continues. Unconfirmed settings roll back automatically.
+Protection is off by default. In LuCI, open **Services → Proxy Guard**. Start with **Monitor only**, check the scope, then switch to **Protect**. Confirm within 30 seconds of a successful self-check or the router will roll back the change.
 
-Protection, scheduled blocking, exit IPv4 verification and the LAN API are off on a fresh installation. **Save** stages edits. **Save & Apply** puts them into effect.
+[Check that protection works](docs/GUIDED-SETUP.md#verify)
 
 ## Features
 
-- **Proxy protection.** Block Internet access at startup, on a schedule, or when a proxy failure is confirmed. At the end of a scheduled block, access can resume if the checks have passed recently and all other block reasons have cleared.
+- **Proxy protection.** Block Internet access at startup, on a schedule or after a confirmed proxy failure.
 - **Connection checks.** Official HTTPS is the default. You can use third-party HTTPS and optionally verify the exit IPv4 address.
-- **Status and recovery.** See why traffic is blocked, view recent events, and test the current proxy settings. Resource usage is off on new installs.
-- **Local control API.** Query status, set a timed block, and replace the UUID from LuCI. [API guide](docs/USAGE.md#local-api)
+- **Status and recovery.** See why traffic is blocked, view recent events, and test the current proxy settings.
+- **Local control API.** Query status, run diagnostics, and start or cancel a timed block. [API guide](docs/API.md)
 
 <a href="docs/images/luci-overview-en.png"><img src="docs/images/luci-overview-en.png" alt="Full Proxy Guard overview in LuCI with Internet status, settings, logs and the save controls" width="640"></a>
 
@@ -40,12 +42,14 @@ Protection, scheduled blocking, exit IPv4 verification and the LAN API are off o
 
 ## Compatibility and scope
 
-Use LuCI with firewall4/nftables. Only traffic that actually crosses this router is covered. For example, return traffic can bypass a same-subnet gateway without NAT. Configured LAN, DNS and management exceptions remain available. See the [compatibility guide](docs/COMPATIBILITY.md) for forwarding modes and flow offload limits.
+Requires LuCI and firewall4/nftables. Protection covers new and established TCP and UDP connections over IPv4 and IPv6 that cross this router. It cannot cover traffic that bypasses it.
+
+[Protection mode prerequisites](docs/COMPATIBILITY.md#requirements) · [Node switching in PassWall and PassWall2](docs/COMPATIBILITY.md#passwall--passwall2)
 
 <a id="guide-docs"></a>
 
 ## Documentation
 
-[User guide](docs/USER-GUIDE.md) · [Installation and removal](docs/USAGE.md) · [Troubleshooting and recovery](docs/RECOVERY.md) · [Build from source](docs/BUILDING.md) · [Privacy](docs/PRIVACY.md) · [PGHB heartbeat and diagnostics](docs/PGHB.md)
+[User guide](docs/USER-GUIDE.md) · [Build from source](docs/BUILDING.md) · [Privacy](docs/PRIVACY.md) · [PGHB heartbeat and diagnostics](docs/PGHB.md) · [Test matrix](docs/TEST-MATRIX.md)
 
 [MIT License](LICENSE) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md) · [Disclaimer](docs/DISCLAIMER.md) · [Contributing](CONTRIBUTING.md)

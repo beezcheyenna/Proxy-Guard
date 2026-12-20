@@ -14,12 +14,18 @@ function M.sample(c,uptime)
 
     local wanted,seen={},{}
     for _,name in ipairs(c.interfaces) do wanted[name]=true end
-    local covered,observed,found=0,0,false
+    local covered,observed,found=0,0,{}
     for _,row in ipairs(data.interface) do
-        if wanted[row.l3_device or row.device] then
-            found=true
+        -- A partial netifd response must not interrupt worker publication.
+        if type(row)~='table' then return summary end
+        local device=row.l3_device or row.device
+        if wanted[device] then
+            found[device]=true
             for _,kind in ipairs({'ipv6-address','ipv6-prefix-assignment'}) do
-                for _,address in ipairs(row[kind] or {}) do
+                local addresses=row[kind]
+                if addresses~=nil and type(addresses)~='table' then return summary end
+                for _,address in ipairs(addresses or {}) do
+                    if type(address)~='table' then return summary end
                     local addr,mask=address.address,tonumber(address.mask)
                     if type(addr)=='string' and mask and mask>0 and mask<=128 and
                         not core.covers_network('fe80::/10',addr,6) then
@@ -36,8 +42,12 @@ function M.sample(c,uptime)
             end
         end
     end
-    if not found then return summary end
-    summary.state=observed==0 and 'unavailable' or covered==observed and 'matching' or 'changed'
+    if covered<observed then
+        summary.state='changed'
+    elseif observed>0 then
+        for name in pairs(wanted) do if not found[name] then return summary end end
+        summary.state='matching'
+    end
     summary.observed,summary.covered=observed,covered
     return summary
 end

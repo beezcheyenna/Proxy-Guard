@@ -1,11 +1,13 @@
 // Independent of the slow probe lock: process exits must be noticed while
 // curl is still waiting. This worker can only renew its own short-lived gate.
 import { open, readfile, lstat, rename, unlink } from 'fs';
+import { uptime_ms, uptime_seconds } from './uptime.uc';
 import { observe_passwall_lock } from './passwall-lock.uc';
-import { heartbeat_renewal, hold_service_gap, step } from './fast-state.uc';
+import { heartbeat_gap_until, heartbeat_renewal, hold_service_gap, confirm_listeners, step } from './fast-state.uc';
 import { poll as poll_log } from './passwall-log.uc';
-import { heartbeat_gate_remaining, service_gate_remaining, services, recovery_readiness } from './services.uc';
+import { health_gate_remaining, heartbeat_gate_remaining, service_gate_remaining, services, recovery_readiness, dispatch_readiness } from './services.uc';
 
+const native = require('proxy_guard_observe');
 let run = '/var/run/proxy-guard';
 function read_json(path) {
     try { return json(readfile(path) || ''); } catch (e) { return null; }
@@ -53,17 +55,13 @@ function event(s, c) {
         }
     }
     if (c.mode == 'monitor') message += '（仅监测，未阻断）';
-    let path=run+'/fast-events.jsonl', warning=run+'/log-warning-fast-events.json';
+    let warning=run+'/log-warning-fast-events.json';
     let level=(s.notice=='blocked' || s.notice=='permit_expired') && c.mode=='guard' ? 'error' : 'info';
-    let line=sprintf('%J\n', {time:time(),level,event:'fast_'+s.notice,message,
+    let uptime=uptime_ms()/1000;
+    let line=sprintf('%J\n', {time:time(),recorded_uptime:uptime ? +uptime : null,level,event:'fast_'+s.notice,message,
         incident:s.episode,stage:s.notice,
         passwall_event:source && source.trigger_event,passwall_time:source && source.trigger_time});
-    let info=lstat(path);
-    let rotated=!info || info.type=='file' &&
-        (info.size+length(line)<=c.log_kib*1024 || rename(path,path+'.1'));
-    let f=rotated && open(path,'a',0o600);
-    let written=f && f.write(line), closed=f && f.close();
-    if (written==length(line) && closed) unlink(warning);
+    if (native.append('fast-events',line,c.log_kib*1024)) unlink(warning);
     else {
         publish_file(warning,sprintf('%J\n',{source:'fast-events',operation:'append',time:time()}));
         system(['logger','-t','proxy-guard','-p','daemon.warning','Proxy Guard fast protection log I/O failed']);
@@ -85,14 +83,11 @@ function monotonic_ms() {
     return t[0] * 1000 + int(t[1] / 1000000);
 }
 
-// Translate a confirmed watchdog start to the /proc/uptime timebase used by
-// Lua status reads. The projection is captured once for each timer.
-function display_start(since) {
-    let sample=match(readfile('/proc/uptime') || '', /^([0-9]+)[.]([0-9][0-9])/);
-    if (!sample || (type(since)!='int' && type(since)!='double')) return null;
-    let up=int(sample[1], 10)+int(sample[2], 10)/100.0;
-    let started=up-(monotonic_ms()/1000.0-since);
-    return started>=0 ? started : null;
+// Bound the sleep offset on both sides of the uptime read. A busy scheduler
+// can widen the bounds, but cannot by itself cause a resume notification.
+let sleep_upper;
+function resumed_at(boot_ms) {
+    return sleep_upper!=null && boot_ms-monotonic_ms()>sleep_upper+1000;
 }
 
 function verify_heartbeat_renewal(c, snapshot, previous, control) {
@@ -109,7 +104,7 @@ function verify_heartbeat_renewal(c, snapshot, previous, control) {
     let expected={stamp:c.stamp,raw_stamp:c.heartbeat_raw_stamp,boot:boot_id,
         control,epoch:c.policy_epoch,instance:c.policy_instance,trip:state.trip,generation};
     let sample=read_json(run+'/heartbeat.json');
-    let renewed=heartbeat_renewal(previous,sample,expected,monotonic_ms()/1000);
+    let renewed=heartbeat_renewal(previous,sample,expected,uptime_ms()/1000.0);
     if (!renewed || !firewall_lock.lock('sn')) return null;
 
     let verified=null;
@@ -120,11 +115,11 @@ function verify_heartbeat_renewal(c, snapshot, previous, control) {
             control==trim(readfile(run+'/control-generation') || 'initial') &&
             readfile(run+'/stopped')==null && readfile(run+'/removing')==null &&
             readfile(run+'/recovery-hold.json')==null) {
-            let sampled=monotonic_ms()/1000;
+            let sampled=uptime_ms()/1000.0;
             let remaining=heartbeat_gate_remaining(c.interfaces);
             let current=read_json(run+'/heartbeat.json');
             if (remaining!=null && current && current.checked_uptime==sample.checked_uptime)
-                verified=heartbeat_renewal(previous,current,expected,monotonic_ms()/1000,sampled+remaining);
+                verified=heartbeat_renewal(previous,current,expected,uptime_ms()/1000.0,sampled+remaining);
         }
     } catch (e) {}
     firewall_lock.lock('u');
@@ -135,15 +130,21 @@ let cleared_stamp,gate_until=0,gate_epoch,clock_offset,clock_revoke;
 // Resolve only a delayed, previously open tick. The last successful write by
 // this process and the kernel must both still cover every protected interface.
 function verify_service_gap(c,snapshot,control,epoch,observed) {
+    let hb=snapshot.heartbeat;
+    let late_mirror=state && state.phase=='normal' && c.native_hb && c.native_session &&
+        snapshot.phase=='healthy' && !snapshot.blocked && observed.probe_ok &&
+        (snapshot.probe_waiting=='fast_missing' || snapshot.probe_waiting=='heartbeat' ||
+         snapshot.probe_waiting=='interval') && observed.up-snapshot.updated_uptime<=4 &&
+        hb && hb.enabled && hb.stale===true && hb.phase=='waiting' && hb.allowed===false;
     if (!state || state.holding || state.generation!=generation || state.stamp!=c.stamp ||
-        state.updated_uptime==null || observed.up-state.updated_uptime<=4 ||
+        state.updated_uptime==null || (!late_mirror && observed.up-state.updated_uptime<=4) ||
         c.mode!='guard' || c.services_watch==false || observed.stale || clock_revoke ||
-        !observed.network_healthy || observed.remote_ok==false ||
+        (!observed.network_healthy && !late_mirror) || observed.remote_ok==false ||
         snapshot.passwall_path_pending || snapshot.passwall_probe_after!=null ||
         (c.passwall_path && !observed.same_binding) || snapshot.control_generation!=control ||
         c.policy_epoch==null || c.policy_instance==null || gate_epoch!=epoch ||
         state.gate_ok!=true || !state.lease_write || state.lease_write.result!='applied' ||
-        gate_until<=monotonic_ms() || !firewall_lock.lock('sn')) return null;
+        observed.resumed || (!late_mirror && gate_until<=uptime_ms()) || !firewall_lock.lock('sn')) return null;
     let until=null;
     try {
         let policy=read_json(run+'/firewall.json');
@@ -152,9 +153,32 @@ function verify_service_gap(c,snapshot,control,epoch,observed) {
             readfile(run+'/stopped')==null && readfile(run+'/removing')==null &&
             readfile(run+'/recovery-hold.json')==null &&
             trim(readfile(run+'/control-generation') || 'initial')==control) {
-            let at=monotonic_ms(), remaining=service_gate_remaining(c.interfaces);
+            let at=uptime_ms(), remaining=service_gate_remaining(c.interfaces);
             let end=remaining!=null ? min(gate_until,at+remaining*1000) : 0;
-            if (end>monotonic_ms()) until=end/1000.0;
+            if (late_mirror) {
+                // Resolve the stale worker mirror independently of the service
+                // lease. An expired service lease still requires a new probe.
+                let healthy=health_gate_remaining(c.interfaces);
+                let official=heartbeat_gate_remaining(c.interfaces);
+                let latest=read_json(run+'/heartbeat.json');
+                let expected={stamp:c.stamp,raw_stamp:c.heartbeat_raw_stamp,boot:boot_id,
+                    control,epoch:c.policy_epoch,instance:c.policy_instance,trip:state.trip,
+                    generation,session:c.native_session};
+                let expires=healthy>0 && official>0 && c.heartbeat_raw_stamp!=null &&
+                    snapshot.native_session===c.native_session && native.session(true)===c.native_session
+                    ? heartbeat_gap_until(latest,expected,uptime_ms()/1000.0,
+                        at/1000.0+min(healthy,official)) : null;
+                if (expires!=null) {
+                    if (end>uptime_ms()) until=min(expires,end/1000.0);
+                    observed.delayed_heartbeat=true;
+                    observed.network_blocked=false;
+                    observed.network_healthy=true;
+                    observed.heartbeat_probe=latest.checked_uptime;
+                    observed.heartbeat_allowed=true;
+                    observed.heartbeat_ok=true;
+                    observed.heartbeat_expiry=expires;
+                }
+            } else if (end>uptime_ms()) until=end/1000.0;
         }
     } catch (e) {}
     firewall_lock.lock('u');
@@ -162,7 +186,68 @@ function verify_service_gap(c,snapshot,control,epoch,observed) {
 };
 
 let clock_path=run+'/clock-epoch';
+// A sleep manager can bracket its own request, or the init command can
+// perform the whole transition under the watcher lock. Raw sysfs writes
+// outside either path still rely on the realtime expiry below.
+if (length(ARGV)) {
+    let action=ARGV[0], managed=action=='suspend', power='/sys/power/state';
+    let target=length(ARGV)==2 ? ARGV[1] : 'mem';
+    if (managed) {
+        if (length(ARGV)>2 || index(['mem','standby','freeze'],target)<0) exit(2);
+        if (index(split(trim(readfile(power) || ''),/\s+/),target)<0) exit(1);
+    }
+    else if (length(ARGV)!=1 || (action!='prepare-sleep' && action!='post-resume')) exit(2);
+    // An inactive plugin must not veto system sleep on a busy firewall lock.
+    if (action=='prepare-sleep' && !lstat(run+'/firewall.json')) {
+        let current=read_json(run+'/status.json');
+        if (!current || !current.enabled || current.mode=='monitor') exit(0);
+    }
+    let deadline=monotonic_ms()+2000;
+    for (let handle in (action=='post-resume' ? [lock] : [lock,firewall_lock])) {
+        while (!handle.lock('xn')) {
+            if (monotonic_ms()>=deadline) exit(75);
+            sleep(20);
+        }
+    }
+    let record=readfile(clock_path) || '';
+    if (action=='post-resume') {
+        // Also release a cancelled sleep through the same fresh-proof path.
+        if (match(record,/^pending:sleep:/))
+            write(clock_path,'pending:wake:'+generation);
+        exit(0);
+    }
+    let snap=read_json(run+'/status.json'), policy=read_json(run+'/firewall.json');
+    if (match(record,/^pending:sleep:/)) exit(75);
+    if (lstat(run+'/stopped') || lstat(run+'/removing') ||
+        !snap || !snap.enabled || !snap.fast_config || !snap.fast_config.resume_guard ||
+        snap.control_generation!=trim(readfile(run+'/control-generation') || 'initial') ||
+        !policy || policy.stamp!=snap.config_stamp || policy.epoch!=snap.fast_config.policy_epoch ||
+        policy.instance!=snap.fast_config.policy_instance) exit(1);
+    // Drain previous updates, close the kernel gate, then keep the watcher
+    // from refreshing it even if the caller takes several seconds to sleep.
+    if (system(['nft','flush','set','inet','proxy_guard','resume_times'])!=0) exit(1);
+    if (managed) {
+        // Arm revalidation before the blocking write. Only this watcher can
+        // reopen resume_times, and it cannot consume the marker until we exit.
+        // A refused or interrupted sleep thus takes the same path as a wake.
+        write(clock_path,'pending:wake:'+generation);
+        firewall_lock.lock('u');
+        let device=open(power,'w');
+        if (!device) exit(1);
+        let request=target+'\n';
+        // Older ucode fs modules invert the return value of flush(). An
+        // empty flush on this stream gives the success value for either ABI.
+        let success=device.flush();
+        let sent=device.write(request)==length(request) && device.flush()===success;
+        let closed=device.close();
+        exit(sent && closed ? 0 : 1);
+    }
+    let before=monotonic_ms();
+    write(clock_path,'pending:sleep:'+(uptime_ms()-before)+':'+generation);
+    exit(0);
+}
 let ready_since=0,checked_rules=0,log_context,log_readiness;
+let nikki_checked,nikki_stamp,nikki_ready;
 let pw_config, pw_lock, last_binding;
 function passwall_changing(client) {
     let s=lstat('/etc/config/'+client);
@@ -172,9 +257,14 @@ function passwall_changing(client) {
     pw_lock=observe_passwall_lock(pw_lock,'/var/lock/'+client+'.lock');
     return changed || (pw_lock && pw_lock.active);
 }
-function watch_clock(c,snapshot,up,control) {
+// S3 can stop nft timeout clocks while packet processing resumes ahead of us.
+// Bound the old permission in realtime. A new watcher or a missed window must
+// drain older health writers and invalidate their proofs before reopening it.
+let resume_window=3;
+let resume_until=0;
+function watch_clock(c,snapshot,up,control,resumed,wall) {
     if (!c || c.mode!='guard' || !snapshot.enabled) {
-        clock_offset=null;clock_revoke=null;return;
+        clock_offset=null;clock_revoke=null;resume_until=0;return;
     }
     // A restart must finish a published revocation before a new proof can commit.
     if (clock_revoke==null) {
@@ -182,39 +272,96 @@ function watch_clock(c,snapshot,up,control) {
         clock_revoke=record && substr(record,0,8)=='pending:' ? record : false;
     }
     if (c.clock_watch) {
-        let offset=time()-up;
+        let offset=wall-up;
         let delta=clock_offset==null ? 0 : offset-clock_offset;
-        if (delta>2 || delta< -2) {
-            clock_revoke='pending:'+generation+':'+monotonic_ms();
+        if (!clock_revoke && (resumed || delta>2 || delta< -2 ||
+            (c.resume_guard && wall>=resume_until))) {
+            let epoch=generation+':'+monotonic_ms();
+            if (c.resume_guard) epoch='resume:'+uptime_ms()+':'+epoch;
+            clock_revoke='pending:'+epoch;
             write(clock_path,clock_revoke);
         }
         clock_offset=offset;
     } else clock_offset=null;
 
-    if (!clock_revoke || !firewall_lock.lock('xn')) return;
-    if (readfile(clock_path)!=clock_revoke) clock_revoke=null;
+    if (!c.resume_guard) resume_until=0;
+    if (!clock_revoke && (!c.resume_guard || wall+resume_window<=resume_until)) return;
+    if (!firewall_lock.lock(clock_revoke ? 'xn' : 'sn')) return;
+    let policy=c.resume_guard && read_json(run+'/firewall.json');
+    if (clock_revoke && readfile(clock_path)!=clock_revoke) clock_revoke=null;
     else if (control==trim(readfile(run+'/control-generation') || 'initial') &&
+             (!c.resume_guard || (policy && policy.stamp==snapshot.config_stamp &&
+                 policy.epoch==c.policy_epoch && policy.instance==c.policy_instance)) &&
              readfile(run+'/stopped')==null && readfile(run+'/removing')==null) {
         let path=run+'/clock-transaction.nft';
-        write(path,'flush set inet proxy_guard healthy_ifaces\n');
+        let script=clock_revoke ? 'flush set inet proxy_guard healthy_ifaces\n' : '';
+        if (c.resume_guard)
+            script+='flush set inet proxy_guard resume_times\n'+
+                sprintf('add element inet proxy_guard resume_times { %d-%d }\n',wall,wall+resume_window);
+        write(path,script);
         if (system(['nft','-f',path])==0) {
-            // Publish readiness while still exclusive, after all older writes drained.
-            write(clock_path,substr(clock_revoke,8));
-            clock_revoke=false;
+            if (c.resume_guard) resume_until=wall+resume_window;
+            if (clock_revoke) {
+                // Publish readiness while still exclusive, after all older writes drained.
+                write(clock_path,substr(clock_revoke,8));
+                clock_revoke=false;
+            }
         }
         unlink(path);
     }
     firewall_lock.lock('u');
 }
+// Runs even when service monitoring is off. A crashed (or stopped) core
+// cannot retain its last grant while procd is starting a new one. A blocked
+// fw4 lock is retried on the next pass and kernel TTLs remain a backstop.
+let revoked_session;
+function watch_native(c,snapshot,control) {
+    if (!c || !snapshot.enabled || c.mode!='guard' || !c.native_session) {
+        revoked_session=null; return;
+    }
+    if (c.native_session==revoked_session || native.session(c.native_hb)==c.native_session) return;
+    if (!firewall_lock.lock('xn')) return;
+    let current=read_json(run+'/status.json'), policy=read_json(run+'/firewall.json');
+    if (current && current.native_session==c.native_session && policy &&
+        policy.stamp==snapshot.config_stamp && current.config_stamp==policy.stamp &&
+        policy.epoch==c.policy_epoch && policy.instance==c.policy_instance &&
+        control==snapshot.control_generation && control==trim(readfile(run+'/control-generation') || 'initial') &&
+        readfile(run+'/stopped')==null && readfile(run+'/removing')==null) {
+        let id=trim(readfile('/proc/sys/kernel/random/uuid') || '');
+        if (length(id)==36) write(run+'/native-loss',id);
+        let path=run+'/native-revoke.nft';
+        write(path,'flush set inet proxy_guard healthy_ifaces\n'+
+            (c.native_hb ? 'flush set inet proxy_guard heartbeat_ifaces\n' : ''));
+        if (system(['nft','-f',path])==0) revoked_session=c.native_session;
+        unlink(path);
+    }
+    firewall_lock.lock('u');
+}
+if (!native.activate()) die('Cannot signal observer readiness');
 while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
     if (!lock.lock('xn')) { sleep(100); continue; }
     let started = monotonic_ms();
     let control = trim(readfile(run + '/control-generation') || 'initial');
     let snapshot = read_json(run + '/status.json');
     let c = snapshot && snapshot.fast_config;
-    let up = clock(true)[0];
+    // A sleep inside this tick must never give pre-sleep evidence a new deadline.
+    let wall=time(), before=monotonic_ms(), boot_ms=uptime_ms(), up=int(boot_ms/1000);
+    let resumed=resumed_at(boot_ms);
+    sleep_upper=boot_ms-before;
+    if (c && c.resume_guard) {
+        let record=readfile(clock_path) || '';
+        let prepared=match(record,/^pending:sleep:(-?[0-9]+):/);
+        if (prepared && boot_ms-monotonic_ms()<=int(prepared[1])+50) {
+            lock.lock('u');sleep(100);continue;
+        }
+        if (prepared || match(record,/^pending:wake:/)) {
+            // Consume the notification only by publishing a fresh epoch.
+            resumed=true;clock_revoke=false;
+        }
+    }
     let retry = false;
-    watch_clock(c,snapshot,up,control);
+    watch_native(c,snapshot,control);
+    watch_clock(c,snapshot,up,control,resumed,wall);
     if (!c || !c.enabled || !snapshot.enabled) {
         state=null;cleared_stamp=null;gate_until=0;gate_epoch=null;pw_config=null;pw_lock=null;last_binding=null;
         log_cursor=null;ready_since=0;log_context=null;log_readiness=null;
@@ -223,17 +370,21 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
     else {
         c.stamp = snapshot.config_stamp;
         let observed = c.services_watch == false ? {tcp:true,udp:true,dns:true,identities:{}} : services(c.dns_mode,c.client_profile);
+        observed=confirm_listeners(state,observed,c,services,native.socket_owner,monotonic_ms);
         if (c.log_watch) {
             let client=c.client_profile && c.client_profile.client || 'passwall';
             let path=c.client_profile && c.client_profile.log_path || '/tmp/log/passwall.log';
-            if (!log_cursor || log_cursor.client!=client || log_cursor.path!=path || up-log_cursor.checked_uptime>=c.log_interval)
-                log_cursor=poll_log(log_cursor,time(),up,boot_id,path,client);
+            if (!log_cursor || log_cursor.client!=client || log_cursor.path!=path || up-log_cursor.checked_uptime>=c.log_interval) {
+                // Sample both clocks at the journal read. A slow firewall or service
+                // check between samples can look like a rollback on the next poll.
+                log_cursor=poll_log(log_cursor,time(),uptime_seconds(),boot_id,path,client);
+            }
             observed.log=log_cursor;
             let ready=observed.available!=false, identities=observed.identities || {};
             for (let name in ['tcp','udp','dns'])
                 if ((!observed.required || observed.required[name]!=false) && !observed[name]) ready=false;
             if (log_cursor.pending && log_cursor.gap_since!=null) {
-                let context=join(':',[c.stamp,client,path,log_cursor.trip,log_cursor.gap_since,c.socks_port,
+                let context=join(':',[c.stamp,client,path,log_cursor.trip,log_cursor.interruption || 0,log_cursor.gap_since,c.socks_port,
                     identities.tcp || '',identities.udp || '',identities.dns || '']);
                 if (log_context!=context) {
                     ready_since=0;checked_rules=0;log_readiness=null;log_context=context;
@@ -241,22 +392,35 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
                 if (ready && up-log_cursor.gap_since>=max(15,2*c.log_interval)) {
                     if (!ready_since) { ready_since=up;log_readiness='stabilizing'; }
                     if (up-ready_since>=2 && up-checked_rules>=2) {
-                        checked_rules=up;log_readiness=recovery_readiness(c.client_profile,c.socks_port);
+                        checked_rules=up;log_readiness=recovery_readiness(c.client_profile,c.socks_port,c.interfaces);
                     }
                     observed.log_recovery_ready=log_readiness=='ready';
                 } else {
                     ready_since=0;
                     log_readiness=ready ? 'waiting_for_completion' : 'services_unverified';
                 }
-            } else { ready_since=0;log_context=null;log_readiness=null; }
+            } else {
+                ready_since=0;log_context=null;log_readiness=null;
+                // A standalone Nikki core never announces transparent takeover.
+                if (log_cursor.pending && client=='nikki' && c.client_profile.core_only && c.mode=='guard')
+                    log_readiness='forwarding_unsupported';
+            }
         }
         else { log_cursor=null;ready_since=0;log_context=null;log_readiness=null; }
+        if (c.mode=='guard' && c.client_profile && c.client_profile.client=='nikki' && !c.client_profile.core_only) {
+            if (resumed || nikki_stamp!=c.stamp || nikki_checked==null || up-nikki_checked>=3) {
+                nikki_ready=dispatch_readiness(c.client_profile,c.interfaces);
+                nikki_stamp=c.stamp;nikki_checked=up;
+            }
+            if (nikki_ready!='ready') { observed.remote_ok=false;observed.error=nikki_ready; }
+        } else nikki_stamp=null;
         if (c.passwall_path && passwall_changing(substr(c.passwall_path,0,4)=='pw2-'?'passwall2':'passwall')) {
             observed.remote_ok=false; observed.manual_block=true;
         } else if (!c.passwall_path) { pw_config=null;pw_lock=null; }
         observed.wall = time();
         observed.generation = generation;
         observed.up = up;
+        observed.resumed = resumed;
         observed.probe = snapshot.last_probe || 0;
         observed.probe_started = snapshot.probe_started || 0;
         observed.probe_ok = snapshot.last_probe_ok == true;
@@ -289,16 +453,11 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
         last_binding=binding;
         let epoch=join(':',[c.stamp,c.policy_epoch || '',c.policy_instance,control]);
         observed.service_gate_until=verify_service_gap(c,snapshot,control,epoch,observed);
-        let previous_stable=state && state.stamp==c.stamp && state.stable_since;
         state=step(c,state,observed);
         state.passwall_lock=pw_lock;
-        if (state.phase!='sensitive' || state.holding || state.stable_since==null)
-            state.stable_since_uptime=null;
-        else if (state.stable_since_uptime==null || state.stable_since!=previous_stable ||
-            state.notice=='restored' || state.notice=='schedule_sensitive')
-            state.stable_since_uptime=display_start(state.stable_since);
+        state.stable_since_uptime=state.phase=='sensitive' && !state.holding ? state.stable_since : null;
         if (state.episode && state.episode.completed_uptime==null && state.episode.started_boottime==null)
-            state.episode.started_boottime=display_start(state.episode.started_uptime);
+            state.episode.started_boottime=state.episode.started_uptime;
         if (state.notice=='restored' && observed.log_recovery_ready && log_cursor) {
             log_cursor.pending=false;log_cursor.gap_since=null;
             log_cursor.kind='verified_after_gap';
@@ -321,9 +480,10 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
         state.gate_pending=null;
         let lease_seconds=c.service_lease_seconds || 4;
         let lease_ms=lease_seconds*1000;
-        // Keep roughly three watch cycles for a renewal. A detected outage
-        // still revokes on the next poll, independently of this fallback TTL.
-        let refresh=allow && (observed.service_gate_until!=null || gate_until-monotonic_ms()<=lease_ms/2);
+        // A tick just before half-life would otherwise cost another full
+        // poll. Reserve one lock retry budget without extending any permit.
+        let reserve=c.passwall_path ? 320 : 0;
+        let refresh=allow && (observed.service_gate_until!=null || gate_until-uptime_ms()<=lease_ms/2+reserve);
         let revoke=!allow && cleared_stamp!=epoch;
         if (c.mode=='guard' && c.services_watch!=false && (refresh || revoke)) {
             // Publish the pending intent before any grant. The outcome of
@@ -353,35 +513,29 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
                     control == trim(readfile(run + '/control-generation') || 'initial') &&
                     readfile(run + '/stopped') == null && readfile(run + '/removing') == null &&
                     readfile(run + '/update-guard.active') == null) {
-                    if (allow && (readfile(run + '/recovery-hold.json') != null ||
-                        clock(true)[0] - snapshot.updated_uptime > c.probe_freshness)) {
-                        if (observed.service_gate_until!=null) hold_service_gap(state,clock(true)[0],observed.probe);
+                    let checked=uptime_ms();
+                    if (allow && (readfile(run + '/recovery-hold.json') != null || resumed_at(checked) ||
+                        int(checked/1000) - snapshot.updated_uptime > c.probe_freshness)) {
+                        if (observed.service_gate_until!=null) hold_service_gap(state,int(checked/1000),observed.probe);
                         allow = false;
                         state.holding = true;
                     }
                     let continuous=allow && observed.service_gate_until!=null;
-                    if (continuous && monotonic_ms()>=observed.service_gate_until*1000) {
-                        hold_service_gap(state,clock(true)[0],observed.probe);
+                    if (continuous && checked>=observed.service_gate_until*1000) {
+                        hold_service_gap(state,int(checked/1000),observed.probe);
                         allow=false;continuous=false;
                     }
-                    let script = 'flush set inet proxy_guard service_ifaces\n';
+                    // The native batch requires every old key when renewing a
+                    // continuous grant. A missing key aborts the whole update.
+                    let at=uptime_ms();
                     if (allow) {
-                        let names = [], existing=[];
-                        for (let name in c.interfaces) {
-                            push(names,sprintf('"%s" timeout %ds',name,lease_seconds));
-                            if (continuous) push(existing,sprintf('"%s"',name));
-                        }
-                        // A vanished element must fail the whole renewal, including
-                        // the following additions, even if it expired after the read.
-                        if (continuous) script='delete element inet proxy_guard service_ifaces { '+
-                            join(', ',existing)+' }\n'+script;
-                        script += 'add element inet proxy_guard service_ifaces { ' + join(', ', names) + ' }\n';
+                        state.gate_ok=native.service_permit(c.interfaces,lease_seconds,!!continuous);
+                    } else {
+                        write(run+'/fast-transaction.nft','flush set inet proxy_guard service_ifaces\n');
+                        state.gate_ok=system(['nft','-f',run+'/fast-transaction.nft'])==0;
                     }
-                    write(run + '/fast-transaction.nft', script);
-                    let at=monotonic_ms();
-                    state.gate_ok=system(['nft','-f',run+'/fast-transaction.nft'])==0;
                     if (continuous && !state.gate_ok) {
-                        hold_service_gap(state,clock(true)[0],observed.probe);
+                        hold_service_gap(state,uptime_seconds(),observed.probe);
                         allow=false;
                         write(run+'/fast-transaction.nft','flush set inet proxy_guard service_ifaces\n');
                         state.gate_ok=system(['nft','-f',run+'/fast-transaction.nft'])==0;
@@ -396,7 +550,7 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
             // A busy or replaced table must not turn the next ordinary tick
             // into an unconditional grant using pre-gap network evidence.
             if (observed.service_gate_until!=null && !state.gate_ok && !state.holding) {
-                hold_service_gap(state,clock(true)[0],observed.probe);
+                hold_service_gap(state,uptime_seconds(),observed.probe);
                 allow=false; gate_until=0;
             }
             state.gate_pending=null;

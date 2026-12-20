@@ -3,12 +3,101 @@ function number(value) {
     return type(value)=='int' || type(value)=='double';
 }
 
+// /proc/net/udp can omit rows while unrelated sockets open and close.
+// Only a strict subset of the previous listeners merits an immediate rescan.
+// New identities, changed requirements or a different binding are events.
+export function listener_sample(previous, sample, stamp) {
+    if (!previous || !previous.all_up || previous.stamp != stamp ||
+        !previous.identities || !sample || sample.available != true ||
+        previous.client != sample.client || !sample.identities) return 'changed';
+    let missing = false, compared = false;
+    for (let name in ['tcp', 'udp', 'dns']) {
+        let needed = !sample.required || sample.required[name] != false;
+        if (needed != (!previous.required || previous.required[name] != false)) return 'changed';
+        if (!needed) continue;
+        let prior = previous.identities[name], current = sample.identities[name];
+        if (!previous[name] || type(prior) != 'string' || !length(prior) ||
+            type(current) != 'string') return 'changed';
+        compared = true;
+        if (prior == current) {
+            if (!sample[name]) return 'changed';
+            continue;
+        }
+        if (length(current) >= length(prior) || index(prior, ':udp:') < 0) return 'changed';
+        if (length(current)) {
+            let known = split(prior, ',');
+            for (let id in split(current, ',')) if (index(known, id) < 0) return 'changed';
+        }
+        missing = true;
+    }
+    return !compared ? 'changed' : missing ? 'partial' : 'same';
+};
+
+// More than one procfs read can omit UDP rows. An open descriptor is
+// only a reason to try again. It never proves that a port is listening.
+function retained_sockets(previous, sample, owns) {
+    for (let name in ['tcp', 'udp', 'dns']) {
+        if (sample.required && sample.required[name] == false) continue;
+        let prior = previous.identities[name], current = sample.identities[name];
+        if (prior == current) continue;
+        let present = split(current, ',');
+        for (let id in split(prior, ',')) {
+            if (index(present, id) >= 0) continue;
+            let parts = match(id, /^(\/proc\/[0-9]+:[0-9]+):(tcp|udp):([0-9]+)$/);
+            if (!parts || !owns(parts[1], parts[3])) return false;
+        }
+    }
+    return true;
+}
+
+// Preserve the immediate confirmation on a partial sample. Bound further
+// reads within this tick. Never combine rows or reuse an earlier permit.
+export function confirm_listeners(previous, sample, config, observe, owns, now_ms) {
+    if (listener_sample(previous, sample, config.stamp) != 'partial') return sample;
+    let deadline = now_ms() + 150;
+    for (let attempt = 1; attempt <= 7; attempt++) {
+        let fresh = observe(config.dns_mode, config.client_profile);
+        let result = listener_sample(previous, fresh, config.stamp);
+        if (result == 'same') return fresh;
+        if (result != 'partial' || attempt == 7 || now_ms() >= deadline ||
+            !retained_sockets(previous, fresh, owns) || now_ms() >= deadline) break;
+    }
+    return sample;
+};
+
 function same_heartbeat_binding(sample, expected) {
     return sample && sample.stamp==expected.stamp && sample.raw_stamp==expected.raw_stamp &&
         sample.boot==expected.boot && sample.generation==expected.control &&
         sample.policy_epoch==expected.epoch && sample.policy_instance==expected.instance &&
         sample.fast_trip==expected.trip && sample.fast_generation==expected.generation;
 }
+
+// The worker publishes a waiting heartbeat when its fast sample is late.
+// Only a current, completed grant may explain that mirror. This never mints
+// a heartbeat or extends any of its three independent deadlines.
+export function heartbeat_gap_until(sample, expected, up, kernel_until) {
+    if (!number(kernel_until) || kernel_until<=up || !expected.session ||
+        !same_heartbeat_binding(sample,expected) || sample.native_session!==expected.session ||
+        sample.phase!='healthy' || sample.allowed!==true || sample.last_ok!==true ||
+        sample.pending!=null || sample.reset_health || sample.failures!==0 ||
+        !number(sample.checked_uptime) || sample.checked_uptime>up ||
+        sample.checked_uptime!==sample.last_success_uptime ||
+        (sample.revoked_at!=null && (!number(sample.revoked_at) || sample.revoked_at>=sample.checked_uptime)))
+        return null;
+    let proof=sample.committed_lease, write=sample.lease_write;
+    if (!write || write.revocation!==false || !same_heartbeat_binding(proof,expected) ||
+        (proof.result!='applied' && proof.result!='covered') || proof.result!==write.result ||
+        proof.revoked_at!==sample.revoked_at || proof.checked_uptime!==sample.checked_uptime ||
+        !number(proof.committed_uptime) || proof.committed_uptime<sample.checked_uptime ||
+        proof.committed_uptime>up || proof.committed_uptime!==write.checked_uptime ||
+        !number(proof.success_deadline) || proof.success_deadline!==sample.success_deadline ||
+        proof.success_deadline!==write.expires_uptime || !number(proof.gate_expires_uptime) ||
+        proof.gate_expires_uptime!==sample.gate_expires_uptime ||
+        proof.gate_expires_uptime!==write.gate_expires_uptime)
+        return null;
+    let end=min(kernel_until,min(proof.success_deadline,proof.gate_expires_uptime));
+    return end>up ? end : null;
+};
 
 export function heartbeat_renewal(previous, latest, expected, up, kernel_until) {
     if (!previous || !same_heartbeat_binding(latest,expected) ||
@@ -79,10 +168,14 @@ export function step(c, old, o) {
     };
     let new_watcher = s.generation && o.generation && s.generation != o.generation;
     if (new_watcher) s.binding_probe_after = null;
-    let late = s.updated_uptime != null && o.up - s.updated_uptime > 4;
+    // The main worker checks fractional uptime. A stale mirror can arrive
+    // before the difference of the two integer timestamps reaches five.
+    let late = s.updated_uptime != null && (o.up - s.updated_uptime > 4 || o.delayed_heartbeat===true);
     let same_watch = s.generation && s.generation==o.generation;
     let service_gap = late && same_watch && c.mode=='guard' && c.services_watch!=false;
-    let restarted = s.updated_uptime!=null && (new_watcher || (late && !service_gap));
+    // A surviving kernel lease cannot prove the local path stayed usable
+    // across suspend. Require another successful probe after waking.
+    let restarted = o.resumed==true || (s.updated_uptime!=null && (new_watcher || (late && !service_gap)));
     let remote_up = o.remote_ok == null || o.remote_ok == true;
     let remote_fell = s.remote_up != false && !remote_up;
     let was_holding = s.holding;
@@ -110,7 +203,8 @@ export function step(c, old, o) {
     local_trigger = local_trigger || !remote_up;
     let log = c.log_watch && o.log;
     let log_pending = log && log.pending == true && o.log_recovery_ready!=true;
-    let log_trigger = log && ((log.trip || 0) != (s.log_seen || 0) || (log_pending && !s.log_pending));
+    let interrupted = log && (log.interruption || 0)!=(s.log_interruption || 0);
+    let log_trigger = log && (interrupted || (log.trip || 0) != (s.log_seen || 0) || (log_pending && !s.log_pending));
     let gap_hold=service_gap && !s.holding && (stamp_changed || !same_services || o.stale ||
         log_trigger || log_pending || (c.log_watch && (!log || log.available!=true)) ||
         !number(o.service_gate_until) || o.service_gate_until<=o.up);
@@ -171,7 +265,7 @@ export function step(c, old, o) {
         s.delay_until = s.phase == 'delay' ? o.up + (c.wait_enabled ? c.wait_seconds : 0) : null;
         s.probe_after = s.delay_until == null ? o.up : s.delay_until;
         s.probe_floor = o.probe;
-        s.cause = boot_start ? 'boot' : restarted ? 'watchdog' : o.stale ? 'worker' : log_trigger ? 'log' : !remote_up ? (o.manual_block ? 'maintenance' : 'remote') : all_down ? 'services' : 'interruption';
+        s.cause = boot_start ? 'boot' : o.resumed ? 'interruption' : restarted ? 'watchdog' : o.stale ? 'worker' : log_trigger ? 'log' : !remote_up ? (o.manual_block ? 'maintenance' : 'remote') : all_down ? 'services' : 'interruption';
         episode(s.cause);
         s.notice = boot_start ? 'boot_wait' : 'blocked';
     } else if (rebound) {
@@ -210,6 +304,10 @@ export function step(c, old, o) {
     }
     if (s.phase == 'delay' && o.up >= s.delay_until && !log_pending) {
         s.phase = 'sensitive'; s.notice = s.notice || 'sensitive';
+    }
+    if (interrupted) {
+        s.probe_floor=o.probe;
+        s.binding_probe_after=max(s.binding_probe_after || 0,o.up+1);
     }
     if (rebound) {
         s.stamp = c.stamp;
@@ -252,6 +350,7 @@ export function step(c, old, o) {
     s.identities = o.identities;
     s.log_pending = log_pending == true;
     s.log_seen = log ? (log.trip || 0) : 0;
+    s.log_interruption = log ? (log.interruption || 0) : 0;
     if (o.generation) s.generation = o.generation;
     s.stale = o.stale == true;
     s.probe_seen = o.probe > s.probe_seen ? o.probe : s.probe_seen;

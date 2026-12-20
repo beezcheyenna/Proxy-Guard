@@ -33,7 +33,9 @@ Upstreams:
 - https://github.com/nikkinikki-org/OpenWrt-nikki/tree/78e1a751d55ed0762811f054ee699049473da7b8
 - https://github.com/immortalwrt/homeproxy/tree/fadaa676104f59ff6ace480a780a258d846d0aec
 
-## OpenWrt runtime components / OpenWrt 运行依赖
+<a id="openwrt-runtime-components--openwrt-运行依赖"></a>
+
+## OpenWrt runtime components
 
 These components are supplied by the target firmware/package feeds, not copied into this application package:
 

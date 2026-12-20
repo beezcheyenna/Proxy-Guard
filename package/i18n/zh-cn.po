@@ -5,9 +5,6 @@ msgstr "Content-Type: text/plain; charset=UTF-8\nLanguage: zh-cn\n"
 msgid "("
 msgstr "（"
 
-msgid "(Beijing time)"
-msgstr "（北京时间）"
-
 msgid "(monitor only, no blocking)"
 msgstr "（仅监测，未阻断）"
 
@@ -130,6 +127,9 @@ msgstr "Access 客户端密钥"
 
 msgid "Access is allowed during enhanced monitoring. A confirmed failure blocks access again."
 msgstr "敏感观察期间允许联网。确认故障后重新阻断。"
+
+msgid "Access permit expired"
+msgstr "联网许可已过期"
 
 msgid "Access permit expired; Internet access is blocked pending proxy revalidation"
 msgstr "健康许可已过期，外网已阻断，重新确认代理状态"
@@ -1859,8 +1859,14 @@ msgstr "恢复次数"
 msgid "Reload this page before enabling protection."
 msgstr "启用保护前请重新载入此页面。"
 
+msgid "Remote maintenance"
+msgstr "远程维护"
+
 msgid "Remote maintenance is in progress; Internet protection remains active."
 msgstr "远程维护进行中，保持外网保护"
+
+msgid "Remote service unavailable"
+msgstr "远端服务不可用"
 
 msgid "Repeat"
 msgstr "重复"
@@ -1951,6 +1957,9 @@ msgstr "核对已载入的配置"
 
 msgid "Review settings"
 msgstr "核对最终配置"
+
+msgid "Risk warning and disclaimer"
+msgstr "风险提示与免责声明"
 
 msgid "Routine exit verification uses ipify by default. Accepts a plain-text IPv4 address or a compatible trace response. Requests always use the local SOCKS proxy. Keep Cloudflare trace out of recurring targets to avoid frequent Cloudflare requests."
 msgstr "日常出口验证默认使用 ipify。支持纯文本 IPv4 或兼容的 trace 响应，请求始终经过本机 SOCKS 代理。请勿将 Cloudflare trace 填入日常检测目标，以免频繁请求 Cloudflare。"
@@ -2672,6 +2681,9 @@ msgstr "每周（勾选星期）"
 msgid "Weekly schedules require between one and seven days"
 msgstr "每周定时须选择至少一天，最多七天"
 
+msgid "With third-party HTTPS checks, Proxy Guard regularly sends requests to third-party websites through the proxy. Frequent requests may trigger anti-abuse measures on these sites. They may rate-limit the proxy's exit IP address or block it temporarily or permanently. Choose the check interval carefully. You assume the associated risks."
+msgstr "使用第三方 HTTPS 检测时，插件将通过代理定期向第三方网站发送请求。频繁请求可能触发第三方网站的风控机制，导致代理出口 IP 被限流、临时封禁或永久封禁。请谨慎设置检测间隔，并自行承担相关风险。"
+
 msgid "Worker HTTPS address"
 msgstr "Worker HTTPS 地址"
 
@@ -2683,6 +2695,9 @@ msgstr " 地址无效"
 
 msgid "is outside the allowed range"
 msgstr " 超出允许范围"
+
+msgid "must be a decimal integer"
+msgstr " 须为十进制整数"
 
 msgid "processes; memory log bytes:"
 msgstr " 个进程；内存日志字节数："

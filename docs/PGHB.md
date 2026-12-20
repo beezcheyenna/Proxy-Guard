@@ -8,11 +8,13 @@
 | --- | --- |
 | Official PGHB `https://hb.pghb.app/` | Lightweight connectivity check through the local SOCKS proxy. Optional exit IPv4 verification can use the same response. |
 | Official PGHB `https://hb.pghb.app/f` | On-demand connection diagnostics. In LuCI, open **Test current proxy → Run detailed diagnostics**. The router’s **API refresh endpoint** setting also lets you select it for local API diagnostics. |
-| Router `/cgi-bin/proxy-guard-api/*` | Authenticated LAN control. Read status, run diagnostics or request and cancel a timed block. Use the router’s HTTPS address and its API UUID. [Local API requests and responses](USAGE.md#local-api) |
+| Router `/cgi-bin/proxy-guard-api/*` | Authenticated LAN control. Read status, run diagnostics or request and cancel a timed block. Use the router’s HTTPS address and its API UUID. [Local API requests and responses](API.md) |
 
-**Test current proxy** uses the unsaved form settings. **Run detailed diagnostics** uses the applied proxy settings. A passing diagnostic confirms that particular request through SOCKS. Use the current protection status to check whether the router is allowing traffic.
+A successful PGHB request confirms that request through SOCKS. Check the overview for the device’s actual access status. [Test current proxy](USER-GUIDE.md#test-current-proxy)
 
-## Validation in Proxy Guard 1.0
+<a id="validation-in-proxy-guard-10"></a>
+
+## Validation in Proxy Guard 2.0.0
 
 - PGHB must return HTTP `200` and the exact body `ネットは広大だわ`. It is 24 bytes of UTF-8, with no newline or BOM.
 - For `/f`, Proxy Guard sends a fresh `X-PGHB-Nonce` and requires an identical echo for the diagnostic to pass. It sends its own diagnostic nonce. The router API UUID is used only on the router’s HTTPS API.
@@ -20,15 +22,21 @@
 - Proxy Guard reads up to **32 KiB (32,768 bytes)** of HTTP response headers. When capturing diagnostic headers, the serialized JSON header array must also fit within **32 KiB**. Both limits apply to the whole block or array, including its formatting.
 - When exit IPv4 verification uses PGHB, `X-PGHB-IP` must supply the expected IPv4. Optional fields such as country, ASN and browser headers are diagnostic data. Missing optional fields do not count as a connection failure.
 
-Diagnostic `X-PGHB-*` values are returned as strings in response order. Values outside UTF-8 carry `"encoding":"base64"`. Additional well-formed `X-PGHB-*` fields can appear in diagnostics without a plugin update. These details describe the plugin’s current use of PGHB.
+Diagnostic `X-PGHB-*` values are returned as strings in response order. Values outside UTF-8 carry `"encoding":"base64"`. Additional well-formed `X-PGHB-*` fields can appear in diagnostics without a plugin update.
 
 ## Detailed response fields
 
-The `/f` configuration inventory lists **102 headers**. A response can contain fewer. Cloudflare can remove a header when its dynamic value is empty or undefined. Some numeric metrics yield `0` when unavailable. “Missing or unavailable” below describes when a value may be absent or has no diagnostic meaning. A dash means the field has no numeric unit. [Cloudflare response header rules](https://developers.cloudflare.com/rules/transform/response-header-modification/#important-remarks) · [Field reference](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/)
+[Connection, routing and TLS](#pghb-connection) · [Request information and echoes](#pghb-request) · [Response information and constants](#pghb-response)
+
+Treat diagnostic output as sensitive when sharing it. It may include addresses, approximate location, TLS identifiers and fields echoed from the request, such as cookies, authorization or URL queries. [Privacy](PRIVACY.md)
 
 The lightweight `/` response uses the basic IP, country, ASN, TLS and Ray fields. Addresses reported by PGHB describe the request as seen by Cloudflare. For a request through SOCKS, those are observations of the proxy path.
 
-Treat diagnostic output as sensitive when sharing it. It may include addresses, approximate location, TLS identifiers and fields echoed from the request, such as cookies, authorization or URL queries. [Privacy](PRIVACY.md)
+TCP and QUIC RTT describe the connection to Cloudflare, while `milliseconds` in the router API describes the probe from the router. Combine `Timestamp` (seconds) and `Received-MS` (milliseconds within that second) for Cloudflare’s request time. `Edge-IP` belongs to Cloudflare and `IP` is the observed source address.
+
+The `/f` configuration inventory lists **102 headers**. A response can contain fewer. Cloudflare can remove a header when its dynamic value is empty or undefined. Some numeric metrics yield `0` when unavailable. [Cloudflare response header rules](https://developers.cloudflare.com/rules/transform/response-header-modification/#important-remarks) · [Field reference](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/)
+
+<a id="pghb-connection"></a>
 
 ### Connection, routing and TLS
 
@@ -68,6 +76,8 @@ Treat diagnostic output as sensitive when sharing it. It may include addresses, 
 | `X-PGHB-TLS-Client-Random` | `cf.tls_client_random` | — | TLS handshake data unavailable | No |
 | `X-PGHB-MTLS-Presented` | `to_string(cf.tls_client_auth.cert_presented)` | — | No applicable mTLS → normally `false` | No |
 | `X-PGHB-MTLS-Verified` | `to_string(cf.tls_client_auth.cert_verified)` | — | No applicable mTLS → normally `false` | No |
+
+<a id="pghb-request"></a>
 
 ### Request information and echoes
 
@@ -126,6 +136,8 @@ Treat diagnostic output as sensitive when sharing it. It may include addresses, 
 | `X-PGHB-Request-Content-Type` | `http.request.headers["content-type"][0]` | — | Input header or value absent | No |
 | `X-PGHB-Request-Priority` | `http.request.headers["priority"][0]` | — | Input header or value absent | No |
 
+<a id="pghb-response"></a>
+
 ### Response information and constants
 
 | Header | Cloudflare expression or literal | Unit | Missing or unavailable | Used in validation |
@@ -147,8 +159,6 @@ Treat diagnostic output as sensitive when sharing it. It may include addresses, 
 | `X-PGHB-Schema-Version` | `1` | — | Static on `/f` | No |
 | `X-PGHB-Service` | `PGHB` | — | Static on `/f` | No |
 
-The two fields marked as used in validation have distinct roles. The duplicate-header rule above applies to both regardless of their values. The actual HTTP status is checked independently of the diagnostic `X-PGHB-Response-Code` string.
+The actual HTTP status is checked independently of the diagnostic `X-PGHB-Response-Code` string.
 
-TCP and QUIC RTT describe the connection to Cloudflare, while `milliseconds` in the router API describes the probe from the router. Combine `Timestamp` (seconds) and `Received-MS` (milliseconds within that second) for Cloudflare’s request time. `Edge-IP` belongs to Cloudflare and `IP` is the observed source address.
-
-[User guide](USER-GUIDE.md) · [Local API](USAGE.md#local-api) · [Response parser](../package/root/usr/lib/proxy-guard/public-heartbeat.lua#L45-L95)
+[User guide](USER-GUIDE.md) · [Local API](API.md) · [Response parser](../package/root/usr/lib/proxy-guard/public-heartbeat.lua#L45-L95)

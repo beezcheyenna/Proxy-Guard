@@ -1,6 +1,13 @@
 // Translate authoritative stock renderings of NAT and TPROXY into a read-only decision:
 // an original packet reaching FORWARD may pass only at a native direct verdict.
 // Source rules and sets are never submitted back to PassWall.
+// A bounded POSIX repetition is expensive to compile for each rule on musl.
+// This identifier has one mandatory byte followed by at most 200 more.
+export function valid_set_name(name) {
+    return type(name)=='string' && length(name)<=201 && index(name,chr(0))<0 &&
+        !!match(name,/^[A-Za-z_][A-Za-z0-9_]*$/);
+};
+
 // Remove an earlier decision only if a provably broader identical one follows,
 // with no opposite decision in between. This avoids materializing country or
 // DNS lists that make no difference to the configured global policy.
@@ -141,7 +148,7 @@ export function translate(rows, families, method) {
                 let m=part.match, right=m.right;
                 if (type(right)!='string' || substr(right,0,1)!='@') continue;
                 let original=substr(right,1), source=sets[original];
-                if (!match(original,/^[A-Za-z_][A-Za-z0-9_]{0,200}$/) || !source ||
+                if (!valid_set_name(original) || !source ||
                     index(['ipv4_addr','ipv6_addr','ether_addr','inet_service'],source.type)<0 ||
                     index(['==','in','!='],m.op)<0) die('unsupported PassWall set');
                 // Entering the DNS subchain can only add a denial. Keep its
@@ -181,6 +188,17 @@ export function translate(rows, families, method) {
     return {rules:out,sets:relevant};
 };
 
+// nft also emits bare addresses, service numbers, prefixes and ranges.
+// Only wrapped elements carry expiry. Static entries are still copied below.
+export function denial_recheck(set,now,earliest) {
+    for (let item in set.elem || []) {
+        if (type(item)!='object' || !item.elem || item.elem.expires==null) continue;
+        let at=now+int(item.elem.expires)+1;
+        if (!earliest || at<earliest) earliest=at;
+    }
+    return earliest;
+};
+
 export function elements(set,age,grants) {
     let result=[];
     for (let item in set.elem || []) {
@@ -197,4 +215,55 @@ export function elements(set,age,grants) {
         } else push(result,item);
     }
     return result;
+};
+
+// The private snapshot MUST precede the source snapshot. The private
+// expiry is rounded down, so use its upper bound against the later
+// source's lower bound. A shortened or unprovable grant must be replaced.
+function same_grants(live, original, wanted) {
+    if (length(live)!=length(wanted) || length(original)!=length(wanted)) return false;
+    for (let i=0;i<length(wanted);i++) {
+        let w=wanted[i], cur=live[i], src=original[i];
+        if (type(w)!='object' || !w.elem) {
+            if (sprintf('%J',cur)!=sprintf('%J',w)) return false;
+            continue;
+        }
+        if (type(cur)!='object' || !cur.elem || type(src)!='object' || !src.elem ||
+            sprintf('%J',cur.elem.val)!=sprintf('%J',w.elem.val) ||
+            type(cur.elem.expires)!='int' || type(src.elem.expires)!='int' ||
+            cur.elem.expires<=0 || cur.elem.expires>=src.elem.expires ||
+            cur.elem.expires<w.elem.timeout-1) return false;
+    }
+    return true;
+}
+
+// Append only a proven superset of plain denial addresses. Deletions,
+// merged intervals and mixed forms use the atomic replacement below.
+function additions(live, wanted, size) {
+    if (!size || length(live)>length(wanted)) return null;
+    let unseen={}, added=[];
+    for (let value in wanted) {
+        if (type(value)!='string' || length(iptoarr(value) || [])!=size || value in unseen) return null;
+        unseen[value]=true;
+    }
+    for (let value in live) {
+        if (type(value)!='string' || !unseen[value]) return null;
+        unseen[value]=false;
+    }
+    for (let value in wanted) if (unseen[value]) push(added,value);
+    return added;
+}
+
+export function mirror_update(commands, copy, source, wanted, grants) {
+    if (!copy || copy.table!='proxy_guard_path' || copy.family!='inet' ||
+        copy.type!=source.type || !match(copy.name || '',/^path_set_[0-9]+$/))
+        die('missing or incompatible private address set');
+    let live=copy.elem || [], base={family:'inet',table:copy.table,name:copy.name};
+    if (grants ? same_grants(live,source.elem || [],wanted) : sprintf('%J',live)==sprintf('%J',wanted)) return;
+    let delta;
+    if (!grants && !copy['auto-merge'] && !source['auto-merge'])
+        delta=additions(live,wanted,copy.type=='ipv4_addr'?4:copy.type=='ipv6_addr'?16:0);
+    if (delta==null) push(commands,{flush:{set:base}});
+    let values=delta==null ? wanted : delta;
+    if (length(values)) push(commands,{add:{element:{family:'inet',table:copy.table,name:copy.name,elem:values}}});
 };

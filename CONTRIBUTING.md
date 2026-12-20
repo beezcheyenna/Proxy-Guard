@@ -4,39 +4,43 @@
 
 Proxy Guard welcomes reproducible bug reports, compatibility results, documentation fixes and focused pull requests.
 
+## Report a problem
+
 - [Bug report](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=bug_report.yml)
-- [Compatibility report](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=compatibility.yml)
 - [Feature request](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=feature_request.yml)
-- [Documentation feedback](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=documentation.yml)
 
-Use public issues for ordinary problems and share redacted evidence. Keep unpatched vulnerability details out of public issues.
+Describe what you did, what you expected and what happened. Show only the network paths involved, using example addresses such as `192.0.2.0/24` in place of real ones.
 
-## Before changing behavior
+Use public issues for ordinary problems and share redacted evidence. Keep unpatched vulnerability details out of public issues. [Privacy](docs/PRIVACY.md)
 
-1. Describe the trigger, expected behavior and actual result. Use documentation addresses and a minimal sanitized topology.
-2. Record firmware, kernel, architecture, package format, installed Proxy Guard version, actual proxy core and forwarding mode. Distinguish package metadata from the running binary.
-3. Use an authorized isolated environment. Scripts that manage services, routes or firewall rules belong inside disposable VMs, not a workstation or production host.
-4. Keep changes focused. Do not weaken ACLs, bypass certificate verification or change unrelated NAT/DNS/network configuration to make a test pass.
+## Share compatibility results
 
-See [building](docs/BUILDING.md) and the [test matrix](docs/TEST-MATRIX.md). A passing mock test does not establish native installation or packet-path compatibility.
+- [Compatibility report](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=compatibility.yml)
+
+Include the firmware, architecture, Proxy Guard version, running client and core versions, and forwarding mode. Describe the topology, whether the router was physical or virtual, and which traffic was blocked or allowed.
+
+<a id="before-changing-behavior"></a>
+
+## Contribute code
+
+Use a disposable VM for tests that modify services, routes or firewall rules. Keep unrelated network settings intact and preserve access controls and certificate validation.
+
+[building](docs/BUILDING.md) · [test matrix](docs/TEST-MATRIX.md)
+
+<a id="pull-requests-and-evidence"></a>
+
+## Open a pull request
+
+Describe the change, how you tested it and any remaining limits. Exclude packages and private logs. Keep existing licenses and notices. [Licensing](docs/LICENSING.md)
 
 ## Documentation and translations
 
+- [Documentation feedback](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=documentation.yml)
+
 English is the source language for the documentation. Use the unsuffixed Markdown file for the English text and `.zh-CN.md`, `.ja.md`, `.ru.md`, or `.fa.md` for translations. When behavior changes, update the English page and its translations. Keep links in the reader’s language and use the language menu to switch languages. Recent changelog entries are available in all five languages. Earlier entries are in English. Preserve the original license texts and distribution notices.
 
-Run the lightweight documentation checks from the repository root:
+Before opening a pull request, review the translated pages in context. Run the documentation checker from the repository root to verify local links, language menus, package names and versions.
 
 ```sh
 python3 tools/check_docs.py
-python3 -m unittest discover -s tools/tests -p 'test_check_docs.py'
 ```
-
-These checks read repository files only. They validate translation files, navigation, link languages and anchors, package revisions and filenames, changelogs, and license-manifest checksums. Review translations and runtime behavior separately.
-
-Run the offline checks above before opening a pull request. After publishing the matching stable Release, run `python3 tools/check_docs.py --latest-release beezcheyenna/Proxy-Guard` from the default branch to verify the release tag, assets and documentation links.
-
-## Pull requests and evidence
-
-Explain the problem, changed behavior, validation and remaining limits. For compatibility additions, include exact versions, date and whether the test used mocks, isolated real kernels, or an actual deployment. Preserve the first failure when a later rerun passes.
-
-Do not include generated packages, private lab logs or unrelated formatting churn in a documentation PR. Contributions use the repository's existing license; preserve third-party notices. See [licensing](docs/LICENSING.md).

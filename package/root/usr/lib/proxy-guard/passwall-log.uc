@@ -2,7 +2,7 @@
 // Exact message identifiers are generated from pinned upstream lifecycle calls
 // and all their available PO catalogs; see tests/passwall_log_corpus.json.
 // Additional client signatures are pinned to their audited upstream init scripts.
-import { open, lstat, stat } from 'fs';
+const native = require('proxy_guard_observe');
 
 const messages = {
     "Clear IPSet.": "sets_cleared",
@@ -168,7 +168,7 @@ export function consume(s, text, wall, up, baseline, reset, client, interval_sta
         }
         if (e.kind == 'complete' || e.kind == 'cancelled') {
             // A stale/invalid completion must never authorize a release.
-            if (!fresh || s.pending && s.pending_time != null && e.time < s.pending_time) {
+            if (!fresh || s.pending && (s.clock_rebased || s.pending_time != null && e.time < s.pending_time)) {
                 s.clock_error = true; continue;
             }
             // Cancelling a queued updater restart cannot undo a concurrent
@@ -184,7 +184,18 @@ export function consume(s, text, wall, up, baseline, reset, client, interval_sta
                 s.pending_time = null; s.cancellable = e.kind == 'restart';
             }
             if (e.kind != 'restart') s.cancellable = false;
-            if (s.gap_since!=null && (e.kind=='stopped' || e.kind=='start_failed')) s.gap_since=up;
+            if (s.gap_since!=null) {
+                // Another lifecycle event invalidates the proof gathered while
+                // the gap was pending, even in the same uptime second.
+                s.gap_since=up;
+                s.interruption=(s.interruption || 0)+1;
+                s.rules_ready_at=null;
+            }
+            if (fresh && s.clock_rebased && !baseline && !reset) {
+                // Only a new, appended start can establish a lower time floor.
+                s.pending_time=null;
+                s.clock_rebased=false;
+            }
             if (e.time != null && e.time <= wall + 2)
                 s.pending_time = max(s.pending_time || 0, e.time);
             s.pending = true;
@@ -240,38 +251,18 @@ export function poll(old, wall, up, boot_id, path, client) {
     s.buffer_encoding = 'base64';
     s.client=client; s.path=path;
     let last_wall = s.checked_at, last_up = s.checked_uptime;
-    let meta = lstat(path);
+    if (s.pending && last_wall!=null && last_up!=null && up>=last_up &&
+        wall-last_wall < up-last_up-2) s.clock_rebased=true;
     s.checked_at = wall; s.checked_uptime = up;
-    // Reject special files before opening: a FIFO must not stall protection.
-    if (!meta || meta.type != 'file') {
+    let info = native.log_chunk(path, s, anchor);
+    if (!info) {
         if (s.offset!=null && s.available==true) note_gap(s,wall,up);
         s.available=false;
         return s;
     }
-    let f = open(path, 're');
-    if (!f) {
-        if (s.offset!=null && s.available==true) note_gap(s,wall,up);
-        s.available=false;
-        return s;
-    }
-    let info = stat('/proc/self/fd/' + f.fileno());
-    if (!info || info.type != 'file') { f.close(); s.available = false; return s; }
-    let device = sprintf('%d:%d', info.dev.major, info.dev.minor);
-    let baseline = s.offset == null;
-    let reset = !baseline && (s.inode != info.inode || s.device != device || info.size < s.offset);
-    if (!baseline && !reset && length(anchor)) {
-        f.seek(s.offset - length(anchor), 0);
-        reset = f.read(length(anchor)) != anchor;
-    }
-    let at = baseline || reset ? 0 : s.offset;
-    let gap = info.size - at > 65536;
-    if (gap) at = info.size - 65536;
+    let baseline = s.offset == null, reset = info.reset, gap = info.gap, chunk = info.chunk;
     if (baseline || reset || gap) { partial = ''; s.overlong = false; }
     if ((reset || gap) && !baseline) note_gap(s,wall,up);
-    f.seek(at, 0);
-    let chunk = info.size == at ? '' : f.read(min(65536, info.size - at));
-    if (chunk == null) { f.close(); s.available = false; return s; }
-    let bytes = length(chunk);
     if (gap) {
         let first = index(chunk, '\n');
         chunk = first < 0 ? '' : substr(chunk, first + 1);
@@ -292,12 +283,9 @@ export function poll(old, wall, up, boot_id, path, client) {
         if (drift >= -2 && drift <= 2) interval_start = last_wall - 2;
     }
     consume(s, complete, wall, up, baseline, reset, client, interval_start);
-    s.offset = at + bytes;
-    s.inode = info.inode; s.device = device;
-    let size = min(128, s.offset);
-    f.seek(s.offset - size, 0);
-    s.partial = b64enc(partial);
-    s.anchor = b64enc(size ? (f.read(size) || '') : '');
-    f.close(); s.available = true;
+    s.offset = info.offset;
+    s.inode = info.inode; s.device = info.device;
+    s.partial = b64enc(partial); s.anchor = b64enc(info.anchor);
+    s.available = true;
     return s;
 };

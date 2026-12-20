@@ -2,19 +2,43 @@
 
 [English](LOG_COMPATIBILITY.md) · [简体中文](LOG_COMPATIBILITY.zh-CN.md) · [日本語](LOG_COMPATIBILITY.ja.md) · [Русский](LOG_COMPATIBILITY.ru.md) · [فارسی](LOG_COMPATIBILITY.fa.md)
 
-The LuCI interface supports Simplified Chinese, English, Japanese, Russian and Persian. **The interface language does not determine the language of upstream runtime logs.** Recognition follows the verified messages and formats of each supported client.
+Log monitoring uses messages from the selected proxy client. It requires service monitoring and can trigger protection independently of HTTPS. The LuCI display language has no effect on log recognition.
 
-## Reviewed clients and messages
+## Triggers and recovery
 
-| Client | Recognized log format | Language coverage at the reviewed revision |
+A restart, stop, failed startup or replacement of forwarding rules can trigger a block. Routine downloads, updates and auxiliary node errors alone do not establish that the main proxy has stopped.
+
+After a restart, check for a completion message from that restart. Access also requires the relevant services to be ready and the proxy to pass fresh checks. A rules-loaded message alone is insufficient.
+
+**If the plugin detects a gap in the log**, it can resume connectivity checks without a completion message after verifying the services, the SOCKS listener and the forwarding rules. The gap itself never releases a block. Check the overview for any remaining block reasons.
+
+[Troubleshooting and recovery](RECOVERY.md) · [Test matrix](TEST-MATRIX.md)
+
+<a id="reviewed-clients-and-messages"></a>
+
+## Supported log formats
+
+| Client | Log format | Recognized messages |
 | --- | --- | --- |
 | PassWall | `YYYY-MM-DD HH:MM:SS: message` | Fixed Chinese lifecycle messages and retained legacy identifiers. |
 | PassWall2 | `YYYY-MM-DD HH:MM:SS: message` | English, Simplified Chinese, Traditional Chinese, Russian and Persian lifecycle messages. |
-| OpenClash | `YYYY-MM-DD HH:MM:SS [level] message` | Reviewed English lifecycle identifiers, with supported dynamic firewall-reload messages. |
-| Nikki | `[YYYY-MM-DD HH:MM:SS] [component] message` | Reviewed English App/Core/Proxy/Profile lifecycle identifiers and delayed-start messages. |
-| HomeProxy | `YYYY-MM-DD HH:MM:SS [DAEMON] message` | Reviewed English lifecycle identifiers and the versioned sing-box startup-completed message. |
+| OpenClash | `YYYY-MM-DD HH:MM:SS [level] message` | English lifecycle identifiers, with supported dynamic firewall-reload messages. |
+| Nikki | `[YYYY-MM-DD HH:MM:SS] [component] message` | English App/Core/Proxy/Profile lifecycle identifiers and delayed-start messages. |
+| HomeProxy | `YYYY-MM-DD HH:MM:SS [DAEMON] message` | English lifecycle identifiers and the versioned sing-box startup-completed message. |
 
-The reviewed upstream revisions are:
+If a restart goes undetected, check the log path, timestamp and wording against the table. Forks and translations can change messages. A short interruption between polls can go unnoticed.
+
+<details>
+<summary>Timestamp handling and read limits</summary>
+
+Timestamps are interpreted in the router's local time zone. The schedule's fixed UTC offset does not change log timestamp parsing. Delays use monotonic time.
+
+The reader processes at most 64 KiB per round and supports CRLF, partial lines, truncation and rotation. Unknown formats, invalid or future timestamps and missing logs require attention. Polling cannot observe rule deletion before its message is written, and short changes between samples can be missed.
+
+</details>
+
+<details>
+<summary>Upstream versions and developer references</summary>
 
 - [PassWall — 5e2bbfa8](https://github.com/Openwrt-Passwall/openwrt-passwall/tree/5e2bbfa8e6a32f7e54a7fe29891a28fb05439e52)
 - [PassWall2 — 896c586a](https://github.com/Openwrt-Passwall/openwrt-passwall2/tree/896c586a27c9a7c0b9e3d75b631965dea86b9945)
@@ -22,28 +46,10 @@ The reviewed upstream revisions are:
 - [Nikki — 78e1a751](https://github.com/nikkinikki-org/OpenWrt-nikki/tree/78e1a751d55ed0762811f054ee699049473da7b8)
 - [HomeProxy — fadaa676](https://github.com/immortalwrt/homeproxy/tree/fadaa676104f59ff6ace480a780a258d846d0aec)
 
-The PassWall and PassWall2 catalogs were also regenerated against the **26.11.3-1** release sources. The 55 exact lifecycle signatures and 74 regression fixtures were unchanged. [PassWall 0b969d5a](https://github.com/Openwrt-Passwall/openwrt-passwall/tree/0b969d5a49743a9725c8dc283b01753c5217dd0d) · [PassWall2 176e27cb](https://github.com/Openwrt-Passwall/openwrt-passwall2/tree/176e27cb8d9852ce9b30d2e180810b544d8fc9dc)
+PassWall / PassWall2 `26.11.3-1` · [PassWall 0b969d5a](https://github.com/Openwrt-Passwall/openwrt-passwall/tree/0b969d5a49743a9725c8dc283b01753c5217dd0d) · [PassWall2 176e27cb](https://github.com/Openwrt-Passwall/openwrt-passwall2/tree/176e27cb8d9852ce9b30d2e180810b544d8fc9dc)
 
-The compatibility matrix records OpenClash `0.48.002` and HomeProxy `0.261002.28698`. The HomeProxy log signatures come from upstream revision `fadaa676`. Nikki `1.26.2` emits the same recognized messages as the reviewed revision. Forks, new translations and changes to upstream messages need separate verification. [Test matrix](TEST-MATRIX.md)
+HomeProxy log patterns come from revision `fadaa676`. For tested client versions, see [Test matrix](TEST-MATRIX.md).
 
-## Triggers and recovery
+Upstream log messages retain their original licenses. See [third-party notices](THIRD_PARTY_NOTICES.md).
 
-Log monitoring is enabled separately under client service monitoring. Verified restart, rule removal/clearing/loading, stop and global startup-failure messages can trigger protection. Scheduled-task setup, downloads, routine rule updates, log truncation and auxiliary-node errors do not by themselves prove that the main proxy is stopping.
-
-A rules-loaded message alone cannot authorize recovery. A fresh top-level startup-completed message must belong to the pending cycle, required services must recover, and new proxy validation must pass. Cancellation can end a queued restart, not undo a rule removal. An already required blocking wait during enhanced monitoring is not cancelled by a later completion message.
-
-## Time, reading limits and detection boundaries
-
-Timestamps are interpreted in the router's local time zone. The schedule's fixed UTC offset does not change log timestamp parsing. Delays use monotonic time.
-
-The reader processes at most 64 KiB per round and supports CRLF, partial lines, truncation and rotation. Unknown formats, invalid or future timestamps and missing logs require attention. Polling cannot observe rule deletion before its message is written, and short changes between samples can be missed.
-
-Service monitoring and connectivity checks remain separate. Matching a log message does not prove that a process, listener or proxy route is healthy. See [compatibility](COMPATIBILITY.md) and [detection behavior](USAGE.md).
-
-## Source material and regression fixtures
-
-PassWall/PassWall2 provenance and message cases are in `tests/passwall_log_corpus.json`. The generator `tools/sync_passwall_log_messages.py` reads pinned source trees and their manifest; it does not execute upstream scripts.
-
-Other client signatures are in `package/root/usr/lib/proxy-guard/passwall-log.uc`. Related fixtures include `tests/client_adapters_test.uc`, `tests/passwall_log_languages.uc` and `tests/passwall_log_test.uc`. Regression cases cover supported messages, mixed-language restarts, stale/future completion, cancellation, malformed text and catalog changes.
-
-Upstream-derived message material retains its applicable license; see [third-party notices](THIRD_PARTY_NOTICES.md).
+</details>

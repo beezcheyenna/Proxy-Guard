@@ -17,12 +17,22 @@ function payload(e,protocol,key,value,op) {
 function positive_direct(f) {
     return {match:{op:'==',left:{payload:{protocol:f==4?'ip':'ip6',field:'daddr'}},right:f==4?'@psw2_direct':'@psw2_direct6'}};
 }
-function socket_rule(terms,f) {
+// PassWall2 26.12 changed the routing mark. A partially replaced ruleset
+// must never combine the old socket selector with the new TPROXY rules.
+function check_mark(state, value) {
+    if (type(value)!='int' || (value!=0x50535732 && value!=0x50005732) ||
+        (state.value!=null && value!=state.value))
+        die('unknown or inconsistent PassWall2 forwarding mark');
+    state.value=value;
+}
+function socket_rule(terms,f,mark) {
     if (length(terms)!=5) return false;
     let action=terms[3].mangle;
-    return field(terms[0],'meta','nfproto',f==4?'ipv4':'ipv6') && field(terms[1],'meta','l4proto','tcp') &&
+    if (!(field(terms[0],'meta','nfproto',f==4?'ipv4':'ipv6') && field(terms[1],'meta','l4proto','tcp') &&
         field(terms[2],'socket','transparent',1) && action && action.key && action.key.meta &&
-        action.key.meta.key=='mark' && action.value==0x50535732 && ('accept' in terms[4]);
+        action.key.meta.key=='mark' && ('accept' in terms[4]))) return false;
+    check_mark(mark,action.value);
+    return true;
 }
 function copy(object) {
     let result={};
@@ -69,6 +79,7 @@ function current_wan_return(r,terms) {
 
 export function passwall2_policy(rows,families,method) {
     let redirect=method=='redirect', dual=index(families,6)>=0, output=[], hooks=[], nat=false, dns={}, declared={};
+    let mark={};
     if (!redirect && method!='tproxy') die('unsupported PassWall2 forwarding method');
     for (let row in rows) {
         let item=row.chain || row.set || row.rule;
@@ -94,8 +105,8 @@ export function passwall2_policy(rows,families,method) {
         if (!(name in names) && name!='mangle_prerouting' && name!='dstnat') continue;
         let terms=filter(item.expr || [],e=>!('counter' in e));
         if (name=='mangle_prerouting') {
-            if (socket_rule(terms,4)) { push(hooks,'socket4');continue; }
-            if (socket_rule(terms,6)) { push(hooks,'socket6');continue; }
+            if (socket_rule(terms,4,mark)) { push(hooks,'socket4');continue; }
+            if (socket_rule(terms,6,mark)) { push(hooks,'socket6');continue; }
             let label,target;
             if (branch(terms,4,'udp','PSW2_MANGLE')) { label='udp';target='PSW_MANGLE'; }
             else if (branch(terms,4,'tcp','PSW2_MANGLE')) { label='tcp';target='PSW_MANGLE'; }
@@ -103,6 +114,15 @@ export function passwall2_policy(rows,families,method) {
             else die('unsupported PassWall2 mangle dispatch');
             push(hooks,label);push(output,packet_rule(name,[terms[1],{jump:{target}}]));
             continue;
+        }
+        if (name=='PSW2_RULE' || name=='PSW2_MANGLE' || name=='PSW2_MANGLE_V6') {
+            for (let e in terms) {
+                let m=e.match, left=m && m.left, a=e.mangle, key=a && a.key;
+                if (left && left.meta && left.meta.key=='mark') check_mark(mark,m.right);
+                // Restoring a mark from conntrack does not assign a literal.
+                if (key && key.meta && key.meta.key=='mark' && type(a.value)!='object')
+                    check_mark(mark,a.value);
+            }
         }
         if (name=='dstnat') {
             if (native_dns(terms,4) || native_dns(terms,6)) {

@@ -4,20 +4,20 @@
 
 Для сборки Proxy Guard используйте SDK целевой прошивки. Для систем с opkg доступна отдельная утилита сборки IPK.
 
-Для пересборки переводов используйте po2lmo из LuCI. Готовые каталоги включены в исходники, поэтому IPK можно собрать сразу.
+Переводы уже скомпилированы. Команда сборки переводов нужна только после их изменения. Для отдельной сборки IPK укажите в `--native` каталог с тремя двоичными файлами, собранными с помощью SDK целевой системы.
+
+`proxy-guard-core` · `proxy_guard_native.so` · `proxy_guard_observe.so`
 
 ```sh
 python3 -B tools/build_translations.py /path/to/po2lmo
-python3 -B tools/build_ipk.py
+python3 -B tools/build_ipk.py --arch x86_64 --native /path/to/x86_64
 ```
 
-Для сборки APK скопируйте каталог `package` в `package/proxy-guard` подходящего OpenWrt SDK. Подготовьте репозитории с зависимостями и запустите `make menuconfig` из корня SDK. Проверьте, выбран ли `luci-app-proxy-guard` в разделе «LuCI → 3. Applications». Если пакет не выбран, установите значение `<M>`, сохраните конфигурацию и выполните сборку.
+Для сборки IPK или APK с помощью SDK скопируйте каталог `package` в `package/proxy-guard` подходящего OpenWrt SDK. Подготовьте репозитории с зависимостями и запустите `make menuconfig` из корня SDK. Проверьте, выбран ли `luci-app-proxy-guard` в разделе «LuCI → 3. Applications». Если пакет не выбран, установите значение `<M>`, сохраните конфигурацию и выполните сборку.
 
 ```sh
 make package/proxy-guard/compile V=s
-find bin/packages -name 'luci-app-proxy-guard-*.apk'
+find bin/packages \( -name 'luci-app-proxy-guard-*.apk' -o -name 'luci-app-proxy-guard_*.ipk' \)
 ```
 
-Требуются LuCI, firewall4 и nftables. Для OpenWrt 24 используется IPK, для OpenWrt 25.12 — APK. Для iStoreOS и ImmortalWrt сверяйте пакетный менеджер и зависимости ядра своей прошивки.
-
-[Матрица тестирования](TEST-MATRIX.ru.md)
+[Совместимость](COMPATIBILITY.ru.md) · [Матрица тестов](TEST-MATRIX.ru.md) · [Установка](USAGE.ru.md)

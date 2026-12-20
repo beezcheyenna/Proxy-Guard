@@ -5,9 +5,6 @@ msgstr "Content-Type: text/plain; charset=UTF-8\nLanguage: en\n"
 msgid "("
 msgstr " ("
 
-msgid "(Beijing time)"
-msgstr " (Beijing time)"
-
 msgid "(monitor only, no blocking)"
 msgstr " (monitor only, no blocking)"
 
@@ -130,6 +127,9 @@ msgstr "Access Client Secret"
 
 msgid "Access is allowed during enhanced monitoring. A confirmed failure blocks access again."
 msgstr "Access is allowed during enhanced monitoring. A confirmed failure blocks access again."
+
+msgid "Access permit expired"
+msgstr "Access permit expired"
 
 msgid "Access permit expired; Internet access is blocked pending proxy revalidation"
 msgstr "Access permit expired; Internet access is blocked pending proxy revalidation"
@@ -1859,8 +1859,14 @@ msgstr "Recovery threshold"
 msgid "Reload this page before enabling protection."
 msgstr "Reload this page before enabling protection."
 
+msgid "Remote maintenance"
+msgstr "Remote maintenance"
+
 msgid "Remote maintenance is in progress; Internet protection remains active."
 msgstr "Remote maintenance is in progress; Internet protection remains active."
+
+msgid "Remote service unavailable"
+msgstr "Remote service unavailable"
 
 msgid "Repeat"
 msgstr "Repeat"
@@ -1951,6 +1957,9 @@ msgstr "Review restored settings"
 
 msgid "Review settings"
 msgstr "Review settings"
+
+msgid "Risk warning and disclaimer"
+msgstr "Risk warning and disclaimer"
 
 msgid "Routine exit verification uses ipify by default. Accepts a plain-text IPv4 address or a compatible trace response. Requests always use the local SOCKS proxy. Keep Cloudflare trace out of recurring targets to avoid frequent Cloudflare requests."
 msgstr "Routine exit verification uses ipify by default. Accepts a plain-text IPv4 address or a compatible trace response. Requests always use the local SOCKS proxy. Keep Cloudflare trace out of recurring targets to avoid frequent Cloudflare requests."
@@ -2672,6 +2681,9 @@ msgstr "Weekly (choose days)"
 msgid "Weekly schedules require between one and seven days"
 msgstr "Weekly schedules require between one and seven days"
 
+msgid "With third-party HTTPS checks, Proxy Guard regularly sends requests to third-party websites through the proxy. Frequent requests may trigger anti-abuse measures on these sites. They may rate-limit the proxy's exit IP address or block it temporarily or permanently. Choose the check interval carefully. You assume the associated risks."
+msgstr "With third-party HTTPS checks, Proxy Guard regularly sends requests to third-party websites through the proxy. Frequent requests may trigger anti-abuse measures on these sites. They may rate-limit the proxy's exit IP address or block it temporarily or permanently. Choose the check interval carefully. You assume the associated risks."
+
 msgid "Worker HTTPS address"
 msgstr "Worker HTTPS address"
 
@@ -2683,6 +2695,9 @@ msgstr " contains an invalid address"
 
 msgid "is outside the allowed range"
 msgstr " is outside the allowed range"
+
+msgid "must be a decimal integer"
+msgstr " must be a decimal integer"
 
 msgid "processes; memory log bytes:"
 msgstr " processes; memory log bytes: "

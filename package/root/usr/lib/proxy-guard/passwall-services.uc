@@ -1,31 +1,26 @@
-import { readfile, glob } from 'fs';
+const native = require('proxy_guard_observe');
+
+// A busy /proc/net scan can report the same socket again across reads.
+// Collapse only identical inodes within one listener lookup. Distinct
+// sockets on a shared port must still change the service identity.
+export function distinct_sockets(inodes) {
+    let seen = {};
+    for (let inode in inodes) seen[inode] = true;
+    return keys(seen);
+};
 
 function port_identity(port) {
-    let sockets = [];
-    for (let name in ['tcp', 'tcp6', 'udp', 'udp6']) {
-        for (let line in split(readfile('/proc/net/' + name) || '', '\n')) {
-            let fields = split(trim(line), /\s+/);
-            if (length(fields) > 9 && match(fields[1], ':' + sprintf('%04X', port) + '$') &&
-                (fields[3] == '0A' || fields[3] == '07')) push(sockets, fields[9]);
-        }
-    }
-    return join(',', sort(sockets));
+    let ports = native.sockets(port);
+    let ids = ports.tcp[port] || [];
+    for (let inode in ports.udp[port] || []) push(ids,inode);
+    return join(',',sort(distinct_sockets(ids)));
 }
 export function services(dns_mode) {
     let tcp = false, udp = false, dns = false;
     let ids = {tcp:[],udp:[],dns:[]};
-    for (let path in glob('/proc/[0-9]*/cmdline') || []) {
-        let argv = split(readfile(path) || '', '\x00');
-        let args = join(' ', argv);
-        if (!length(args)) continue;
-        let executable = argv[0];
-        // Keep full command-line discovery, but read identity only for candidates.
-        if (index(executable, '/tmp/etc/passwall/bin/') != 0 &&
-            !(dns_mode == 'smartdns' && index(executable, 'smartdns') >= 0)) continue;
-        let stat = readfile(replace(path, /cmdline$/, 'stat')) || '';
-        if (match(stat, /\) [ZX] /)) continue;
-        let fields = split(trim(replace(stat, /^\d+ \(.*\) /, '')), /\s+/);
-        let identity = path + ':' + (fields[19] || '');
+    for (let row in native.processes(dns_mode=='smartdns' ? 'smartdns' : 'passwall')) {
+        let argv=split(row.command,'\x00'), args=join(' ', argv), executable=argv[0];
+        let identity=row.base+'/cmdline:'+row.start;
         let pw = index(executable, '/tmp/etc/passwall/bin/') == 0;
         let global = pw && index(args, 'default') >= 0 && index(args, 'global') >= 0;
         if (global) {

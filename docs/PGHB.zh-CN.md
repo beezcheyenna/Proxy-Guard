@@ -8,11 +8,11 @@
 | --- | --- |
 | 官方 PGHB `https://hb.pghb.app/` | 通过本机 SOCKS 做轻量连通性检测，开启出口 IPv4 校验后也可复用这份响应。 |
 | 官方 PGHB `https://hb.pghb.app/f` | 按需返回详细连接信息。在 LuCI 打开「测试当前代理」，再点击「运行详细诊断」。也可在路由器设置中将其设为内网 API 的诊断目标。 |
-| 路由器 `/cgi-bin/proxy-guard-api/*` | 需要认证的内网控制接口，可查状态、执行诊断、发起或撤回限时断网。请求路由器的 HTTPS 地址并使用 API UUID。 [内网 API 请求与响应](USAGE.zh-CN.md#local-api) |
+| 路由器 `/cgi-bin/proxy-guard-api/*` | 需要认证的内网控制接口，可查状态、执行诊断、发起或撤回限时断网。请求路由器的 HTTPS 地址并使用 API UUID。 [内网 API 请求与响应](API.zh-CN.md) |
 
-「测试当前代理」使用未保存的表单设置。「运行详细诊断」使用已应用的代理设置。详细诊断通过只说明这次经 SOCKS 的请求成功，是否放行以当前保护状态为准。
+PGHB 请求成功只说明本次请求已通过 SOCKS。设备是否放行请查看总览。 [测试当前代理](USER-GUIDE.zh-CN.md#test-current-proxy)
 
-## Proxy Guard 1.0 的校验规则
+## Proxy Guard 2.0.0 的校验规则
 
 - PGHB 必须返回 HTTP `200`，正文逐字节匹配 `ネットは広大だわ`。正文是 24 字节的 UTF-8，无换行或 BOM。
 - 请求 `/f` 时，Proxy Guard 发送新生成的 `X-PGHB-Nonce`，服务端原样回显后诊断才会通过。诊断随机数和 API UUID 分别使用，API UUID 只发给路由器。
@@ -20,15 +20,21 @@
 - 插件读取的 HTTP 响应头上限为 **32 KiB（32,768 字节）**。捕获诊断标头时，标头数组序列化后的 JSON 也须在 **32 KiB** 以内。两处都是总量限制，计入格式开销。
 - 启用出口 IPv4 校验并选择 PGHB 时，`X-PGHB-IP` 必须提供匹配预期的 IPv4。国家或地区、ASN、浏览器标头等可选字段用于诊断，缺失时不会因此判定连接故障。
 
-诊断中的 `X-PGHB-*` 值按响应顺序以字符串返回，非 UTF-8 值带有 `"encoding":"base64"`。服务端新增格式有效的 `X-PGHB-*` 标头时，诊断可以直接返回。本页记录插件当前如何使用 PGHB。
+诊断中的 `X-PGHB-*` 值按响应顺序以字符串返回，非 UTF-8 值带有 `"encoding":"base64"`。服务端新增格式有效的 `X-PGHB-*` 标头时，诊断可以直接返回。
 
 ## 详细响应字段
 
-所列 `/f` 配置清单有 **102 项标头**。单次响应可能少于这个数量。动态值为空或未定义时，Cloudflare 可能省略对应标头。部分数值不可用时会返回 `0`。「缺失或不可用」说明可能省略或没有诊断意义的条件。单位栏的横线表示无数值单位。 [Cloudflare 响应头规则](https://developers.cloudflare.com/rules/transform/response-header-modification/#important-remarks) · [字段参考](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/)
+[连接、路由与 TLS](#pghb-connection) · [请求信息与回显](#pghb-request) · [响应信息与常量](#pghb-response)
+
+分享诊断前请检查并遮盖敏感值。结果可能含地址、近似地理位置、TLS 标识或请求回显，如 Cookie、Authorization 和 URL 查询参数。 [隐私说明](PRIVACY.zh-CN.md)
 
 轻量 `/` 使用 IP、国家或地区、ASN、TLS 和 Ray 五个基础字段。PGHB 返回的地址是 Cloudflare 看到的请求来源。路由器经 SOCKS 请求时，这些信息反映的是代理出口路径。
 
-分享诊断前请检查并遮盖敏感值。结果可能含地址、近似地理位置、TLS 标识或请求回显，如 Cookie、Authorization 和 URL 查询参数。 [隐私说明](PRIVACY.zh-CN.md)
+TCP 和 QUIC RTT 反映到 Cloudflare 的连接，路由器 API 的 `milliseconds` 是路由器自身的探测耗时。Cloudflare 收到请求的时间由 `Timestamp` 的秒数和 `Received-MS` 的秒内毫秒数组成。`Edge-IP` 是 Cloudflare 边缘地址，`IP` 是观测到的请求来源地址。
+
+所列 `/f` 配置清单有 **102 项标头**。单次响应可能少于这个数量。动态值为空或未定义时，Cloudflare 可能省略对应标头。部分数值不可用时会返回 `0`。 [Cloudflare 响应头规则](https://developers.cloudflare.com/rules/transform/response-header-modification/#important-remarks) · [字段参考](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/)
+
+<a id="pghb-connection"></a>
 
 ### 连接、路由与 TLS
 
@@ -68,6 +74,8 @@
 | `X-PGHB-TLS-Client-Random` | `cf.tls_client_random` | — | 无可用 TLS 握手数据 | 否 |
 | `X-PGHB-MTLS-Presented` | `to_string(cf.tls_client_auth.cert_presented)` | — | 未使用 mTLS 时通常为 `false` | 否 |
 | `X-PGHB-MTLS-Verified` | `to_string(cf.tls_client_auth.cert_verified)` | — | 未使用 mTLS 时通常为 `false` | 否 |
+
+<a id="pghb-request"></a>
 
 ### 请求信息与回显
 
@@ -126,6 +134,8 @@
 | `X-PGHB-Request-Content-Type` | `http.request.headers["content-type"][0]` | — | 请求未携带该标头或值 | 否 |
 | `X-PGHB-Request-Priority` | `http.request.headers["priority"][0]` | — | 请求未携带该标头或值 | 否 |
 
+<a id="pghb-response"></a>
+
 ### 响应信息与常量
 
 | 标头 | Cloudflare 表达式或固定值 | 单位 | 缺失或不可用 | 是否参与校验 |
@@ -147,8 +157,6 @@
 | `X-PGHB-Schema-Version` | `1` | — | `/f` 固定值 | 否 |
 | `X-PGHB-Service` | `PGHB` | — | `/f` 固定值 | 否 |
 
-表中两项参与校验的字段各有用途。上述重复标头规则对两者均生效。插件独立检查实际 HTTP 状态，`X-PGHB-Response-Code` 字符串仅供诊断。
+插件独立检查实际 HTTP 状态，`X-PGHB-Response-Code` 字符串仅供诊断。
 
-TCP 和 QUIC RTT 反映到 Cloudflare 的连接，路由器 API 的 `milliseconds` 是路由器自身的探测耗时。Cloudflare 收到请求的时间由 `Timestamp` 的秒数和 `Received-MS` 的秒内毫秒数组成。`Edge-IP` 是 Cloudflare 边缘地址，`IP` 是观测到的请求来源地址。
-
-[使用指南](USER-GUIDE.zh-CN.md) · [内网 API](USAGE.zh-CN.md#local-api) · [响应解析源码](../package/root/usr/lib/proxy-guard/public-heartbeat.lua#L45-L95)
+[使用指南](USER-GUIDE.zh-CN.md) · [内网 API](API.zh-CN.md) · [响应解析源码](../package/root/usr/lib/proxy-guard/public-heartbeat.lua#L45-L95)

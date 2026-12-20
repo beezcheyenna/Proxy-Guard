@@ -5,9 +5,6 @@ msgstr "Content-Type: text/plain; charset=UTF-8\nLanguage: fa\n"
 msgid "("
 msgstr " ("
 
-msgid "(Beijing time)"
-msgstr " (به وقت پکن)"
-
 msgid "(monitor only, no blocking)"
 msgstr " (فقط نظارت، بدون مسدود کردن)"
 
@@ -130,6 +127,9 @@ msgstr "کلید محرمانه کارخواه Access"
 
 msgid "Access is allowed during enhanced monitoring. A confirmed failure blocks access again."
 msgstr "در پایش تقویت‌شده دسترسی مجاز است. خرابی تأییدشده دوباره دسترسی را مسدود می‌کند."
+
+msgid "Access permit expired"
+msgstr "مجوز دسترسی منقضی شده است"
 
 msgid "Access permit expired; Internet access is blocked pending proxy revalidation"
 msgstr "مجوز دسترسی منقضی شد؛ اینترنت تا اعتبارسنجی دوبارهٔ پراکسی مسدود است"
@@ -1859,8 +1859,14 @@ msgstr "آستانهٔ بازیابی"
 msgid "Reload this page before enabling protection."
 msgstr "پیش از فعال‌کردن حفاظت، این صفحه را دوباره بارگذاری کنید."
 
+msgid "Remote maintenance"
+msgstr "نگهداری از راه دور"
+
 msgid "Remote maintenance is in progress; Internet protection remains active."
 msgstr "نگهداری از راه دور در حال انجام است؛ حفاظت اینترنت فعال می‌ماند."
+
+msgid "Remote service unavailable"
+msgstr "سرویس راه دور در دسترس نیست"
 
 msgid "Repeat"
 msgstr "تکرار"
@@ -1951,6 +1957,9 @@ msgstr "بازبینی پیکربندی بارگذاری‌شده"
 
 msgid "Review settings"
 msgstr "بازبینی پیکربندی"
+
+msgid "Risk warning and disclaimer"
+msgstr "هشدار دربارهٔ خطرات و سلب مسئولیت"
 
 msgid "Routine exit verification uses ipify by default. Accepts a plain-text IPv4 address or a compatible trace response. Requests always use the local SOCKS proxy. Keep Cloudflare trace out of recurring targets to avoid frequent Cloudflare requests."
 msgstr "اعتبارسنجی معمول خروجی به‌طور پیش‌فرض از ipify استفاده می‌کند. پاسخ باید IPv4 متنی یا پاسخ trace سازگار باشد. درخواست‌ها همیشه از SOCKS محلی عبور می‌کنند. برای جلوگیری از درخواست‌های مکرر، نشانی trace مربوط به Cloudflare را در مقصدهای تکرارشونده قرار ندهید."
@@ -2672,6 +2681,9 @@ msgstr "هفتگی (انتخاب روزها)"
 msgid "Weekly schedules require between one and seven days"
 msgstr "برای برنامهٔ هفتگی، یک تا هفت روز انتخاب کنید"
 
+msgid "With third-party HTTPS checks, Proxy Guard regularly sends requests to third-party websites through the proxy. Frequent requests may trigger anti-abuse measures on these sites. They may rate-limit the proxy's exit IP address or block it temporarily or permanently. Choose the check interval carefully. You assume the associated risks."
+msgstr "هنگام بررسی HTTPS از طریق وب‌سایت‌های شخص ثالث، افزونه به‌طور منظم از طریق پراکسی به این وب‌سایت‌ها درخواست می‌فرستد. درخواست‌های مکرر ممکن است سازوکارهای مقابله با سوءاستفاده را فعال کنند. در نتیجه، این وب‌سایت‌ها ممکن است نرخ درخواست‌ها از نشانی IP خروجی پراکسی را محدود کنند یا این نشانی را به‌طور موقت یا دائمی مسدود کنند. فاصلهٔ زمانی بررسی‌ها را با دقت تنظیم کنید. مسئولیت خطرات مرتبط بر عهدهٔ شماست."
+
 msgid "Worker HTTPS address"
 msgstr "نشانی HTTPS مربوط به Worker"
 
@@ -2683,6 +2695,9 @@ msgstr " دارای نشانی نامعتبر است"
 
 msgid "is outside the allowed range"
 msgstr " خارج از محدوده مجاز"
+
+msgid "must be a decimal integer"
+msgstr " باید عدد صحیح ده‌دهی باشد"
 
 msgid "processes; memory log bytes:"
 msgstr " فرایند؛ حجم گزارش در حافظه به بایت: "

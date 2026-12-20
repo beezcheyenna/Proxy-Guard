@@ -1,0 +1,256 @@
+# رابط محلی API
+
+[English](API.md) · [简体中文](API.zh-CN.md) · [日本語](API.ja.md) · [Русский](API.ru.md) · [فارسی](API.fa.md)
+
+<div dir="rtl" lang="fa">
+
+<a id="local-api"></a>
+
+برنامه‌ها با رابط محلی API می‌توانند وضعیت را بخوانند، عیب‌یابی کنند و مسدودی موقت را فعال یا لغو کنند. اگر فقط از LuCI استفاده می‌کنید، این گزینه را خاموش بگذارید.
+
+**نشانی پایه**  `https://router.example/cgi-bin/proxy-guard-api`
+
+| روش | مسیر | کاربرد |
+| --- | --- | --- |
+| GET | [`/status`](#api-status) | خواندن وضعیت محافظت |
+| GET | [`/diagnostics`](#api-diagnostics) | اجرای یک‌بارهٔ عیب‌یابی |
+| POST | [`/block`](#api-block) | درخواست مسدودی موقت اینترنت |
+| POST | [`/cancel`](#api-cancel) | لغو مسدودی موقت |
+
+## اتصال به روتر
+
+در LuCI، «API کنترل شبکه محلی» را فعال کنید، «ذخیره و اعمال» را بزنید و اگر درخواست شد تنظیمات را تأیید کنید. **UUID رابط API** را از همان زبانه کپی کنید و در هر درخواست `Authorization: Bearer YOUR_UUID` را بفرستید.
+
+با انتخاب «جایگزینی UUID» در LuCI، فعال‌سازی مجدد API یا راه‌اندازی دوبارهٔ روتر با API فعال، UUID تازه‌ای ایجاد می‌شود. UUID قبلی فوراً از اعتبار می‌افتد. آن را در برنامه‌ها به‌روز کنید. زمان پایان مسدودی‌های فعال تغییر نمی‌کند و با UUID جدید می‌توان آن‌ها را لغو کرد.
+
+فراخوانی API به ورود به LuCI نیاز ندارد. UUID در پاسخ درخواست‌های پذیرفته‌شده و گزارش رویدادهای LuCI برای مدیران دیده می‌شود. پیش از اشتراک‌گذاری پاسخ یا گزارش، **UUID را بپوشانید**.
+
+**از نشانی HTTPS مدیریت روتر استفاده کنید.** API درخواست‌ها را از نشانی‌های بازگشتی خود روتر (`127.0.0.1` یا `::1`) یا از مبدأهایی می‌پذیرد که مسیر برگشت مستقیم از رابطی در ناحیهٔ دیوار آتش `lan` دارند. اگر مسیر به دروازهٔ دیگری نیاز داشته باشد، درخواست رد می‌شود. ناحیه‌های دیگر، VLAN مسیریابی‌شده یا VPN ممکن است پاسخ `403 lan_required` بگیرند. از نام میزبان منطبق با گواهی استفاده کنید. برای CA خصوصی یا گواهی خودامضا، گواهی مورد اعتماد را با گزینهٔ `--cacert` در curl مشخص کنید.
+
+`router.example` را با نام میزبان HTTPS مدیریت روتر و `YOUR_UUID` را با UUID فعلی جایگزین کنید. JSONهای زیر مقادیر نمونه دارند. درخواست‌های POST دسترسی اینترنت را در محدودهٔ محافظت تغییر می‌دهند. فقط در صورت نیاز آن‌ها را اجرا کنید.
+
+<a id="api-status"></a>
+
+### خواندن وضعیت محافظت
+
+`GET /status` وضعیت فعلی دیوار آتش و درخواست‌های فعال مسدودی API را برمی‌گرداند. در برنامه از `enforcement` استفاده کنید. متن `reason` برای نمایش است و ممکن است چینی باشد. `last_check` زمان آخرین بررسی کامل‌شده بر حسب ثانیهٔ یونیکس است و در نبود سابقه ممکن است حذف شود.
+
+<div dir="ltr">
+
+```sh
+curl -H 'Authorization: Bearer YOUR_UUID' 'https://router.example/cgi-bin/proxy-guard-api/status'
+```
+
+</div>
+
+HTTP 200
+
+<div dir="ltr">
+
+```json
+{
+  "ok": true,
+  "api_version": 2,
+  "uuid": "YOUR_UUID",
+  "enabled": true,
+  "mode": "guard",
+  "check_mode": "web",
+  "phase": "blocked",
+  "enforcement": "blocked",
+  "blocked": true,
+  "reason": "API 限时断网生效中",
+  "block_reasons": [
+    "api"
+  ],
+  "failure_progress": {
+    "count": 0,
+    "threshold": 3
+  },
+  "last_check": 1794628800,
+  "stale": false,
+  "heartbeat": {
+    "enabled": false,
+    "allowed": true
+  },
+  "api": {
+    "enabled": true,
+    "count": 1,
+    "remaining": 95
+  },
+  "requests": [
+    {
+      "request_id": "example-block-01",
+      "remaining": 95
+    }
+  ],
+  "default_seconds": 300,
+  "max_seconds": 3600,
+  "exit_check": {
+    "enabled": false
+  }
+}
+```
+
+</div>
+
+| `enforcement` | `blocked` | معنی |
+| --- | --- | --- |
+| `blocked` | `true` | ترافیک تحت محافظت مسدود است. |
+| `allowing` | `false` | افزونه عبور ترافیک تحت محافظت را مجاز می‌داند. |
+| `off` | `false` یا حذف می‌شود | محافظت فعال نیست، مثلاً در حالت فقط پایش. |
+| `missing` | حذف می‌شود | قواعد لازم برای حالت محافظت وجود ندارند. |
+| `unknown` | حذف می‌شود | خواندن وضعیت دیوار آتش ممکن نیست. |
+| `unverified` | حذف می‌شود | سازگاری قواعد یا وضعیت اجرا هنوز تأیید نشده است. |
+
+فقط `allowing` عبور ترافیک با محافظت فعال را تأیید می‌کند. نبود فیلد `blocked` به معنی مجاز بودن عبور نیست. وقتی مقدار `enforcement` برابر `blocked` است، `block_reasons` می‌تواند چند علت هم‌زمان داشته باشد.
+
+| `block_reasons` | معنی |
+| --- | --- |
+| `schedule` | مسدودی طبق برنامه |
+| `schedule_confirmation` | انتظار برای تأیید بررسی پایان مسدودی زمان‌بندی‌شده |
+| `api` | مسدودی مدت‌دار از طریق API |
+| `passwall_path` | انتظار برای تأیید قواعد هدایت PassWall یا PassWall2 |
+| `services` | انتظار برای آمادگی سرویس‌های کلاینت یا تأیید رویداد در گزارش |
+| `connectivity` | شکست بررسی اتصال HTTPS |
+| `udp` | شکست بررسی مسیر UDP |
+| `exit_mismatch` | عدم تطابق IPv4 خروجی |
+| `exit_unavailable` | تأیید IPv4 خروجی ممکن نیست |
+| `permit` | انتظار برای مجوز معتبر عبور ترافیک |
+
+<a id="api-diagnostics"></a>
+
+### اجرای عیب‌یابی
+
+`GET /diagnostics` از SOCKS محلی یک بررسی اجرا می‌کند و نتیجه را در همان پاسخ برمی‌گرداند. در «نشانی تازه‌سازی API» مقصد پیش‌فرض مسیر `/` در PGHB است. برای دریافت سرآیندهای کامل مثال، ابتدا `/f` را انتخاب و تنظیم را اعمال کنید. [راهنمای پاسخ PGHB](PGHB.fa.md)
+
+<div dir="ltr">
+
+```sh
+curl -H 'Authorization: Bearer YOUR_UUID' 'https://router.example/cgi-bin/proxy-guard-api/diagnostics'
+```
+
+</div>
+
+HTTP 200
+
+<div dir="ltr">
+
+```json
+{
+  "ok": true,
+  "uuid": "YOUR_UUID",
+  "diagnostics": {
+    "ok": true,
+    "source": "https://hb.pghb.app/f",
+    "checked_at": 1794628800,
+    "http_code": 200,
+    "curl_code": 0,
+    "milliseconds": 117,
+    "nonce_verified": true,
+    "headers": [
+      {
+        "name": "x-pghb-ip",
+        "value": "203.0.113.10"
+      },
+      {
+        "name": "x-pghb-tls",
+        "value": "TLSv1.3"
+      },
+      {
+        "name": "x-pghb-nonce",
+        "value": "0123456789abcdef0123456789abcdef"
+      }
+    ]
+  }
+}
+```
+
+</div>
+
+`diagnostics.headers` نام و مقدار رشته‌ای سرآیندهای `X-PGHB-*` را به ترتیب پاسخ برمی‌گرداند. تکرار `X-PGHB-IP` یا `X-PGHB-Nonce` باعث رد اعتبارسنجی می‌شود. سایر سرآیندهای تکراری می‌توانند در رکوردهای جدا بازگردند. برای مقدارهایی خارج از UTF-8، `"encoding":"base64"` افزوده می‌شود. `checked_at` زمان یونیکس بر حسب ثانیه است.
+
+<a id="api-block"></a>
+
+### درخواست مسدودی موقت
+
+`POST /block` به حالت محافظت فعال نیاز دارد و بر محدودهٔ تنظیم‌شده اثر می‌گذارد. زمان پیش‌فرض ۳۰۰ ثانیه و سقف اولیه ۳۶۰۰ ثانیه است. حذف `seconds` یا مقدار `0` از پیش‌فرض تنظیم‌شده استفاده می‌کند. اگر `request_id` را نفرستید، روتر آن را می‌سازد. شناسهٔ دلخواه باید ۸ تا ۶۴ نویسه از حروف لاتین، رقم، خط تیره یا زیرخط باشد. تکرار شناسهٔ فعال با همان مدت، زمان انقضا را تغییر نمی‌دهد. مدت متفاوت خطای `409 request_conflict` می‌دهد.
+
+<div dir="ltr">
+
+```sh
+curl -H 'Authorization: Bearer YOUR_UUID' \
+  -H 'Content-Type: application/json' \
+  --data '{"seconds":120,"request_id":"example-block-01"}' \
+  'https://router.example/cgi-bin/proxy-guard-api/block'
+```
+
+</div>
+
+HTTP 200
+
+<div dir="ltr">
+
+```json
+{
+  "ok": true,
+  "uuid": "YOUR_UUID",
+  "request_id": "example-block-01",
+  "effective": true,
+  "remaining": 120,
+  "seconds": 120
+}
+```
+
+</div>
+
+<a id="api-cancel"></a>
+
+### لغو مسدودی موقت
+
+برای `POST /cancel` شناسهٔ درخواست لازم است. API محلی و محافظت باید فعال باشند، حالت کار روی «محافظت» باشد و سرویس Proxy Guard در حال اجرا باشد. برای یک شناسه با قالب معتبر، حتی اگر درخواست متناظر منقضی شده یا پیدا نشود، API می‌تواند `cancelled: true` برگرداند. `effective` و `remaining` وضعیت مسدودی باقی‌ماندهٔ API را نشان می‌دهند. زمان‌بندی و ناموفق بودن بررسی اتصال ممکن است همچنان ترافیک را مسدود کنند.
+
+<div dir="ltr">
+
+```sh
+curl -H 'Authorization: Bearer YOUR_UUID' \
+  -H 'Content-Type: application/json' \
+  --data '{"request_id":"example-block-01"}' \
+  'https://router.example/cgi-bin/proxy-guard-api/cancel'
+```
+
+</div>
+
+HTTP 200
+
+<div dir="ltr">
+
+```json
+{
+  "ok": true,
+  "uuid": "YOUR_UUID",
+  "request_id": "example-block-01",
+  "cancelled": true,
+  "effective": false,
+  "remaining": 0
+}
+```
+
+</div>
+
+<a id="errors"></a>
+
+### خطاهای رایج
+
+| وضعیت HTTP و خطا | موارد بررسی |
+| --- | --- |
+| `401 authentication_required` | UUID فرستاده نشده یا معتبر نیست. مقدار فعلی را در LuCI بررسی کنید. |
+| `403 https_required`، `api_disabled` یا `lan_required` | HTTPS، وضعیت فعال بودن API و مسیر به ناحیهٔ `lan` را بررسی کنید. |
+| 409 `configuration_pending`، `configuration_changed`، `protection_not_active` یا `request_conflict` | پیش از تکرار عیب‌یابی، تنظیمات را تأیید کنید یا حالت محافظت و مدت مربوط به شناسهٔ فعال را بررسی کنید. |
+| 429 | زمان انتظار عیب‌یابی یا سقف درخواست‌های فعال اعمال شده است. اگر `Retry-After` وجود دارد، به همان مدت صبر کنید. |
+| 502 / 504 | عیب‌یابی ناموفق بود یا مهلت آن تمام شد. در صورت وجود، جزئیات را در `diagnostics` ببینید. |
+| 503 `busy` | عملیات دیگری در جریان است. پیش از تلاش دوباره، به تعداد ثانیه‌های `Retry-After` صبر کنید. |
+| 503 `policy_not_ready`، `request_state_unavailable` یا `firewall_failed` | سیاست دیوار آتش آماده نیست، وضعیت درخواست در دسترس نیست یا به‌روزرسانی قواعد ناموفق بوده است. پیش از تلاش دوباره با همان شناسهٔ درخواست، وضعیت محافظت و گزارش رویدادها را بررسی کنید. |
+
+[نصب](USAGE.fa.md) · [حریم خصوصی](PRIVACY.fa.md) · [عیب‌یابی و بازیابی](RECOVERY.fa.md)
+
+</div>

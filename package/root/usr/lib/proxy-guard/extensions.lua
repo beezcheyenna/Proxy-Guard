@@ -22,7 +22,8 @@ local function write(path,value)
  assert(f:write(value));assert(f:close());assert(os.rename(path..'.new',path))
 end
 local function save(path,value) write(path,json.stringify(value)) end
-local function now() return tonumber((read('/proc/uptime',128) or ''):match('^[%d%.]+')) or 0 end
+local loaded,native=pcall(require,'proxy_guard_native')
+local function now() return loaded and native.uptime() or tonumber((read('/proc/uptime',128) or ''):match('^[%d%.]+')) or 0 end
 local function boot() return (read('/proc/sys/kernel/random/boot_id',128) or ''):gsub('%s','') end
 local function generation() return (read(run..'/control-generation',128) or 'initial'):gsub('%s','') end
 local function stopped()return read(run..'/stopped')~=nil or read(run..'/removing')~=nil end
@@ -32,8 +33,8 @@ local function nft(script,name)
  local rc=W().command('TZ=UTC0 nft -f '..core.quote(path))
  os.remove(path);return rc==0
 end
-local function context(raw)
- local c=W().config(raw)
+local function context(raw,snapshot)
+ local c=W().config(raw,nil,snapshot and {running=true,previous=snapshot})
  local d=c.enabled and c.mode=='guard' and W().devices(c,true) or {}
  return c,W().policy_stamp(c,d)
 end
@@ -46,6 +47,7 @@ function M.note_completion(ok,result)
  local path=run..'/heartbeat-health.json'
  local old=decode(path) or {}
  save(path,{updated_uptime=now(),errors=ok and 0 or math.min(100,(tonumber(old.errors) or 0)+1),
+    wake_uptime=ok and type(result)=='table' and result.wake_uptime or nil,
     waiting=type(result)=='table' and result.waiting or nil})
 end
 
@@ -69,6 +71,7 @@ end
 local function same_sample_context(c,stamp,s,snapshot)
  local up=now()
  return s and s.stamp==stamp and s.boot==boot() and s.generation==generation() and
+    s.native_session and s.native_session==W().session(c) and
     type(s.checked_uptime)=='number' and s.checked_uptime<=up and same_incident(c,stamp,s,snapshot)
 end
 
@@ -225,12 +228,22 @@ function M.heartbeat_gate()
   local covered={ok=true,result='covered',gate_expires_uptime=gate_expires}
   if gate_expires+1>=s.success_deadline then return covered end
   local retry_at=gate_expires-c.heartbeat_probe_budget-c.heartbeat_commit_reserve
-  if retry_at>write_at then covered.retry_uptime=retry_at;return covered end
+  -- A retry due before the very next observation would pay for an
+  -- additional lock, policy scan and wakeup without obtaining new proof.
+  -- Commit now under this lock, still bounded by the same sample deadline.
+  if retry_at>write_at and s.next_probe and retry_at>s.next_probe then
+   covered.retry_uptime=retry_at
+   return covered
+  end
  end
  local values={}
  for _,v in ipairs(c.interfaces) do values[#values+1]='"'..v..'" timeout '..remaining..'s' end
  script=script..'add element inet proxy_guard heartbeat_ifaces { '..table.concat(values,', ')..' }\n'
- return {ok=nft(script,'heartbeat'),result='applied',gate_expires_uptime=write_at+remaining}
+ if s.native_session~=W().session(c) then return {ok=true,result='cancelled'} end
+ local ok
+ if reset_health then ok=nft(script,'heartbeat')
+ else ok=native.permit(true,c.interfaces,remaining) end
+ return {ok=ok,result='applied',gate_expires_uptime=write_at+remaining}
 end
 
 local function submit_heartbeat(s)
@@ -239,7 +252,7 @@ local function submit_heartbeat(s)
  if revoking and not current_revocation(s) then return true end
  local at=now()
  if s.pending=='grant' and (s.retry_uptime or 0)>at then return true end
- local rc,out=W().command('ucode /usr/lib/proxy-guard/extension-lock.uc heartbeat_gate')
+ local rc,out=W().gate('heartbeat_gate',M.heartbeat_gate)
  local completed=now()
  if revoking and not current_revocation(s) then return true end
  local ok,value=pcall(json.parse,out)
@@ -272,33 +285,21 @@ M.tls_fallback_message='官方 HTTPS 请求使用了 TLS 1.2，建议使用 TLS 
 
 local reported_tls_versions={['TLSv1.2']='1.2',['TLSv1.3']='1.3'}
 
--- Public endpoint requests share curl/SOCKS policy with the legacy probes.
--- Secrets are never put on argv, and optional telemetry is bounded/whitelisted.
+-- Keep the nonce, headers and response in memory for this request only.
 function M.public_probe(c,options)
  local started=now()
  options=options or {}
  local parser=require 'proxy-guard.public-heartbeat'
- local tag=options.full and 'public-full' or 'public-basic'
- local prefix=run..'/'..tag..'-'..require('nixio').getpid()
- local body_path,header_path,request_path=prefix..'.body',prefix..'.headers',prefix..'.request'
+ local net=require 'proxy-guard.native-net'
  local nonce=options.full and uuid():gsub('%-','') or nil
- local request='Cache-Control: no-cache\n'
- if nonce then request=request..'X-PGHB-Nonce: '..nonce..'\n' end
- write(request_path,request)
- local probe={};for k,v in pairs(c)do probe[k]=v end;probe.timeout=options.timeout or c.public_hb_timeout
  local url=options.full and c.public_diag_url or c.public_hb_url
- os.remove(body_path);os.remove(header_path)
- -- The peer and curl negotiate their highest common version in one connection.
+ local timeout=options.timeout or c.public_hb_timeout
  local deadline=options.deadline
- if deadline then probe.timeout=math.min(probe.timeout,math.floor((deadline-now())*1000+0.01)/1000) end
- local rc,out=28,''
- if probe.timeout>=0.2 then
-  rc,out=W().command(core.probe_command(probe,{url=url},body_path,true)..
-     ' --dump-header '..core.quote(header_path)..' --header @'..core.quote(request_path))
- end
- local code,ms,timings=core.curl_result(out)
- local body=read(body_path,4096) or '';local headers=read(header_path,32768)
- os.remove(request_path);os.remove(body_path);os.remove(header_path)
+ if deadline then timeout=math.min(timeout,math.floor((deadline-now())*1000+0.01)/1000) end
+ local response=timeout>=0.2 and net.https(c,{url},timeout,true,nonce)[1] or
+     {rc=28,code=0,milliseconds=0,timings={proxy_tcp_ms=0,tls_ready_ms=0}}
+ local rc,code,ms,timings=response.rc,response.code,response.milliseconds,response.timings
+ local body,headers=response.body,response.headers
  local good,why,fields,ip_reason,raw_headers,received_status=parser.verify(rc,code,body,headers,nonce,nil,options.full or options.headers)
  -- Leave room for the status envelope in the local ubus response.
  if raw_headers and #json.stringify(raw_headers)>32768 then
@@ -373,8 +374,12 @@ local function current_record(path,stamp)
  local v=decode(path)
  return v and v.stamp==stamp and v.boot==boot() and v.generation==generation() and v or nil
 end
-local function diagnostic_stamp(c,policy_stamp)
- return table.concat({'headers',policy_stamp,tostring(c.diagnostics_enabled),c.diagnostics_interval,c.diagnostics_ttl},'|')
+local function diagnostic_stamp(c,policy_stamp,probe)
+ -- The disabled policy intentionally omits the active diagnostic transport.
+ -- Bind the cooldown and the response to the same effective listener.
+ return table.concat({'headers',policy_stamp,tostring(c.diagnostics_enabled),c.diagnostics_interval,c.diagnostics_ttl,
+    probe.proxy_client,probe._diagnostic_client or '',probe.socks_port,probe.public_hb_timeout,
+    tostring(probe.passwall_watch),tostring(probe.client_auto_ports),tostring(probe._socks_auth_file~=nil)},'|')
 end
 
 local function diagnostic_source(c)
@@ -391,7 +396,7 @@ end
 local function next_heartbeat_probe(c,s,fast)
  local strict=fast and (fast.phase=='sensitive' or fast.phase=='ramp')
  local interval=strict and c.sensitive_interval or c.public_hb_interval
- local due=(s.checked_uptime or 0)+interval
+ local due=s.checked_uptime and s.checked_uptime+interval or 0
  if s.allowed and s.success_deadline then
   local gate_expires=s.gate_expires_uptime or s.success_deadline
   due=math.min(due,math.min(gate_expires,s.success_deadline)-c.heartbeat_probe_budget-c.heartbeat_commit_reserve)
@@ -421,11 +426,13 @@ local function heartbeat_idle(raw,snapshot,prior)
  if c.passwall_watch and (not fast_ready(fast) or fast.holding or fast.gate_pending or fast.all_up~=true or
     not require('proxy-guard.clients').profile_matches(config.client_profile,c.proxy_client)) then return false end
  if not same_sample_context(c,stamp,prior,fast or false) then return false end
- return up<next_heartbeat_probe(c,prior,fast)
+ local due=next_heartbeat_probe(c,prior,fast)
+ if prior.pending then due=math.min(due,prior.retry_uptime) end
+ return up<due and due
 end
 
 function M.heartbeat()
- local function waiting(reason) return {ok=true,skipped=true,waiting=reason} end
+ local function waiting(reason,wake) return {ok=true,skipped=true,waiting=reason,wake_uptime=wake} end
  if stopped() then return waiting('stopped') end
  local raw=require('proxy-guard.settings').proxy()
  -- A committed web/disabled mode has no official watchdog work. The
@@ -436,11 +443,14 @@ function M.heartbeat()
  end
  local snapshot=decode(run..'/status.json')
  local prior=decode(run..'/heartbeat.json')
- if heartbeat_idle(raw,snapshot,prior) then return waiting('interval') end
- local c,stamp=context(raw)
+ local idle_until=heartbeat_idle(raw,snapshot,prior)
+ if idle_until then return waiting('interval',idle_until) end
+ local c,stamp=context(raw,snapshot)
  if not read(run..'/heartbeat-poll') then write(run..'/heartbeat-poll','1') end
  snapshot=decode(run..'/status.json')
  prior=decode(run..'/heartbeat.json')
+ local session=W().session(c)
+ if not session or not snapshot or snapshot.native_session~=session then return waiting('policy') end
  -- A confirmed revocation can be retried even while log or service recovery
  -- is still pending. Grants remain conditional on the same observed incident.
  if prior and prior.pending=='revoke' and prior.stamp==stamp then
@@ -455,9 +465,13 @@ function M.heartbeat()
  end
  if now()<core.startup_deadline(c) then return waiting('startup') end
  local gen=generation()
- local s=current_sample(c,stamp,prior)
+ -- A monitor snapshot can age out while validating the previous heartbeat.
+ -- Defer this tick instead of treating a stale read as a new incident. The
+ -- post-probe and gate checks still require the latest monitor state.
+ local s=current_sample(c,stamp,prior,fast)
+ if c.passwall_watch and not current_fast(c,stamp,fast) then return waiting('fast_missing') end
  if not s then
-  s={stamp=stamp,boot=boot(),generation=gen,allowed=false,failures=0,successes=0,phase='waiting'}
+  s={stamp=stamp,boot=boot(),generation=gen,native_session=session,allowed=false,failures=0,successes=0,phase='waiting'}
  elseif s.pending=='grant' and not submit_heartbeat(s) then
   return {ok=false,error='firewall_failed'}
  end
@@ -465,7 +479,9 @@ function M.heartbeat()
  local up=now()
  local edited=c.mode=='guard' and s.raw_stamp~=c._raw_stamp and
     W().only_observation_changed(raw,s.raw_stamp,s.observer_values)
- if up<next_probe and not edited then return waiting('interval') end
+ if up<next_probe and not edited then
+  return waiting('interval',not strict and s.allowed and s.last_ok and not s.pending and next_probe or nil)
+ end
  -- Give a grant already carrying fresh evidence a short independent lock
  -- retry before a new curl can occupy this worker for several seconds.
  if s.pending=='grant' and s.lock_busy_since and up-s.lock_busy_since<2 and
@@ -511,7 +527,7 @@ function M.heartbeat()
  local current_policy=decode(run..'/firewall.json')
  local latest_fast=current_fast(c,stamp)
  local valid,observation_edit=W().settle_probe_config(c,raw)
- if not valid or stopped() or gen~=generation() or
+ if not valid or stopped() or gen~=generation() or W().session(c)~=session or
     c.mode=='guard' and (not current_policy or epoch~=current_policy.epoch or
        instance~=current_policy.instance) or read(run..'/recovery-hold.json') or
     (c.passwall_watch and (not fast_ready(latest_fast) or latest_fast.trip~=fast.trip or
@@ -520,6 +536,7 @@ function M.heartbeat()
  end
  local exit_check,exit_ok=M.exit_result(c,exit)
  local good=public.ok and exit_ok and exit_check.outcome~='timeout'
+ local exit_timeout=public.ok and exit_ok and c.exit_provider=='text' and exit_check.outcome=='timeout'
  local result_deadline=observation_edit and math.min(completed,public.checked_uptime or completed)+c.heartbeat_lease or nil
  if good and result_deadline and result_deadline<=now() then return waiting('superseded') end
  local old,old_tls=s.phase,s.last_tls_version
@@ -558,6 +575,11 @@ function M.heartbeat()
    s.allowed=true;s.phase='healthy'
    if c.mode=='guard' then s.pending='grant' end
   else s.phase='recovering' end
+ elseif exit_timeout then
+  -- Unknown third-party address: neither renew nor revoke a live lease.
+  -- Only the original expiry can close it. A previous mismatch is not neutral.
+  s.successes=0
+  s.phase=s.allowed and 'suspect' or 'blocked'
  else
   s.successes=0;s.failures=math.min(s.failures+1,c.public_hb_fail)
   if (strict and not inconclusive_heartbeat(public.rc,exit_check)) or
@@ -592,7 +614,12 @@ function M.heartbeat()
  if exit_notice and exit_notice~=notice and (old_exit~=exit_check.outcome or old_exit_reason~=exit_check.reason) then
   event(c,'heartbeat',exit_notice)
  end
- return {ok=committed,deferred=s.lease_write and s.lease_write.result=='busy'}
+ local wake
+ if not strict and good and s.allowed and committed and (not s.pending or s.pending=='grant' and s.retry_uptime) then
+  wake=next_heartbeat_probe(c,s,fast)
+  if s.pending then wake=math.min(wake,s.retry_uptime) end
+ end
+ return {ok=committed,deferred=s.lease_write and s.lease_write.result=='busy',wake_uptime=wake}
 end
 
 local function input(limit)
@@ -619,6 +646,7 @@ local function bind_probe_client(c)
  local clients=require 'proxy-guard.clients'
  local profile=clients.resolve(c.proxy_client)
  if c.passwall_watch then clients.bind(c,profile) else clients.bind_auth(c,profile) end
+ return profile.client
 end
 
 local function listener_owner(c)
@@ -641,7 +669,7 @@ local function diagnostic_config(raw)
     socks_port=raw.socks_port,proxy_client=raw.proxy_client,passwall_watch=raw.passwall_watch,
     client_auto_ports=raw.client_auto_ports,public_hb_timeout=raw.public_hb_timeout
  })
- bind_probe_client(c)
+ c._diagnostic_client=bind_probe_client(c)
  return c
 end
 
@@ -697,31 +725,23 @@ function M.test_proxy()
   return response
  end
  local function text_ip(url)
-  local path=run..'/exit-response-'..require('nixio').getpid()
-  return run_probe(c.timeout,function(p) return W().https_probe(p,{url=url},path) end)
+  return run_probe(c.timeout,function(p) return W().https_probe(p,{url=url}) end)
  end
  local ip_response,shared_exit
  if c.heartbeat_enabled then
   official=basic()
   result.connectivity_ok=official and official.ok or false
  else
-  successes=0
-  for _,target in ipairs(c.targets) do
-   local response
-   if c.exit_check and c.exit_provider=='text' and target.url==c.exit_url then
-    if not shared_exit then ip_response=W().text_exit_probe(c,nil,text_ip);shared_exit=true end
-    response=ip_response
-   else
-    local path=core.is_trace_url(target.url) and run..'/exit-response-'..require('nixio').getpid() or nil
-    response=run_probe(c.timeout,function(p) return W().https_probe(p,target,path) end)
-   end
-   local url=response and response.fallback and c.exit_fallback_url or target.url
-   local passed=response and response.rc==0 and response.code==target.code and
-      (not core.is_trace_url(url) or core.trace(response.body)~=nil)
+  local net=require 'proxy-guard.native-net'
+  local function batch(urls)
+   return run_probe(c.timeout,function(p) return net.https(p,urls) end)
+  end
+  local function record(target,response,passed)
    add(response,target.host,passed)
    if response and response.fallback then result.checks[#result.checks].via=c.exit_fallback_host end
-   if passed then successes=successes+1 end
   end
+  successes,ip_response,shared_exit=net.targets(c,false,batch,
+     function(primary) return W().text_exit_probe(c,primary,text_ip) end,record)
   result.connectivity_ok=successes>=c.min_success
  end
  if c.exit_check and c.exit_provider=='public' then
@@ -879,7 +899,8 @@ end
 
 function M.api_diagnostics(c,stamp,raw,who)
  local initial_generation=generation()
- local key=diagnostic_stamp(c,stamp)
+ local probe=diagnostic_config(raw)
+ local key=diagnostic_stamp(c,stamp,probe)
  local previous=current_record(run..'/diagnostics.json',key)
  local up=now()
  if previous and type(previous.checked_uptime)=='number' and previous.checked_uptime<=up then
@@ -888,11 +909,11 @@ function M.api_diagnostics(c,stamp,raw,who)
  end
 
  -- Run the same SOCKS probe as the LuCI diagnostic without touching permits.
- local probe=diagnostic_config(raw)
  local response=M.public_probe(probe,{full=c.diagnostics_enabled,headers=true})
  assert(api_auth.matches(who),'authentication_required')
- local latest,new_stamp=M.api_config()
- assert(api_auth.ready() and initial_generation==generation() and diagnostic_stamp(latest,new_stamp)==key,'configuration_changed')
+ local latest,new_stamp,new_raw=M.api_config()
+ assert(api_auth.ready() and initial_generation==generation() and
+    diagnostic_stamp(latest,new_stamp,diagnostic_config(new_raw))==key,'configuration_changed')
  local result=diagnostic_result(response)
  result.stamp=key;result.boot=boot();result.generation=generation()
  result.checked_uptime=response.checked_uptime

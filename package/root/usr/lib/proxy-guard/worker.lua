@@ -5,6 +5,25 @@ local clients=require 'proxy-guard.clients'
 local passwall_path=require 'proxy-guard.passwall-path'
 local journal=require 'proxy-guard.journal'
 local M={}
+-- Keep status and emergency removal available even when the installed
+-- module is damaged. Only a live, matching core can grant permission.
+local loaded,native=pcall(require,'proxy_guard_native')
+if not loaded or type(native)~='table' or native.version~=core.VERSION then native=nil end
+function M.session(c)
+    if native then return native.session(c.heartbeat_enabled==true) end
+end
+function M.gate(action,fn)
+    if not native then
+        if action=='health_gate' then
+            return M.command('ucode /usr/lib/proxy-guard/extension-lock.uc health_gate')
+        end
+        return 1,'native unavailable'
+    end
+    local ok,result=pcall(native.with_firewall,fn)
+    if not ok then return 1,tostring(result) end
+    if not result then return 75,'{"ok":false,"error":"busy"}' end
+    return result.ok and 0 or 1,json.stringify(result)
+end
 local run='/var/run/proxy-guard'
 local status_path=run..'/status.json'
 local log_path=run..'/events.jsonl'
@@ -34,6 +53,7 @@ end
 M.command=command
 
 local function uptime()
+    if native then return native.uptime() end
     return tonumber((read('/proc/uptime') or ''):match('^[%d%.]+')) or 0
 end
 
@@ -65,6 +85,10 @@ local function append_fingerprint(value,out,ignored)
 end
 
 local function fingerprint(value,ignored)
+    if native and native.signature then
+        local encoded=native.signature(value,ignored)
+        if encoded then return encoded end
+    end
     local out={}
     append_fingerprint(value,out,ignored)
     return table.concat(out)
@@ -114,7 +138,8 @@ local function saved() return decoded(status_path) end
 local function fast_state(stamp,snapshot,up)
     local f=snapshot
     if f==nil then f=decoded(run..'/fast.json') end
-    up=up or now()
+    -- Use the heartbeat reader's fractional uptime at the four-second boundary.
+    up=up or uptime()
     if f and f.stamp==stamp and type(f.updated_uptime)=='number' and f.updated_uptime<=up+1 and up-f.updated_uptime<=4 then
         return f
     end
@@ -134,7 +159,10 @@ local function config(raw,defer_auth,options)
     raw=raw or settings.proxy()
     local c=core.load_config(raw)
     c._raw_stamp=fingerprint(raw)
-    if c.enabled and c.mode=='guard' then c._observer_values=observation_values(raw) end
+    if c.enabled and c.mode=='guard' then
+        c._observer_values=observation_values(raw)
+        if core.can_suspend(read('/sys/power/state')) then c.resume_guard=true end
+    end
     if c.enabled and c.mode=='guard' and c.heartbeat_enabled then
         c._heartbeat_settings_stamp=fingerprint(raw,heartbeat_observation)
     end
@@ -142,11 +170,25 @@ local function config(raw,defer_auth,options)
     if c.passwall_watch then
         local previous=options and options.previous
         local profile
-        if options and options.overview and previous and type(previous.config_stamp)=='string' then
+        if options and (options.overview or options.running) and previous and type(previous.config_stamp)=='string' then
             options.fast=decoded(run..'/fast.json') or false
             profile=observed_client(c,previous,fast_state(previous.config_stamp,options.fast,options.up))
+            -- Only immutable input metadata is reusable. Always resolve
+            -- credentials, process-selected adapters and a new core session.
+            if profile and options.running then
+                local age=uptime()-(tonumber(profile.observed_uptime) or -60)
+                if previous.phase~='healthy' or not c.enabled or c.mode~='guard' or
+                   not previous.native_session or previous.native_session~=M.session(c) or
+                   profile.socks_auth_file or profile.native_core or age<0 or age>=60 then
+                    profile=nil
+                end
+            end
         end
-        c._client_profile=profile or clients.resolve(c.proxy_client,options and options.capture_profile)
+        if not profile then
+            profile=clients.resolve(c.proxy_client,options and options.capture_profile)
+            if profile.revision then profile.observed_uptime=uptime() end
+        end
+        c._client_profile=profile
         if previous==nil then previous=saved() end
         local previous_settings=previous and previous.fast_config
         local same_settings=previous_settings and previous_settings.client_raw_stamp==c._raw_stamp and
@@ -155,12 +197,17 @@ local function config(raw,defer_auth,options)
         local client=c._client_profile.client
         if c.enabled and c.mode=='guard' and (client=='passwall' or client=='passwall2') then
             local u=assert(settings.cursor(client),'无法核验代理客户端转发方式')
-            -- PassWall2's default uses IPv4 REDIRECT if the section is absent.
-            if client=='passwall2' then c.passwall_path=passwall_path.mode({},client) end
+            local forwarding={}
             u:foreach(client,'global_forwarding',function(f)
-                c.passwall_path=passwall_path.mode(f,client)
+                forwarding=f
                 return false -- Both clients use the first global_forwarding section.
             end)
+            local runtime
+            if client=='passwall' then
+                runtime={record=read('/tmp/etc/passwall/var'),
+                    snapshot=require('nixio.fs').stat('/tmp/etc/passwall/PSW_RULE.nft')}
+            end
+            c.passwall_path=passwall_path.mode(forwarding,client,runtime)
         end
         assert(c.mode~='guard' or not c._client_profile.listener_conflict,
             'DNS 与代理入口在合并自动端口后重叠：'..tostring(c._client_profile.listener_conflict))
@@ -252,8 +299,17 @@ local function nft_document(text)
     if type(rows)=='table' and (rows[1]~=nil or next(rows)==nil) then return data end
 end
 
+local queries={['nft -j list tables']='tables',['nft -j list flowtables']='flows',
+    ['TZ=UTC0 nft -j list table inet proxy_guard']='policy'}
+local function nft_read(command_line)
+    if native and queries[command_line] then
+        local text=native.nft_query(queries[command_line])
+        if text then return 0,text end
+    end
+    return command(command_line)
+end
 local function read_nft(command_line)
-    local rc,text=command(command_line)
+    local rc,text=nft_read(command_line)
     if rc==0 then return nft_document(text) end
 end
 
@@ -285,6 +341,23 @@ local function table_inventory(tables,flows)
     return global,main,main_instance
 end
 
+local function inventory(include_global)
+    if native then
+        local global,main,instance=native.inventory(include_global)
+        if global then return global,main,instance end
+    end
+    local tables=read_nft('nft -j list tables')
+    local flows=include_global and tables and read_nft('nft -j list flowtables') or nil
+    return table_inventory(tables,flows)
+end
+
+-- The off and monitor modes need to prove absence of all three owned
+-- tables. A path hook can still filter forwarded packets on its own.
+local function inactive_inventory()
+    local global,exists=inventory(false)
+    if global then return {global=global,exists=exists,alive={}} end
+end
+
 local function listed_live(element)
     -- The kernel omits expired keys. JSON rounds a live key's remaining
     -- milliseconds down to whole seconds, so a listed zero can still match.
@@ -298,7 +371,7 @@ local function scope_repair_pending(policy)
     return request==policy.epoch or request==policy.epoch..'\n'
 end
 
-local function table_state(stamp,include_global)
+local function table_state(stamp,include_global,layout)
     local sampled_uptime=uptime()
     local need_inventory=include_global
     if stamp and not need_inventory then
@@ -308,16 +381,14 @@ local function table_state(stamp,include_global)
     -- Combining a filtered table with a global listing can make libnftables
     -- load unrelated proxy sets. Keep each query scoped and cross-check the
     -- private table handle seen in the rules against the independent inventory.
-    local rc,text=command('TZ=UTC0 nft -j list table inet proxy_guard')
+    local rc,text=nft_read('TZ=UTC0 nft -j list table inet proxy_guard')
     local data,global,main,main_instance
     if rc==0 then
         data=nft_document(text)
         if not data then return {exists=true,alive={},error='防火墙返回格式无效'} end
     end
     if need_inventory or rc~=0 then
-        local tables=read_nft('nft -j list tables')
-        local flows=include_global and tables and read_nft('nft -j list flowtables') or nil
-        global,main,main_instance=table_inventory(tables,flows)
+        global,main,main_instance=inventory(include_global)
     end
     -- A failed list is unknown. Only a successful table inventory proves absence.
     if (need_inventory or rc~=0) and not global then
@@ -331,7 +402,7 @@ local function table_state(stamp,include_global)
     end
     local alive,service_alive,heartbeat_alive,api_blocked,objects={},{},{},{},{sets={},chains={},rules={}}
     local remaining,service_remaining,heartbeat_remaining,api_remaining,counters={},{},{},{},{}
-    local time_alive,slot,instance=true,nil,nil
+    local time_alive,slot,instance,resume_alive=true,nil,nil,nil
     local utc=os.date('!%Y-%m-%d %H:%M:%S')
     for _,entry in ipairs(data.nftables) do
         if entry.table and entry.table.family=='inet' then
@@ -389,26 +460,27 @@ local function table_state(stamp,include_global)
                 end
             end
         end
-        if s and s.name=='healthy_times' then
-            time_alive=false
+        if s and (s.name=='healthy_times' or s.name=='resume_times') then
+            local valid=false
             for _,element in ipairs(s.elem or {}) do
                 local range=type(element)=='table' and element.range
                 if type(range)=='table' and #range==2 then
-                    slot=range
+                    if s.name=='healthy_times' then slot=range end
                     if type(range[1])=='number' and type(range[2])=='number' then
-                        time_alive=os.time()>=range[1] and os.time()<range[2]
+                        valid=os.time()>=range[1] and os.time()<range[2]
                     elseif type(range[1])=='string' and type(range[2])=='string' and
                         range[1]:match('^%d%d%d%d%-%d%d%-%d%d %d%d:%d%d:%d%d$') and
                         range[2]:match('^%d%d%d%d%-%d%d%-%d%d %d%d:%d%d:%d%d$') then
-                        time_alive=utc>=range[1] and utc<range[2]
+                        valid=utc>=range[1] and utc<range[2]
                     end
                 end
-                if time_alive then break end
+                if valid then break end
             end
+            if s.name=='healthy_times' then time_alive=valid else resume_alive=valid end
         end
         if s then
             if s.name=='healthy_ifaces' or s.name=='healthy_times' or s.name=='service_ifaces' or
-                s.name=='heartbeat_ifaces' or s.name=='api_blocks' then s.elem=nil end
+                s.name=='resume_times' or s.name=='heartbeat_ifaces' or s.name=='api_blocks' then s.elem=nil end
             stable(s)
             if s.elem then
                 local order={}
@@ -425,6 +497,7 @@ local function table_state(stamp,include_global)
     if not objects.table or global and (not main or main_instance and instance~=main_instance) then
         return {exists=true,alive={},error='无法读取防火墙规则',global=global}
     end
+    if layout then layout.sets,layout.chains=objects.sets,objects.chains end
     local signature=fingerprint(objects)
     -- Read policy after the kernel snapshot: an install unlinks it under fw4's lock.
     local expected=decoded(policy_path)
@@ -438,7 +511,7 @@ local function table_state(stamp,include_global)
         end
     end
     return {exists=true,complete=not not complete,path_tracked=path_tracked,alive=alive,service_alive=service_alive,
-        heartbeat_alive=heartbeat_alive,api_blocked=api_blocked,time_alive=time_alive,time_slot=slot,
+        heartbeat_alive=heartbeat_alive,api_blocked=api_blocked,time_alive=time_alive,time_slot=slot,resume_alive=resume_alive,
         sampled_uptime=sampled_uptime,remaining=remaining,service_remaining=service_remaining,heartbeat_remaining=heartbeat_remaining,api_remaining=api_remaining,
         counters=counters,instance=instance,epoch=expected and expected.epoch,signature=signature,global=global}
 end
@@ -476,8 +549,12 @@ local function update_guard_present(fw)
     return command('nft list table inet proxy_guard_update >/dev/null 2>&1')==0
 end
 
-local function remove_policy(exists)
-    if exists or read(bootstrap_path) or update_guard_present() or command('nft -t list table inet proxy_guard_path >/dev/null 2>&1')==0 then policy_transaction('disable',exists and 'delete table inet proxy_guard\n' or '') end
+local function remove_policy(exists,global)
+    if global and not exists and not global.update and not global.passwall_path and
+        not read(bootstrap_path) and not read(run..'/update-guard.active') then return end
+    -- The transaction lists and checks all private tables again under the
+    -- firewall lock, including when the initial inventory was unavailable.
+    policy_transaction('disable',exists and 'delete table inet proxy_guard\n' or '')
 end
 
 local function install_policy(c,devices,stamp)
@@ -493,7 +570,8 @@ local function install_policy(c,devices,stamp)
     local guard=definition:gsub('inet proxy_guard([ %{%s])','inet proxy_guard_update%1')
     write(run..'/update-guard.nft',guard)
     local previous=decoded(policy_path)
-    local current=table_state(nil,c.passwall_path~=nil)
+    local layout={}
+    local current=table_state(nil,c.passwall_path~=nil,layout)
     assert(not current.error,current.error)
     if c.passwall_path and current.global.passwall_path and (not previous or
         previous.path_instance~=(current.global.path_instance or false) or scope_repair_pending(previous)) then
@@ -504,7 +582,8 @@ local function install_policy(c,devices,stamp)
     local epoch=assert(read('/proc/sys/kernel/random/uuid'),'无法标记防火墙规则代次'):match('^%S+')
     local path_epoch=c.passwall_path and epoch or nil
     local known_schema=previous and type(previous.stamp)=='string' and
-        (previous.stamp:match('string:version=string:0%.1%.1[678]}$') or previous.stamp:match('string:version=string:0%.2%.0}$'))
+        (previous.stamp:match('string:version=string:0%.1%.1[678]}$') or previous.stamp:match('string:version=string:0%.2%.0}$') or
+         previous.stamp:match('string:version=string:2%.0%.0}$'))
     if known_schema and current.complete then
         -- These known schemas use the same owned base hooks and set types.
         -- Keep hooks registered while atomically replacing their rules/sets.
@@ -512,8 +591,27 @@ local function install_policy(c,devices,stamp)
         -- real pending-to-ready cold-boot transition, despite one nft batch.
         local persistent=bootstrap(c,devices)
         local revoke='flush set inet proxy_guard healthy_ifaces\n'
-        if c.passwall_watch then revoke=revoke..'flush set inet proxy_guard service_ifaces\n' end
-        if c.schedule_enabled then revoke=revoke..'flush set inet proxy_guard healthy_times\n' end
+        -- After bootstrap has replaced both decision chains, remove obsolete
+        -- objects in the same batch. Keep the base hooks registered. Ordinary
+        -- fw4 reloads use the persistent include alone and preserve deadlines.
+        if not c.schedule_enabled and layout.chains.schedule_gate then
+            revoke=revoke..'flush chain inet proxy_guard schedule_gate\n'..
+                'delete chain inet proxy_guard schedule_gate\n'
+        end
+        local function gate(name,enabled)
+            if enabled then
+                -- Active API blocks survive changes to unrelated probes.
+                if name=='api_blocks' then return end
+                revoke=revoke..'flush set inet proxy_guard '..name..'\n'
+            elseif layout.sets[name] then
+                revoke=revoke..'delete set inet proxy_guard '..name..'\n'
+            end
+        end
+        gate('service_ifaces',c.passwall_watch)
+        gate('heartbeat_ifaces',c.heartbeat_enabled)
+        gate('resume_times',c.resume_guard)
+        gate('healthy_times',c.schedule_enabled)
+        gate('api_blocks',c.api_enabled)
         policy_transaction('install',core.bootstrap(c,devices)..scope..revoke,persistent,path_epoch)
     else
         -- Unknown or damaged tables cannot be accepted as a trusted baseline.
@@ -568,7 +666,8 @@ local function compatibility(detailed,fw)
 end
 
 local function publish(c,s)
-    s.version=core.VERSION; s.enabled=c.enabled; s.mode=c.mode
+    s.version=core.VERSION; s.package_release=core.PACKAGE_RELEASE; s.enabled=c.enabled; s.mode=c.mode
+    s.native_session=c._native_session
     s.updated_at=os.time(); s.updated_uptime=now()
     s.lease_seconds=c.lease_seconds
     s.control_generation=control_generation()
@@ -605,8 +704,10 @@ local function publish(c,s)
     local fast_interfaces={}
     for i,iface in ipairs(c.interfaces) do fast_interfaces[i]=iface end
     local policy=c.mode=='guard' and decoded(policy_path) or nil
-    s.fast_config={enabled=c.passwall_watch,services_watch=c.passwall_watch,mode=c.mode,interfaces=fast_interfaces,
-        clock_watch=c.enabled and c.mode=='guard' and c.schedule_enabled,socks_port=c.socks_port,passwall_path=c.passwall_path,
+    s.fast_config={native_session=c._native_session,native_hb=c.heartbeat_enabled==true,
+        enabled=c.passwall_watch,services_watch=c.passwall_watch,mode=c.mode,interfaces=fast_interfaces,
+        clock_watch=c.enabled and c.mode=='guard' and (c.schedule_enabled or c.resume_guard==true),
+        resume_guard=c.resume_guard,socks_port=c.socks_port,passwall_path=c.passwall_path,
         policy_epoch=policy and policy.epoch,policy_instance=policy and policy.instance,
         heartbeat_raw_stamp=c.heartbeat_enabled and c._raw_stamp or nil,
         -- The user configuration stays identifiable while PassWall rebuilds its
@@ -671,7 +772,12 @@ function M.health_gate()
     if not p.allow then
         local fw=table_state()
         assert(not fw.error,fw.error)
-        if fw.exists and next(fw.alive) then assert(apply_nft('flush set inet proxy_guard healthy_ifaces\n')) end
+        local script=''
+        if fw.exists and next(fw.alive) then script='flush set inet proxy_guard healthy_ifaces\n' end
+        if fw.exists and p.reset_session and next(fw.heartbeat_alive or {}) then
+            script=script..'flush set inet proxy_guard heartbeat_ifaces\n'
+        end
+        if script~='' then assert(apply_nft(script)) end
         return {ok=true,result='revoked'}
     end
     local function cancelled(why) return {ok=true,result=why} end
@@ -681,11 +787,14 @@ function M.health_gate()
     if not raw or fingerprint(raw)~=p.raw_stamp or p.control~=control_generation() or
         clock~=p.clock or read(run..'/stopped') or read(removing_path) or
         read(run..'/recovery-hold.json') or read(run..'/update-guard.active') or not state or
-        state.passwall_path_pending or state.passwall_probe_after or state.config_stamp~=p.stamp or
+        state.passwall_path_pending or state.passwall_probe_after or state.passwall_elements_since or state.config_stamp~=p.stamp or
         state.last_probe_id~=p.probe or not state.last_probe_ok then
         return cancelled('cancelled')
     end
     local c=core.load_config(raw);c._raw_stamp=p.raw_stamp
+    if not p.native_session or state.native_session~=p.native_session or M.session(c)~=p.native_session then
+        return cancelled('cancelled')
+    end
     if not c.enabled or c.mode~='guard' or p.expires<=up then return cancelled('expired') end
     if pending_clock then return cancelled('clock_pending') end
     if not fast_accepts(c,fast_state(p.stamp),p) then return cancelled('cancelled') end
@@ -743,7 +852,14 @@ function M.health_gate()
         for _,iface in ipairs(c.interfaces) do keys[#keys+1]='"'..iface..'"' end
         script='delete element inet proxy_guard healthy_ifaces { '..table.concat(keys,', ')..' }\n'..script
     end
-    local ok,why=apply_nft(script)
+    if M.session(c)~=p.native_session then return cancelled('cancelled') end
+    local ok,why
+    if not c.schedule_enabled and not retained_main_expires then
+        ok=native.permit(false,c.interfaces,remaining)
+        if not ok then why='无法原子更新联网许可' end
+    else
+        ok,why=apply_nft(script)
+    end
     if not ok and retained_main_expires then
         local latest=table_state(p.stamp)
         if latest.complete and latest.instance==p.instance and latest.epoch==p.epoch then
@@ -773,7 +889,7 @@ local function submit_health(s)
     local p=decoded(health_intent)
     if not p then return end
     local start=uptime()
-    local rc,out=command('ucode /usr/lib/proxy-guard/extension-lock.uc health_gate')
+    local rc,out=M.gate('health_gate',M.health_gate)
     local finished=uptime()
     local parsed,result=pcall(json.parse,out)
     local label=rc==75 and 'busy' or rc==0 and parsed and result and result.result or 'failed'
@@ -825,9 +941,11 @@ local function remains_revoked(s,fw,control)
     return not info and err==require('nixio').const.ENOENT
 end
 
-local function revoke_health(s)
+local function revoke_health(s,reset_session)
     local pending=decoded(health_intent)
-    if not pending or pending.allow~=false then write(health_intent,json.stringify({allow=false})) end
+    if not pending or pending.allow~=false or reset_session and not pending.reset_session then
+        write(health_intent,json.stringify({allow=false,reset_session=reset_session}))
+    end
     return submit_health(s)
 end
 
@@ -837,6 +955,7 @@ local function drop_pending_grant()
 end
 
 local function lease_remaining(c,fw,include_heartbeat)
+    if c.resume_guard and not fw.resume_alive then return 0 end
     local remaining
     for _,name in ipairs(c.interfaces) do
         if not fw.alive[name] then return 0 end
@@ -862,7 +981,8 @@ local function event_lease_remaining(c,fw,stamp,revoke_result)
 end
 
 local function sync_fast(c,s,stamp)
-    local f=fast_state(stamp)
+    local snapshot=decoded(run..'/fast.json')
+    local f=fast_state(stamp,snapshot or false)
     if f and f.holding and (f.trip~=s.fast_trip or f.generation~=s.fast_generation) then
         s.fast_trip=f.trip; s.fast_generation=f.generation; s.successes=0; s.failures=0; s.next_probe=now()
         s.evidence=nil;s.schedule_prearmed=nil
@@ -870,7 +990,17 @@ local function sync_fast(c,s,stamp)
         s.reason='本地代理服务保护等待中'
         if c.mode=='guard' then revoke_health(s) end
     end
-    return f
+    return f,snapshot
+end
+
+-- The observer can age out while the worker is finishing a public probe.
+-- Discard that round. Only the watcher can validate the independent live
+-- permits. An incident, edit or failed observation keeps its own reason.
+local function aged_probe(c,stamp,f,probe,hb,edited)
+    return c.passwall_watch and not edited and hb and hb.last_ok and hb.allowed and
+        f and f.stamp==stamp and f.phase=='normal' and not f.holding and
+        type(f.updated_uptime)=='number' and uptime()-f.updated_uptime>4 and
+        fast_accepts(c,f,probe)
 end
 
 local function reset_fault(s,why,blocked)
@@ -885,7 +1015,7 @@ local function check_lease(c,s,fw,heartbeat)
     -- sync_schedule records that planned block; it is not a health failure.
     if c.schedule_enabled and c.mode=='guard' and core.schedule(c,os.time()).active then return end
     for _,iface in ipairs(c.interfaces) do
-        if not fw.alive[iface] or c.schedule_enabled and fw.time_alive==false then
+        if not fw.alive[iface] or c.resume_guard and not fw.resume_alive or c.schedule_enabled and fw.time_alive==false then
             s.phase='blocked'; s.blocked=true; s.successes=0; s.next_probe=now()
             local kind,message='lease_missing','健康许可不可用，外网已阻断，重新确认代理状态'
             local revoked=heartbeat and not heartbeat.allowed and heartbeat.revoked_at and
@@ -904,6 +1034,27 @@ local function check_lease(c,s,fw,heartbeat)
     end
 end
 
+-- The kernel can already be using the preflight slot while the worker
+-- still reports "scheduled". Only an installed, unexpired slot from this
+-- window and policy can bridge that transition. This never creates a grant.
+local function current_prearm(c,s,fw,schedule,epoch)
+    local proof,slot=s.evidence,s.time_slot
+    if not schedule.clock_valid or not s.last_probe_ok or not proof or not proof.prearm or
+        proof.clock~=epoch or proof.native_session~=c._native_session or proof.raw_stamp~=c._raw_stamp or
+        proof.control~=control_generation() or proof.epoch~=fw.epoch or proof.instance~=fw.instance or
+        proof.next_start~=schedule.next_start or s.schedule_prearmed~=schedule.next_start or
+        not slot or slot.first~=schedule.last_start+c.schedule_duration or slot.last~=schedule.next_start or
+        not same_slot(fw.time_slot,slot) then return false end
+    local fast=fast_state(s.config_stamp)
+    if not fast_accepts(c,fast,proof) or c.passwall_watch and fast.holding then return false end
+    local ext=require 'proxy-guard.extensions'
+    local hb=c.heartbeat_enabled and ext.heartbeat_state(c,s.config_stamp) or nil
+    if hb and (not hb.allowed or not hb.last_ok or hb.revoked_at~=proof.heartbeat_fault) or
+        ext.exit_mismatch_pending(c) then return false end
+    local at=uptime()
+    return proof.expires>at and lease_remaining(c,fw,true)>math.max(0,at-fw.sampled_uptime)
+end
+
 local function schedule_state(c,s,fw)
     if not c.schedule_enabled or c.mode~='guard' then
         os.remove(run..'/schedule-poll')
@@ -911,7 +1062,7 @@ local function schedule_state(c,s,fw)
     end
     local wall,up=os.time(),now()
     local schedule=core.schedule(c,wall)
-    local epoch=clock_epoch()
+    local epoch,pending_clock=clock_epoch()
     local changed=s.schedule_cycle and s.schedule_cycle~=schedule.last_start
     local jumped=s.schedule_wall and math.abs((wall-s.schedule_wall)-(up-s.schedule_uptime))>2 or
         s.clock_epoch and s.clock_epoch~=epoch
@@ -939,17 +1090,15 @@ local function schedule_state(c,s,fw)
         s.phase='scheduled';s.reason='定时保护窗口 '..c.schedule_start..'–'..c.schedule_end..'（'..schedule.timezone..'），局域网和 DNS 保留'
         s.blocked=true
     elseif leaving then
-        local fast=fast_state(s.config_stamp)
-        local ext=require 'proxy-guard.extensions'
-        local hb=c.heartbeat_enabled and ext.heartbeat_state(c,s.config_stamp) or nil
-        local prepared=not jumped and s.schedule_prearmed==schedule.next_start and
-            fw.time_alive and lease_remaining(c,fw,true)>0 and s.evidence and
-            (not hb or hb.allowed and hb.last_ok and hb.revoked_at==s.evidence.heartbeat_fault) and
-            fast_accepts(c,fast,s.evidence) and not ext.exit_mismatch_pending(c)
+        -- The nft snapshot may have been taken in the last second of the
+        -- window. Evaluate the exact range at the same wall time as leaving,
+        -- including for check_lease() later in this tick.
+        local prepared=not jumped and not changed and not pending_clock and current_prearm(c,s,fw,schedule,epoch)
         s.next_probe=up
         s.schedule_prearmed=nil
         if prepared then
-            s.blocked=false;s.phase='healthy'
+            fw.time_alive=true
+            s.blocked=false;s.phase='healthy';s.schedule_recheck=false
             s.schedule_release=(s.schedule_release or 0)+1
             s.reason='定时保护结束，使用已验证的代理状态并进入敏感观察'
         else
@@ -976,6 +1125,7 @@ end
 local function consider_grant(c,s,fw)
     local proof=s.evidence
     if c.mode~='guard' or not proof or proof.submitted_after_timeout or not s.last_probe_ok or proof.expires<=now() or
+        not proof.native_session or proof.native_session~=c._native_session or
         proof.raw_stamp~=c._raw_stamp or proof.control~=control_generation() or
         proof.clock~=clock_epoch() or proof.epoch~=fw.epoch or proof.instance~=fw.instance then return end
     local pending=decoded(health_intent)
@@ -997,19 +1147,13 @@ local function consider_grant(c,s,fw)
     return result,busy_since
 end
 
-function M.https_probe(c,target,body_path)
-    if body_path then os.remove(body_path) end
-    local rc,out=command(core.probe_command(c,target,body_path))
-    local code,milliseconds,timings=core.curl_result(out)
-    local body=body_path and (read(body_path) or '') or ''
-    if body_path then os.remove(body_path) end
-    return {rc=rc,code=code,body=body,milliseconds=milliseconds,timings=timings}
+function M.https_probe(c,target)
+    return require('proxy-guard.native-net').https(c,{target.url})[1]
 end
 
 function M.text_exit_probe(c,primary,request_ip)
     request_ip=request_ip or function(url)
-        local path=run..'/exit-response-'..require('nixio').getpid()
-        return M.https_probe(c,{url=url},path)
+        return M.https_probe(c,{url=url})
     end
     primary=primary or request_ip(c.exit_url)
     if not primary or primary.rc~=28 or not c.exit_fallback_url then return primary end
@@ -1024,8 +1168,8 @@ function M.tick(force)
     -- Uninstall marks this before stopping procd. Queued reloads/ticks must not
     -- recreate the table after cleanup, even when the UCI file is unreadable.
     if read(removing_path)~=nil or not force and read(run..'/stopped') then return false end
-    local ok,c=pcall(config,nil,true,{capture_profile=true})
     local previous=saved()
+    local ok,c=pcall(config,nil,true,{capture_profile=true,running=not force,previous=previous})
     local generation=control_generation()
     if not ok then
         revoke_health(nil)
@@ -1034,6 +1178,7 @@ function M.tick(force)
         if old_reason~=s.reason then event(nil,'error','config_error',s.reason) end
         write(status_path,json.stringify(s)); return false
     end
+    c._native_session=c.enabled and M.session(c) or nil
     local devices={}
     if c.enabled and c.mode=='guard' then
         local valid,result=pcall(M.devices,c)
@@ -1067,12 +1212,24 @@ function M.tick(force)
         devices=result
     end
     local stamp=policy_stamp(c,devices)
-    local changed=not previous or previous.config_stamp~=stamp
-    local s=changed and core.initial(c,now()) or previous
+    -- If a queued restart is cancelled by an explicit configuration change,
+    -- rebuild with an empty permit and new epoch before lifting the hold.
+    local cancelled=c.enabled and not c.self_heal and read(run..'/recovery-hold.json') or nil
+    local changed=not previous or previous.config_stamp~=stamp or cancelled~=nil
+    local restarted=c.enabled and not changed and previous.native_session~=c._native_session
+    local s=(changed or restarted) and core.initial(c,now()) or previous
     s.config_stamp=stamp
-    local fw=table_state(stamp,c.enabled and c.mode=='guard')
+    local fw
+    if not c.enabled or c.mode=='monitor' then fw=inactive_inventory() end
+    fw=fw or table_state(stamp,c.enabled and c.mode=='guard')
     assert(not fw.error,fw.error)
     local ext=require 'proxy-guard.extensions'
+    local function clear_cancelled_hold()
+        if cancelled and generation==control_generation() and read(run..'/recovery-hold.json')==cancelled then
+            os.remove(run..'/heartbeat.json')
+            os.remove(run..'/recovery-hold.json')
+        end
+    end
     local function wait(reason)
         if s.probe_waiting~=reason then s.probe_waiting_since=now() end
         s.probe_waiting=reason;s.probe_running=false
@@ -1080,7 +1237,7 @@ function M.tick(force)
         return true
     end
     if not c.enabled or c.mode=='monitor' then
-        remove_policy(fw.exists)
+        remove_policy(fw.exists,fw.global)
         os.remove(run..'/pw-watch-request');os.remove(run..'/pw-watch-ready')
         os.remove(run..'/pw-decision.json');os.remove(run..'/pw-set-change')
         os.remove(run..'/pw-full-request');os.remove(run..'/pw-full-busy')
@@ -1088,6 +1245,7 @@ function M.tick(force)
         if changed then event(c,'info','mode',c.enabled and '仅监测已开启，不添加阻断规则' or '保护已关闭，已撤销插件自己的阻断规则') end
         s.blocked=false
         if not c.enabled then os.remove(run..'/recovery-hold.json');return wait('disabled') end
+        clear_cancelled_hold()
     else
         local compatible,why=compatibility(false,fw)
         if not compatible then
@@ -1098,19 +1256,64 @@ function M.tick(force)
             if s.reason~=why then event(c,'error','incompatible',why) end
             reset_fault(s,why,fw.exists);publish(c,s);return false
         end
-        if changed or not fw.complete or update_guard_present(fw) or c.passwall_path and not fw.path_tracked then
+        if changed or not fw.complete or update_guard_present(fw) or
+            c.passwall_path and not fw.path_tracked or not c.passwall_path and fw.global.passwall_path then
             install_policy(c,devices,stamp)
             s=core.initial(c,now());s.config_stamp=stamp
             os.remove(health_intent);os.remove(health_poll)
             fw=table_state(stamp)
             assert(fw.complete,fw.error or '无法核验刚安装的防火墙规则')
             event(c,'info','armed','保护已开启，等待代理就绪；局域网访问继续保留')
-        else persist_policy(c,devices) end
+        else
+            persist_policy(c,devices)
+            if restarted or not c._native_session and (next(fw.alive) or next(fw.heartbeat_alive or {})) then
+                -- Same rules after a crash do not imply fresh observations.
+                -- Keep base hooks in place and withdraw the old permission.
+                revoke_health(s,true)
+                -- The observer cannot publish its own failure while stopped.
+                -- Invalidate receipts even when a continued PID is unchanged.
+                if restarted and not c._native_session and native then
+                    assert(native.invalidate_session(),'无法重置原生检测状态')
+                end
+                fw=table_state(stamp)
+                assert(not fw.error,fw.error)
+            end
+        end
+        clear_cancelled_hold()
         local profile=c._client_profile
         local waiting_runtime=profile and profile.json_core and not profile.available
         if c.passwall_path or waiting_runtime or s.passwall_path_pending then
             local ok,result=true,nil
-            if c.passwall_path then ok,result=passwall_path.sync(c,decoded(policy_path),now(),command,write) end
+            if c.passwall_path then
+                local pending
+                local armed=c.schedule_enabled and s.schedule_waiting and s.phase=='scheduled' and s.schedule_prearmed
+                local defer=not force and not waiting_runtime and not s.passwall_path_pending and
+                    not s.passwall_probe_after and s.control_generation==generation and
+                    not read(run..'/api-requests.json') and
+                    (armed or not s.blocked and s.phase=='healthy' and not read(run..'/schedule-poll'))
+                local policy=decoded(policy_path)
+                local checked=now()
+                ok,result,pending=passwall_path.sync(c,policy,checked,command,write,
+                    defer and (s.passwall_elements_since or checked) or nil,now)
+                if pending and armed then
+                    -- Only the direct child element update qualified in sync().
+                    -- Keep the original wait origin and permit deadlines. A
+                    -- pending revocation, clock change or lost proof wins.
+                    local wall,up=os.time(),now()
+                    local epoch,changing=clock_epoch()
+                    local intent=decoded(health_intent)
+                    if changing or epoch~=s.clock_epoch or intent and not intent.allow or
+                        math.abs((wall-s.schedule_wall)-(up-s.schedule_uptime))>2 or
+                        not current_prearm(c,s,fw,core.schedule(c,wall),epoch) then pending=nil end
+                end
+                if pending then
+                    -- Do not renew or revoke a valid permit on an intermediate
+                    -- notification. The writer's publication wakes a fresh tick.
+                    s.passwall_elements_since=pending
+                    return wait('policy')
+                end
+            end
+            s.passwall_elements_since=nil
             if not ok or waiting_runtime then
                 if not remains_revoked(s,fw,generation) then revoke_health(s) end
                 s.evidence=nil;s.schedule_prearmed=nil;s.blocked=true
@@ -1123,7 +1326,7 @@ function M.tick(force)
                 s.passwall_path_pending=true;s.successes=0;s.next_probe=now()
                 if result and s.passwall_path_error~=result then event(c,'warning','passwall_path',result) end
                 s.passwall_path_error=result
-                return wait('log_wait')
+                return wait(waiting_runtime and 'log_wait' or 'path')
             end
             if s.passwall_path_pending then
                 s.passwall_path_pending=nil
@@ -1149,6 +1352,14 @@ function M.tick(force)
         return wait('recovery')
     end
 
+    if not c._native_session then
+        drop_pending_grant()
+        if c.mode=='guard' then
+            s.blocked=true;s.evidence=nil
+            if decoded(health_intent) then submit_health(s) end
+        end
+        return wait('apply')
+    end
     local schedule=schedule_state(c,s,fw)
     local fast=sync_fast(c,s,stamp)
     local heartbeat=c.heartbeat_enabled and ext.heartbeat_state(c,stamp) or nil
@@ -1207,7 +1418,7 @@ function M.tick(force)
     elseif s.cadence~=cadence then
         -- Keep the engine and installed kernel policy. Recompute from the
         -- actual last round and the existing deadline when the interval grows.
-        s.next_probe=s.passwall_probe_after and now() or math.max(now(),(s.last_probe or 0)+cadence)
+        s.next_probe=(s.passwall_probe_after or (s.last_probe or 0)==0) and now() or math.max(now(),s.last_probe+cadence)
         s.cadence=cadence
     end
     if not heartbeat then
@@ -1232,7 +1443,16 @@ function M.tick(force)
     end
     local started=now()
     local started_wall=os.time()
-    local clock=clock_epoch()
+    local clock,pending_clock=clock_epoch()
+    if c.resume_guard then
+        -- The independent HTTPS worker may have completed a pre-sleep
+        -- request after wake. Only a request started in this epoch counts.
+        if pending_clock then return wait('policy') end
+        local boundary=tonumber(clock:match('^resume:(%d+):'))
+        if heartbeat and heartbeat.last_ok and boundary and (heartbeat.started_uptime or 0)*1000<boundary then
+            return wait('heartbeat')
+        end
+    end
     local probe_clock=os.clock()
     local probe={started=started,trip=fast and fast.trip,fast_generation=fast and fast.generation}
     s.probe_running=true;s.probe_waiting=nil;s.probe_waiting_since=nil
@@ -1241,24 +1461,16 @@ function M.tick(force)
     local successes,results=0,{}
     local exit_response,official
     if not heartbeat then
-        for index,target in ipairs(c.targets) do
-            local trace_url=core.is_trace_url(target.url)
-            local shared=c.exit_check and c.exit_provider=='text' and target.url==c.exit_url
-            local body_path=(trace_url or shared) and (run..'/target-response-'..index) or nil
-            local response
-            if shared then
-                exit_response=exit_response or M.text_exit_probe(c,M.https_probe(c,target,body_path))
-                response=exit_response
-            else response=M.https_probe(c,target,body_path) end
-            if response.fallback then trace_url=core.is_trace_url(c.exit_fallback_url) end
-            local good=response.rc==0 and response.code==target.code and (not trace_url or core.trace(response.body)~=nil)
-            if good then successes=successes+1 end
+        local net=require 'proxy-guard.native-net'
+        local function record(target,response,good)
             local result={host=target.host,ok=good,curl_code=response.rc,http_code=response.code,
                 milliseconds=response.milliseconds,timings=response.timings}
             if response.fallback then result.via=c.exit_fallback_host end
             results[#results+1]=result
-            if strict and not good then break end
         end
+        successes,exit_response=net.targets(c,strict,
+            function(urls) return net.https(c,urls) end,
+            function(primary) return M.text_exit_probe(c,primary) end,record)
         if c.exit_check and not exit_response and (not strict or successes==#c.targets) then
             if c.exit_provider=='public' then
                 official=ext.public_probe(c);exit_response=official
@@ -1284,7 +1496,7 @@ function M.tick(force)
     local network_done,network_wall=now(),os.time()
     local raw=settings.proxy()
     local valid,observation_edit=M.settle_probe_config(c,raw)
-    if not valid or generation~=control_generation() or
+    if not valid or generation~=control_generation() or M.session(c)~=c._native_session or
         read(run..'/recovery-hold.json') or read(run..'/stopped') then
         drop_pending_grant()
         s.next_probe=now()
@@ -1299,6 +1511,11 @@ function M.tick(force)
             return wait('policy_changed')
         end
         fw=current
+        if c.resume_guard and clock_epoch()~=clock then
+            drop_pending_grant()
+            s.next_probe=now()
+            return wait('policy_changed')
+        end
         if schedule then
             local after=core.schedule(c,os.time())
             local drift=math.abs((os.time()-started_wall)-(now()-started))
@@ -1311,13 +1528,18 @@ function M.tick(force)
         end
         if not schedule or not schedule.active then check_lease(c,s,fw,heartbeat) end
     end
-    local latest_fast=sync_fast(c,s,stamp)
+    local latest_fast,snapshot=sync_fast(c,s,stamp)
     if not fast_accepts(c,latest_fast,probe) then
         drop_pending_grant();s.next_probe=now()
+        if aged_probe(c,stamp,snapshot,probe,heartbeat,observation_edit) then return wait('fast_missing') end
         return wait('fast_changed')
     end
     if heartbeat then
         local latest=ext.heartbeat_state(c,stamp)
+        if latest.stale and not latest.checked_uptime and aged_probe(c,stamp,latest_fast,probe,heartbeat,observation_edit) then
+            drop_pending_grant();s.next_probe=now()
+            return wait('fast_missing')
+        end
         if latest.checked_uptime~=heartbeat.checked_uptime and
             (not latest.checked_uptime or latest.checked_uptime<heartbeat.checked_uptime or
              not heartbeat.last_ok or not latest.allowed or not latest.last_ok) then
@@ -1352,6 +1574,11 @@ function M.tick(force)
     s.probe_started=started;s.last_probe_at=observation_edit and network_wall or os.time();s.probe_running=false;s.probe_waiting=nil
     s.last_probe_id=(s.last_probe_id or 0)+1
     s.last_https_uptime=https_up;s.last_https_at=https_wall
+    -- Retain the HTTP outcome with its own timestamp for the overview. A
+    -- recovery trip retires the live heartbeat before the next probe runs.
+    -- The exit check and the permission decision are separate outcomes.
+    s.last_https_ok=nil
+    if heartbeat and heartbeat.public then s.last_https_ok=heartbeat.public.ok end
     if udp.checked_uptime then udp.round=s.last_probe_id end
     local good=connectivity and exit_ok and (not c.udp_check or udp.ok==true)
     -- A timeout with no new exit evidence may use an already installed
@@ -1400,7 +1627,7 @@ function M.tick(force)
             revoke_result=revoke_health(s)
             if prearm then s.schedule_prearmed=nil end
         elseif s.last_probe_ok and (not s.blocked or prearm) then
-            s.evidence={allow=true,stamp=stamp,raw_stamp=c._raw_stamp,control=generation,clock=clock,
+            s.evidence={allow=true,native_session=c._native_session,stamp=stamp,raw_stamp=c._raw_stamp,control=generation,clock=clock,
                 epoch=fw.epoch,instance=fw.instance,started=started,completed=up,wall=observation_edit and network_wall or os.time(),
                 probe=s.last_probe_id,trip=probe.trip,fast_generation=probe.fast_generation,
                 prearm=prearm,next_start=schedule and schedule.next_start or nil,
@@ -1421,7 +1648,15 @@ function M.tick(force)
              lease_remaining=event_lease_remaining(c,fw,stamp,revoke_result),
              lease_write=s.lease_write,counters=fw.counters})
     end
-    if c.debug or old_phase~=s.phase or fallback_changed or exit_changed then
+    local failure
+    if not s.last_probe_ok then
+        failure=not connectivity and 'https' or not exit_ok and 'exit' or
+            udp.enabled and not udp.ok and (udp.timed_out and 'timeout:'..udp.code or udp.code) or exit_check.outcome or 'inconclusive'
+    end
+    local report_failure=failure and (failure~=s.logged_failure or up-(s.logged_failure_at or 0)>=30)
+    if not failure then s.logged_failure=nil;s.logged_failure_at=nil end
+    if c.debug or old_phase~=s.phase or fallback_changed or exit_changed or report_failure then
+        if failure then s.logged_failure=failure;s.logged_failure_at=up end
         local detail={}
         if heartbeat then
             local host=c.public_hb_url:match('^https://([^/]+)')
@@ -1440,9 +1675,14 @@ function M.tick(force)
             detail[#detail+1]='出口验证: '..(exit_message or '等待验证')..(exit_check.attempted and
                 (', '..via..'curl='..exit_check.curl_code..', HTTP='..exit_check.http_code..', IP='..(exit_check.observed or '')) or '')
         end
+        if udp.enabled then
+            detail[#detail+1]='UDP: '..(udp.skipped and 'skipped, ' or udp.timed_out and 'timeout, ' or '')..tostring(udp.code or '?')..
+                (udp.milliseconds and ', '..udp.milliseconds..'ms' or '')
+        end
         if #detail>0 then
             event(c,c.debug and 'debug' or 'info','probe',table.concat(detail,'; '),
-                {probe=s.last_probe_id,probe_ok=s.last_probe_ok,heartbeat_uptime=heartbeat and heartbeat.checked_uptime})
+                {probe=s.last_probe_id,probe_ok=s.last_probe_ok,heartbeat_uptime=heartbeat and heartbeat.checked_uptime,
+                 udp_code=udp.code,udp_ms=udp.milliseconds,udp_attempts=udp.attempts,udp_skipped=udp.skipped,udp_timeout=udp.timed_out})
         end
     end
     publish(c,s)
@@ -1460,7 +1700,7 @@ end
 local function status_gates(c,fw)
     local gates={}
     for _,iface in ipairs(c.interfaces) do
-        if not fw.alive[iface] then gates.health=true end
+        if not fw.alive[iface] or c.resume_guard and not fw.resume_alive then gates.health=true end
         if c.passwall_watch and not (fw.service_alive or {})[iface] then gates.services=true end
         if c.heartbeat_enabled and not (fw.heartbeat_alive or {})[iface] then gates.heartbeat=true end
         if c.api_enabled and (fw.api_blocked or {})[iface] then gates.api=true end
@@ -1472,7 +1712,7 @@ end
 function M.status(with_apply_match,raw,overview)
     local previous=saved()
     local s=previous or {phase='unavailable',reason='运行状态缺失，等待检测服务重新核验'}
-    local options={previous=previous or false,overview=overview==true,up=now()}
+    local options={previous=previous or false,overview=overview==true,up=uptime()}
     local config_ok,c=pcall(config,raw,true,options)
     local device_ok,devices=true,{}
     if config_ok and c.enabled and c.mode=='guard' then device_ok,devices=pcall(M.devices,c) end
@@ -1483,19 +1723,34 @@ function M.status(with_apply_match,raw,overview)
     end
     local stamp=config_ok and (device_ok or pending) and policy_stamp(c,devices) or nil
     local applied=previous and previous.config_stamp==stamp
+    s.version=core.VERSION; s.package_release=core.PACKAGE_RELEASE
+    -- A saved result belongs only to the policy and check mode that produced it.
+    if not config_ok or not c.enabled or c.mode~='guard' or not c.ipv6_protect or c.ipv6_scope_mode~='detected' then
+        s.ipv6_scope=nil
+    elseif not applied or not s.ipv6_scope then
+        s.ipv6_scope={state='unavailable'}
+    end
+    local udp_enabled=config_ok and c.enabled and c.udp_check==true
+    if not udp_enabled or not applied or s.check_mode~=c.check_mode or
+        type(s.udp_probe)~='table' or s.udp_probe.enabled~=true then
+        s.udp_probe={enabled=udp_enabled}
+    end
     local gates={}
     s.block_reasons={}
     s.interfaces_ready=not pending
     s.config_stamp=nil
     s.evidence=nil
     s.fast_config=nil
+    s.native_session=nil
     s.control_generation=nil
     s.cf_event=nil
-    local fw=table_state(stamp,config_ok and c.enabled and c.mode=='guard')
+    local inactive=config_ok and (not c.enabled or c.mode=='monitor')
+    local fw=inactive and inactive_inventory() or table_state(stamp,config_ok and c.enabled and c.mode=='guard')
+    local path_present=fw.global and fw.global.passwall_path
     -- A fresh, deliberately disabled install has no daemon or saved status.
-    -- Only report it as disabled when the owned firewall table is also absent.
-    if config_ok and not c.enabled and not fw.error and not fw.exists and not update_guard_present() and not read(bootstrap_path) then
-        return {version=core.VERSION,phase='disabled',reason='插件未启用',enforcement='off',firewall_present=false,stale=false,enabled=false,mode=c.mode,check_mode=c.check_mode,heartbeat={enabled=false,allowed=true},api={enabled=c.api_enabled,count=0,remaining=0},exit_check={enabled=c.exit_check},supervision=decoded(run..'/supervision.json')}
+    if config_ok and not c.enabled and not fw.error and not fw.exists and not path_present and
+        not update_guard_present(fw) and not read(bootstrap_path) then
+        return {version=core.VERSION,package_release=core.PACKAGE_RELEASE,udp_probe={enabled=false},phase='disabled',reason='插件未启用',enforcement='off',firewall_present=false,stale=false,enabled=false,mode=c.mode,check_mode=c.check_mode,heartbeat={enabled=false,allowed=true},api={enabled=c.api_enabled,count=0,remaining=0},exit_check={enabled=c.exit_check},supervision=decoded(run..'/supervision.json')}
     end
     local ext,snapshot,uncertain_permit,unresolved
     if config_ok then
@@ -1538,7 +1793,8 @@ function M.status(with_apply_match,raw,overview)
             end
         end
     end
-    s.firewall_present=fw.exists
+    path_present=fw.global and fw.global.passwall_path
+    s.firewall_present=not not (fw.exists or path_present or fw.global and fw.global.update)
     local permit_write=decoded(health_result)
     s.permit={verified=not fw.error and fw.complete==true and applied==true,
         remaining_seconds=config_ok and c.enabled and c.mode=='guard' and lease_remaining(c,fw,true) or nil,
@@ -1556,6 +1812,15 @@ function M.status(with_apply_match,raw,overview)
         s.enforcement=next(gates) and 'blocked' or 'allowing'
     end
     if config_ok then
+        -- Configuration can change before the next worker publication.
+        -- Keep completed HTTPS history bound to its original check mode.
+        if not applied or s.check_mode~=c.check_mode then
+            s.last_https_at=nil; s.last_https_uptime=nil; s.last_https_ok=nil
+            -- The web overview reads the general probe fields. An official
+            -- round also populates them, so discard both views together.
+            s.last_probe_at=nil; s.last_connectivity_ok=nil; s.last_probe_ok=nil
+            s.probes=nil
+        end
         s.check_mode=c.check_mode
         if not applied or not c.exit_check then s.exit_check={enabled=c.exit_check} end
         if c.enabled and c.heartbeat_enabled then
@@ -1576,7 +1841,7 @@ function M.status(with_apply_match,raw,overview)
         s.api=ext.api_summary(c,stamp)
         if c.enabled and c.passwall_watch then
             local up=uptime()
-            local fast=fast_state(stamp,snapshot,math.floor(up))
+            local fast=fast_state(stamp,snapshot,up)
             if fast then
                 local elapsed=fast.stable_elapsed
                 local episode=fast.episode
@@ -1615,7 +1880,8 @@ function M.status(with_apply_match,raw,overview)
                     end
                 end
                 if device_ok and c.mode=='guard' and fw.complete and applied and s.enforcement=='blocked' then
-                    if fast.phase=='log_wait' or fast.log_pending then s.phase='blocked'; s.reason='等待客户端本轮启动及已配置服务恢复'
+                    if s.passwall_path_pending and s.probe_waiting=='path' then s.reason='等待防火墙规则核验'
+                    elseif fast.phase=='log_wait' or fast.log_pending then s.phase='blocked'; s.reason='等待客户端本轮启动及已配置服务恢复'
                     elseif fast.phase=='boot_wait' then s.phase='blocked'; s.reason='开机保护等待 TCP、UDP、DNS 全部运行'
                     elseif fast.phase=='delay' then s.phase='blocked'; s.reason='本地代理服务保护等待中'
                     elseif fast.holding then s.phase='recovering'; s.reason='正在敏感检测，等待代理验证通过' end
@@ -1645,7 +1911,8 @@ function M.status(with_apply_match,raw,overview)
         local compatible,why=compatibility(false,fw)
         if not compatible then s.enforcement='unverified'; s.firewall_error=why end
     end
-    if update_guard_present(fw) then
+    if update_guard_present(fw) or path_present and
+        (not fw.exists or inactive or not config_ok or not c.passwall_path or not fw.path_tracked) then
         s.enforcement='unverified';s.firewall_error='规则、配置或运行状态尚未核验一致'
     end
     if config_ok and c.enabled and c.mode=='guard' and s.enforcement=='blocked' then
@@ -1665,14 +1932,25 @@ function M.status(with_apply_match,raw,overview)
             s.permit.counters=nil
         end
     end
+    if config_ok and c.enabled and read(run..'/recovery-hold.json') then
+        s.phase='error';s.reason='插件自动恢复中，等待新的代理验证'
+        s.firewall_error=s.reason
+    end
     if s.phase=='error' then s.enforcement='unverified' end
     -- RPC consumers must see the combined kernel gates, not just the slower
     -- network worker's internal blocked flag while fast protection is holding.
     if s.enforcement=='blocked' then
         s.blocked=true
         local reasons=s.block_reasons
+        -- Withdrawing a permit also empties healthy_times outside a scheduled
+        -- window. A missing time range alone does not imply a window just ended.
         if s.schedule and s.schedule.active then reasons[#reasons+1]='schedule'
-        elseif gates.schedule then reasons[#reasons+1]='schedule_confirmation' end
+        elseif s.passwall_path_pending and s.probe_waiting=='path' and not s.probe_running then
+            reasons[#reasons+1]='passwall_path'
+            if not gates.api then s.phase='recovering'; s.reason='等待防火墙规则核验' end
+        elseif gates.schedule and (s.schedule_waiting or s.schedule_recheck) then
+            reasons[#reasons+1]='schedule_confirmation'
+        end
         if gates.api then reasons[#reasons+1]='api' end
         local fast=s.fast_watch
         if gates.services then
@@ -1727,33 +2005,60 @@ function M.status(with_apply_match,raw,overview)
     return s
 end
 
+-- Legacy entries sort before monotonic entries. Break ties in append order.
+local function earlier(a,b)
+    local x,y=a._uptime,b._uptime
+    if x~=y then return x==nil or y~=nil and x<y end
+    if x==nil and a.time~=b.time then return a.time<b.time end
+    return a._order<b._order
+end
+
+-- Sort small journals once. For larger ones, keep only the visible tail
+-- between batches. Later rows may displace earlier ones, even across a
+-- wall-clock correction, but cannot bring a discarded row back into view.
+local function newest(rows,limit)
+    table.sort(rows,earlier)
+    if #rows<=limit then return rows end
+    local tail={}
+    for i=#rows-limit+1,#rows do tail[#tail+1]=rows[i] end
+    return tail
+end
+
 function M.logs(include_api_uuid)
-    local all,skipped={},0
+    local events,details,history={},{},{}
+    local skipped,order=0,0
+    local event_floor,detail_floor
     for _,path in ipairs({log_path..'.1',log_path,run..'/fast-events.jsonl.1',run..'/fast-events.jsonl',run..'/checks.jsonl.1',run..'/checks.jsonl',run..'/supervision-events.jsonl.1',run..'/supervision-events.jsonl',run..'/heartbeat-events.jsonl.1',run..'/heartbeat-events.jsonl',run..'/api-events.jsonl.1',run..'/api-events.jsonl',run..'/diagnostic-events.jsonl.1',run..'/diagnostic-events.jsonl'}) do
         for line in (journal.read(path) or ''):gmatch('[^\n]+') do
             local good,item=pcall(json.parse,line)
             if good and type(item)=='table' and type(item.time)=='number' and item.time>=0 and item.time<math.huge
                 and type(item.message)=='string' and type(item.level)=='string' and type(item.event)=='string' then
                 if not include_api_uuid then item.api_uuid=nil end
-                item._order=#all+1; all[#all+1]=item
+                order=order+1; item._order=order
+                -- Incident grouping needs the original append order, including
+                -- steps older than the visible log. Discard unrelated fields.
+                if type(item.incident)=='table' then
+                    history[#history+1]={time=item.time,stage=item.stage,incident=item.incident}
+                end
+                local up=item.recorded_uptime
+                item._uptime=type(up)=='number' and up>=0 and up<math.huge and up or nil
+                if item.level=='debug' or item.event=='probe' then
+                    if not detail_floor or earlier(detail_floor,item) then details[#details+1]=item end
+                elseif not event_floor or earlier(event_floor,item) then events[#events+1]=item end
+                if #events+#details>=1536 then
+                    events,details=newest(events,200),newest(details,100)
+                    event_floor=#events==200 and events[1]
+                    detail_floor=#details==100 and details[1]
+                end
             else skipped=skipped+1 end
         end
     end
-    -- Fast recovery events are read in append order across the rotated and
-    -- current journals. Keep that order through wall-clock adjustments.
-    local incidents=require('proxy-guard.incidents').group(all)
-    table.sort(all,function(a,b) return a.time==b.time and a._order<b._order or a.time<b.time end)
-    local events,details={},{}
-    for _,item in ipairs(all) do
-        item._order=nil
-        local target=(item.level=='debug' or item.event=='probe') and details or events
-        target[#target+1]=item
+    events,details=newest(events,200),newest(details,100)
+    for _,rows in ipairs({events,details}) do
+        for _,item in ipairs(rows) do item._order=nil;item._uptime=nil end
     end
-    local function tail(items,limit)
-        local result={}; for i=math.max(1,#items-limit+1),#items do result[#result+1]=items[i] end
-        return result
-    end
-    return {entries=tail(events,200),details=tail(details,100),skipped=skipped,warnings=journal.warnings(),incidents=incidents}
+    return {entries=events,details=details,skipped=skipped,warnings=journal.warnings(),
+        incidents=require('proxy-guard.incidents').group(history)}
 end
 
 function M.clear_logs()
@@ -1764,12 +2069,12 @@ end
 
 function M.cleanup()
     assert(read(removing_path)~=nil,'仅允许在卸载流程中清理规则')
-    local fw=table_state()
-    assert(not fw.error,fw.error)
-    remove_policy(fw.exists)
+    local fw=inactive_inventory()
+    remove_policy(fw and fw.exists,fw and fw.global)
     os.remove('/etc/proxy-guard')
-    fw=table_state()
-    assert(not fw.error and not fw.exists,fw.error or '插件规则未清理完成')
+    fw=inactive_inventory()
+    assert(fw and not fw.exists and not fw.global.passwall_path and not update_guard_present(fw) and
+        not read(bootstrap_path),'插件规则未清理完成')
     os.remove(policy_path)
     os.remove(status_path)
     os.remove(run..'/cf-event.json'); os.remove(run..'/cf-event.json.new')
@@ -1778,8 +2083,9 @@ function M.cleanup()
     os.remove(run..'/fast.json')
     os.remove(run..'/fast-poll')
     os.remove(run..'/fast-transaction.nft')
-    for _,name in ipairs({'supervision.json','worker-health.json','recovery-hold.json','service-start-uptime','daemon.pid','fast_watch.pid','supervisor.pid','maintenance.json','pw-watch-request','pw-watch-ready','pw-full-request','pw-full-busy','pw-decision.json','pw-transaction.json','pw-set-change','pw-scope-repair','pw-scope-base.json','pw-scope-change','pw-watch-unverified','pw-watch-socket.json','pw-image.json','pw-shape.nft','heartbeat_watch.pid','heartbeat-health.json','heartbeat.json','heartbeat-poll','api-requests.json','api-uuid','heartbeat-events.jsonl','heartbeat-events.jsonl.1','api-events.jsonl','api-events.jsonl.1','diagnostic_watch.pid','diagnostic-request-id',
-        'diagnostic-request.json','diagnostics.json','event-diagnostics.json','exit-mismatch.json','public-observation.json','diagnostic-events.jsonl','diagnostic-events.jsonl.1',
+    assert(journal.clear(),'日志清空失败')
+    for _,name in ipairs({'supervision.json','worker-health.json','recovery-hold.json','service-start-uptime','daemon.pid','fast_watch.pid','supervisor.pid','maintenance.json','pw-watch-request','pw-watch-ready','pw-full-request','pw-full-busy','pw-decision.json','pw-transaction.json','pw-set-change','pw-scope-repair','pw-scope-base.json','pw-scope-change','pw-watch-unverified','pw-watch-socket.json','pw-image.json','pw-shape.nft','heartbeat_watch.pid','heartbeat-health.json','heartbeat.json','heartbeat-poll','api-requests.json','api-uuid','diagnostic_watch.pid','diagnostic-request-id',
+        'diagnostic-request.json','diagnostics.json','event-diagnostics.json','exit-mismatch.json','public-observation.json',
         'display-status.json','clock-epoch','health-result.json','health-intent.json','health-poll','schedule-poll',
         'heartbeat-progress.json','probe-wake'}) do os.remove(run..'/'..name);os.remove(run..'/'..name..'.new') end
     for _,pattern in ipairs({'exit-response-*','public-basic-*','public-full-*'}) do
@@ -1791,9 +2097,10 @@ end
 function M.stop()
     local ok,c=pcall(config)
     if ok and (not c.enabled or c.mode=='monitor') then
-        remove_policy(table_state().exists)
+        local fw=inactive_inventory()
+        remove_policy(fw and fw.exists,fw and fw.global)
     elseif table_state().exists then
-        revoke_health(nil)
+        revoke_health(nil,true)
     end
     local s=saved()
     if s then

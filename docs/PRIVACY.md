@@ -4,9 +4,18 @@
 
 ## Requests made by the plugin
 
-The default connectivity check and optional official exit lookup use the project HTTPS endpoint through the local SOCKS proxy. Endpoint operators can see the proxy exit address, request time and requested path. The **Run detailed diagnostics** button requests `/f` through local SOCKS. Authorized API refreshes can use `/f` if selected. The response can include the exit address, approximate location and network diagnostics.
+**By default**, monitoring sends HTTPS checks through the local proxy to `hb.pghb.app`. To use your own target, select third-party HTTPS in the connection check settings and edit the targets. If you enable exit IPv4 verification, choose its source separately. On-demand diagnostics can still contact PGHB.
 
-Selected third-party connectivity or exit IPv4 services can also see the request source and time.
+| Destination | When contacted |
+| --- | --- |
+| `https://hb.pghb.app/` | Default HTTPS check when monitoring is active. Also the default source for optional exit IPv4 verification. |
+| `https://hb.pghb.app/f` | Detailed diagnostics in LuCI or an authorized API diagnostic when this endpoint is selected. |
+| `https://www.gstatic.com/generate_204` · `https://connectivity-check.ubuntu.com/` | Default targets if you select third-party HTTPS. You can replace them. |
+| `https://api.ipify.org/` · `https://4.ident.me/` | Default pair for third-party exit IPv4 lookup. The second is used only if the first times out. |
+
+The destination can see the proxy’s exit address, request time and path.
+
+[Third-party HTTPS targets](USER-GUIDE.md#https-targets) · [Diagnostic fields](PGHB.md#pghb-connection) · [Local API](API.md)
 
 Optional UDP DNS checks run only when their switches and prerequisites allow them. A DNS check discloses the configured query name to its destination. Intervals, waiting periods, enhanced monitoring and request duration affect request frequency. No third-party service is guaranteed to remain available or free from rate limits.
 
@@ -20,14 +29,16 @@ The API UUID is stored in runtime memory. Use **Replace UUID** in LuCI to renew 
 
 ## Sharing reports and screenshots
 
+For issue reports, start with **Configuration and diagnostics** → **View sanitized diagnostic report**. Review the file before sharing. Proxy Guard does not upload it.
+
 Share redacted evidence when reporting ordinary issues. Keep unpatched vulnerability details out of public reports.
+
+Hide the API UUID in screenshots, responses and logs. If you have shared it, select **Replace UUID** in LuCI and update your API clients.
 
 Check IP addresses, domains, account names, device IDs, tokens, SOCKS authentication, panel and subscription URLs, query parameters, Cookies, Authorization headers, HAR files and private keys before sharing. Documentation can use `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` and `2001:db8::/32` as example networks.
 
-The README overview screenshots show LuCI in an isolated test environment. The addresses and log entries come from the test setup. See the [compatibility notes](COMPATIBILITY.md) for supported configurations. Do not copy placeholder addresses into a working configuration.
-
 ## Protecting configuration and keys
 
-Keep real configuration, device keys, certificate keys and log backups in restricted storage outside public repositories. Test credentials and example values are not suitable for deployment. Preserve third-party copyright notices; public author information is not a user secret.
+Keep configurations, private keys and log backups in restricted storage. Use your own credentials and addresses when setting up a device. If you expose a credential, revoke or rotate it before removing the published copy.
 
-Before sharing a repository, check both new files and Git history. If credentials have leaked, revoke or rotate them first, then remove the exposed content and history.
+Placeholders in the raw UCI editor preserve existing secrets. A copy containing only placeholders cannot restore lost credentials.

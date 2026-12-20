@@ -24,16 +24,20 @@ def hashes(paths):
 
 def verify():
     manifest = json.loads((CATALOG / 'generated.json').read_text())
-    assert manifest['inputs'] == hashes(inputs()), 'Rebuild Proxy Guard translations'
+    if manifest['inputs'] != hashes(inputs()):
+        raise ValueError('Rebuild Proxy Guard translations')
     for path, digest in manifest['files'].items():
-        assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == digest, 'Stale generated artifact: ' + path
+        if hashlib.sha256((ROOT / path).read_bytes()).hexdigest() != digest:
+            raise ValueError('Stale generated artifact: ' + path)
 
 
 def entries(folder):
     rows = [line.split('\t') for line in (folder / 'messages.tsv').read_text().splitlines()
             if line and not line.startswith('#')]
-    assert all(len(row) == 3 and all(row) for row in rows), 'Invalid translation row'
-    assert len({row[0] for row in rows}) == len(rows), 'Duplicate source message'
+    if not (all(len(row) == 3 and all(row) for row in rows)):
+        raise ValueError('Invalid translation row')
+    if len({row[0] for row in rows}) != len(rows):
+        raise ValueError('Duplicate source message')
     return rows
 
 
@@ -45,8 +49,10 @@ def compile_catalog(po2lmo, rows, language, column):
         # LuCI hashes trimmed keys with whitespace collapsed.
         key = ' '.join(row[1].split())
         value = row[column] if column is not None else extra[row[1]]
-        assert isinstance(value, str) and value, 'Missing ' + language + ' translation: ' + row[1]
-        assert catalog.setdefault(key, value) == value, 'Conflicting gettext translation: ' + row[1]
+        if not (isinstance(value, str) and value):
+            raise ValueError('Missing ' + language + ' translation: ' + row[1])
+        if catalog.setdefault(key, value) != value:
+            raise ValueError('Conflicting gettext translation: ' + row[1])
     if language == 'en':
         catalog['proxy-guard-language-name'] = 'English'
     po = folder / (language + '.po')

@@ -19,7 +19,10 @@ function M.step(c,old,o)
     s.restarts=kept;s.restart_count=#kept;s.restart_limit=c.self_heal_limit
     if not c.enabled then s.state='disabled';s.failures=0;return s end
     if o.stopped then s.state='stopped';s.failures=0;return s end
-    if not c.self_heal then s.state='watching';s.failures=0;return s end
+    if not c.self_heal then
+        if s.last_restart_result=='queued' then s.last_restart_result='cancelled' end
+        s.state='watching';s.failures=0;return s
+    end
     local threshold=math.max(c.self_heal_stale,(o.probe_budget or 0)+10,(o.lease_seconds or 0)+5)
     s.main_threshold=threshold
     local activation=tonumber(s.activation_started)

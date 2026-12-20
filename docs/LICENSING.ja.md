@@ -1,8 +1,8 @@
 # ライセンスの範囲と第三者の素材
 
 [English](LICENSING.md) · [简体中文](LICENSING.zh-CN.md) · [日本語](LICENSING.ja.md) · [Русский](LICENSING.ru.md) · [فارسی](LICENSING.fa.md)
-プロジェクトのオリジナルコードと文書には [MIT ライセンス](../LICENSE) を適用します。第三者のコンポーネントと上流由来の素材には各自の利用条件が適用されます。
 
+プロジェクトのオリジナルコードと文書には [MIT ライセンス](../LICENSE) を適用します。第三者のコンポーネントと上流由来の素材には各自の利用条件が適用されます。
 
 ## ライセンスの記録
 
@@ -10,9 +10,9 @@
 
 ## UCI とファームウェア依存関係
 
-Lua、ucode、LuCI、UCI、rpcd、firewall4、curl は対応ファームウェアから取得します。アプリの IPK/APK はアプリファイルを収録します。UCI リビジョン `16ff0badbde7e17ec3bd1f827ffe45922956cf86` の `libuci.c` は LGPL v2.1、`lua/uci.c` は GPL v2 のヘッダーです。パッケージのキャッシュされたメタデータは LGPL-2.1 表記です。Lua バックエンドは Lua バインディングを直接読み込みます。JavaScript と ucode の UCI モジュールは別です。
+Lua、ucode、LuCI、UCI、rpcd、firewall4、curl は対応ファームウェアから取得します。UCI リビジョン `16ff0badbde7e17ec3bd1f827ffe45922956cf86` の `libuci.c` は LGPL v2.1、`lua/uci.c` は GPL v2 のヘッダーです。パッケージのキャッシュされたメタデータは LGPL-2.1 表記です。Lua バックエンドは Lua バインディングを直接読み込みます。JavaScript と ucode の UCI モジュールは別です。
 
-上流の宣言をそのまま記録します。配布物が GPL の適用を受ける組み合わせなら、その条件と該当する対応ソースの義務に従います。実際に含まれる素材と結合方式を確認してください。
+配布物が GPL の適用を受ける組み合わせなら、その条件と該当する対応ソースの義務に従います。実際に含まれる素材と結合方式を確認してください。
 
 ## ログ認識素材
 

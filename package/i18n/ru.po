@@ -5,9 +5,6 @@ msgstr "Content-Type: text/plain; charset=UTF-8\nLanguage: ru\n"
 msgid "("
 msgstr " ("
 
-msgid "(Beijing time)"
-msgstr " (Пекинское время)"
-
 msgid "(monitor only, no blocking)"
 msgstr " (только мониторинг, без блокировки)"
 
@@ -130,6 +127,9 @@ msgstr "Секрет клиента Access"
 
 msgid "Access is allowed during enhanced monitoring. A confirmed failure blocks access again."
 msgstr "Во время усиленного контроля доступ разрешён. Подтверждённый сбой снова блокирует доступ."
+
+msgid "Access permit expired"
+msgstr "Срок разрешения на доступ истёк"
 
 msgid "Access permit expired; Internet access is blocked pending proxy revalidation"
 msgstr "Срок действия разрешения на доступ истек; доступ в Интернет заблокирован в ожидании проверки прокси"
@@ -1859,8 +1859,14 @@ msgstr "Порог восстановления"
 msgid "Reload this page before enabling protection."
 msgstr "Перед включением защиты перезагрузите эту страницу."
 
+msgid "Remote maintenance"
+msgstr "Удалённое обслуживание"
+
 msgid "Remote maintenance is in progress; Internet protection remains active."
 msgstr "Дистанционное техническое обслуживание продолжается, защита Интернета остается активной."
+
+msgid "Remote service unavailable"
+msgstr "Удалённая служба недоступна"
 
 msgid "Repeat"
 msgstr "Повторять"
@@ -1951,6 +1957,9 @@ msgstr "Проверить загруженную конфигурацию"
 
 msgid "Review settings"
 msgstr "Проверить конфигурацию"
+
+msgid "Risk warning and disclaimer"
+msgstr "Предупреждение о рисках и отказ от ответственности"
 
 msgid "Routine exit verification uses ipify by default. Accepts a plain-text IPv4 address or a compatible trace response. Requests always use the local SOCKS proxy. Keep Cloudflare trace out of recurring targets to avoid frequent Cloudflare requests."
 msgstr "Регулярная проверка выхода по умолчанию использует ipify. Принимается IPv4 в виде текста или совместимый ответ trace. Запросы всегда идут через локальный SOCKS. Не добавляйте Cloudflare trace в повторяющиеся цели, чтобы избежать частых запросов к Cloudflare."
@@ -2672,6 +2681,9 @@ msgstr "Еженедельно (выбор дней)"
 msgid "Weekly schedules require between one and seven days"
 msgstr "Еженедельные расписания требуют от одного до семи дней."
 
+msgid "With third-party HTTPS checks, Proxy Guard regularly sends requests to third-party websites through the proxy. Frequent requests may trigger anti-abuse measures on these sites. They may rate-limit the proxy's exit IP address or block it temporarily or permanently. Choose the check interval carefully. You assume the associated risks."
+msgstr "При проверке HTTPS через сторонние сайты плагин регулярно отправляет им запросы через прокси. Из-за частых запросов системы защиты сайтов могут ограничить частоту запросов с выходного IP-адреса прокси или временно либо навсегда заблокировать этот адрес. Внимательно выбирайте интервал проверок. Все связанные с этим риски вы берёте на себя."
+
 msgid "Worker HTTPS address"
 msgstr "HTTPS-адрес Worker"
 
@@ -2683,6 +2695,9 @@ msgstr " содержит недействительный адрес"
 
 msgid "is outside the allowed range"
 msgstr " находится за пределами допустимого диапазона"
+
+msgid "must be a decimal integer"
+msgstr " должно быть целым десятичным числом"
 
 msgid "processes; memory log bytes:"
 msgstr " процессов; объём журналов в памяти, байт: "

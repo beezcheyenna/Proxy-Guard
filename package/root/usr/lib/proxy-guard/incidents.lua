@@ -1,6 +1,6 @@
 -- Group structured events; damaged metadata must not hide intact raw logs.
 local M={}
-local causes={boot=true,watchdog=true,worker=true,log=true,services=true,interruption=true,schedule=true}
+local causes={boot=true,watchdog=true,worker=true,log=true,services=true,interruption=true,schedule=true,maintenance=true,remote=true}
 local function number(v) return type(v)=='number' and v>=0 and v<1e12 and v or nil end
 local function normalize(e)
     if type(e)~='table' or type(e.id)~='string' or #e.id>=160 or not number(e.started_uptime) then return nil end

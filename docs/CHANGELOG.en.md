@@ -4,6 +4,37 @@
 
 [Home](../README.md) · [User guide](USER-GUIDE.md)
 
+## 2.0.0
+
+### r8
+
+#### Upgrading from 1.0.2
+
+- A native C core now handles network checks, service monitoring and firewall permits. The universal package has been retired. [Choose an IPK or APK](USAGE.md#choose-package) that matches your firmware’s exact package architecture.
+- Available architectures include `x86_64` · `aarch64_generic` · `aarch64_cortex-a53` · `aarch64_cortex-a72` · `aarch64_cortex-a76`.
+- Back up your configuration and confirm or roll back any pending changes before upgrading. After installation, review the protected devices and IPv6 scope in LuCI.
+
+#### Protection and recovery
+
+- During startup and firewall reloads, Proxy Guard rechecks forwarded traffic after destination NAT. Reloading rules no longer briefly empties the address sets that define which devices are protected.
+- Proxy Guard batches repeated nftables updates from PassWall and PassWall2. When either client restarts or switches nodes, Proxy Guard checks the current forwarding rules before restoring access. For Nikki, Proxy Guard also verifies forwarding on each protected ingress interface.
+- If a gap in the client log hides the startup completion message, recovery can continue once Proxy Guard verifies the required services, the process listening on the SOCKS port and the forwarding rules.
+- When a scheduled block ends, Proxy Guard keeps a valid permit from the pre-check to avoid a second interruption. Changing unrelated probe settings preserves timed blocks set through the LAN API.
+- On supported routers in protection mode, [the suspend command](USER-GUIDE.md#guarded-suspend) revokes access before sleep. If that fails, the command cancels suspend. After wake-up, the proxy must pass a fresh check before access resumes.
+
+#### Proxy checks
+
+- HTTPS checks use libcurl directly, avoiding a separate curl process for each request. Regular third-party checks can query two targets at once. LuCI warns that frequent requests may cause sites to rate-limit or block the proxy exit IP.
+- If a SOCKS5 UDP probe gets no reply, Proxy Guard can retry once within the original timeout. A valid late reply to the first request still counts.
+- For OpenClash and Nikki, Proxy Guard can read authentication settings from the selected SOCKS or mixed listener.
+
+#### LuCI and diagnostics
+
+- Setup retries a failed initial status request. Confirming or rolling back settings refreshes the status without discarding unsaved edits. Changing the ingress device prompts you to review the IPv6 scope again.
+- If the configuration service restarts while applying a change, it can pick up the pending request.
+- Port fields require decimal integers. Invalid numbers in disabled options no longer prevent you from saving other settings.
+- Diagnostic reports include the package revision and distinguish skipped UDP checks from failures. The event log keeps recent entries in the order they occurred, even after a clock correction.
+
 ## 1.0.2
 
 ### r1

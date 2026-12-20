@@ -9,17 +9,18 @@ function command(cmd) {
     return raw;
 }
 
-function listing(selector) {
-    let doc=json(command('nft -j '+selector));
+function listing(selector, read_private) {
+    let cmd='nft -j '+selector;
+    let doc=json(read_private ? read_private(cmd) : command(cmd));
     if (!doc || type(doc.nftables)!='array') die('invalid private scope');
     return doc.nftables;
 }
 
-export function sample_scope(table_rows) {
-    let rows=table_rows || listing('-t list table inet proxy_guard_path');
+export function sample_scope(table_rows, read_private) {
+    let rows=table_rows || listing('-t list table inet proxy_guard_path',read_private);
     return fixed_scope(rows, name=>{
         // Only the four fixed, tightly bounded configuration sets are read.
-        for (let row in listing('list set inet proxy_guard_path '+name))
+        for (let row in listing('list set inet proxy_guard_path '+name,read_private))
             if (row.set && row.set.name==name) return row.set;
         return null;
     });

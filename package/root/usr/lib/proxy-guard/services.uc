@@ -1,26 +1,18 @@
 // Local observation only. Profiles are resolved outside this one-second loop.
-import { open, readfile, glob, readlink, unlink } from 'fs';
-import { services as legacy } from './passwall-services.uc';
+import { open, stat, readfile, glob, unlink } from 'fs';
+const native = require('proxy_guard_observe');
+import { services as legacy, distinct_sockets } from './passwall-services.uc';
 
 export function processes(client) {
-    let result = [];
-    for (let path in glob('/proc/[0-9]*/cmdline') || []) {
-        let argv = split(readfile(path) || '', '\x00'), executable = argv[0] || '';
-        let candidate = client == 'passwall' ? index(executable, '/tmp/etc/passwall/bin/') == 0 :
-            client == 'passwall2' ? index(executable, '/tmp/etc/passwall2/bin/') == 0 :
-            client == 'nikki' ? executable == '/usr/bin/mihomo' :
-            client == 'homeproxy' ? executable == '/usr/bin/sing-box' :
-            client == 'openclash' ? index(executable, '/etc/openclash/') == 0 || index(executable, '/tmp/etc/openclash/') == 0 : false;
-        if (!candidate) continue;
-        let base = replace(path, /\/cmdline$/, ''), real = readlink(base + '/exe') || '';
+    let result = [], dns = {};
+    for (let row in native.processes(client)) {
+        let argv=split(row.command,'\x00'), base=row.base, real=row.real;
         if (client == 'passwall' && !match(real, /\/(hysteria|sslocal|naive|dnsmasq|xray|sing-box|chinadns-ng)$/) ||
             client == 'passwall2' && !match(real, /\/(xray|sing-box|dnsmasq)$/) ||
             client == 'homeproxy' && !match(real, /\/sing-box$/) ||
             client == 'nikki' && !match(real, /\/mihomo(-meta|-alpha)?$/) ||
             client == 'openclash' && !match(real, /\/(clash_meta|mihomo)$/)) continue;
-        let text = readfile(base + '/stat') || '';
-        if (match(text, /\) [ZX] /)) continue;
-        let fields = split(trim(replace(text, /^\d+ \(.*\) /, '')), /\s+/), config = null, directory = null;
+        let config=null, directory=null;
         for (let i = 1; i < length(argv) - 1; i++) {
             if (argv[i] == '-C' || argv[i] == '-c' || argv[i] == '-config' || argv[i] == '--config' || argv[i] == '-f') config = argv[i+1];
             if (argv[i] == '-d') directory = argv[i+1];
@@ -33,25 +25,25 @@ export function processes(client) {
         if (client == 'nikki' && config != '/etc/nikki/run/config.yaml') continue;
         if (client == 'openclash' && (directory != '/etc/openclash' || index(config || '', '/etc/openclash/') != 0 ||
             !match(config, /\.(yaml|yml)$/))) continue;
-        if (!fields[19]) continue;
-        push(result, {base, config, identity:base+':'+fields[19], real});
+        if (!row.start) continue;
+        let process={base, config, identity:base+':'+row.start, real};
+        if (match(real,/\/dnsmasq$/)) {
+            dns[base]=process;
+            process.parent=row.parent;
+        }
+        push(result,process);
     }
-    return result;
+    // A TCP DNS query forks a short-lived worker with inherited sockets.
+    // Only the matching parent can prove that the listener stayed up.
+    return filter(result, function(p) {
+        let parent=p.parent && dns[p.parent];
+        return !parent || parent.config!=p.config || parent.real!=p.real;
+    });
 };
 
 let owner_cache = {};
 function owned(process, inode) {
-    let key = process.identity + ':' + inode, cached = owner_cache[key];
-    if (cached && readlink(cached) == 'socket:[' + inode + ']') return true;
-    let count = 0;
-    for (let path in glob(process.base + '/fd/*') || []) {
-        if (++count > 32768) break;
-        if (readlink(path) == 'socket:[' + inode + ']') {
-            if (length(keys(owner_cache)) > 128) owner_cache = {};
-            owner_cache[key] = path; return true;
-        }
-    }
-    return false;
+    return native.socket_owner(process.identity,inode);
 };
 export function tunnel_fdinfo(text,device) {
     for (let line in split(text || '', '\n')) {
@@ -60,9 +52,12 @@ export function tunnel_fdinfo(text,device) {
     }
     return false;
 };
-function owns_tunnel(process,device) {
-    let key=process.identity+':tun:'+device, cached=owner_cache[key];
-    if (cached && tunnel_fdinfo(readfile(cached),device)) return true;
+function owns_tunnel(process,device,previous) {
+    let key=process.identity+':tun:'+device, cached=owner_cache[key] || previous[key];
+    if (cached && tunnel_fdinfo(readfile(cached),device)) {
+        owner_cache[key]=cached;
+        return true;
+    }
     let count=0;
     for (let path in glob(process.base+'/fdinfo/*') || []) {
         if (++count>32768) break;
@@ -70,28 +65,32 @@ function owns_tunnel(process,device) {
     }
     return false;
 };
-function sockets() {
-    let result = {tcp:{},udp:{}};
-    for (let name in ['tcp','tcp6','udp','udp6']) {
-        let protocol = substr(name,0,3);
-        for (let line in split(readfile('/proc/net/'+name) || '', '\n')) {
-            let f = split(trim(line), /\s+/);
-            if (length(f) <= 9 || (protocol == 'tcp' ? f[3] != '0A' : f[3] != '07')) continue;
-            let parts = split(f[1], ':'), port = int(parts[1],16);
-            if (!port) continue;
-            if (!result[protocol][port]) result[protocol][port] = [];
-            push(result[protocol][port], f[9]);
-        }
-    }
-    return result;
+// Query the same endpoints as endpoint(). Keep every matching inode
+// (including shared ports) but avoid materializing unrelated sockets.
+function sockets(checks) {
+    let wanted={tcp:{},udp:{}};
+    for (let name in ['tcp','udp','dns'])
+        for (let item in checks[name] || [])
+            if (!item.tun)
+                for (let protocol in item.protocols || ['tcp'])
+                    wanted[protocol][item.port]=true;
+    return native.sockets(0,false,wanted);
 };
+function same_config(actual,expected) {
+    if (!expected || actual==expected) return true;
+    let aliases=['/var/run/homeproxy/sing-box-c.json','/tmp/run/homeproxy/sing-box-c.json'];
+    if (index(aliases,actual)<0 || index(aliases,expected)<0) return false;
+    let a=stat(actual), b=stat(expected);
+    return a && b && a.type=='file' && b.type=='file' && a.inode==b.inode &&
+        a.dev.major==b.dev.major && a.dev.minor==b.dev.minor;
+}
 function endpoint(item, candidates, ports) {
     let ids = [];
     for (let protocol in item.protocols || ['tcp']) {
         let found = false;
-        for (let inode in ports[protocol][item.port] || [])
+        for (let inode in distinct_sockets(ports[protocol][item.port] || []))
             for (let p in candidates)
-                if ((!item.config || p.config == item.config) && owned(p,inode)) {
+                if (same_config(p.config,item.config) && owned(p,inode)) {
                     found = true; push(ids,p.identity+':'+protocol+':'+inode);
                 }
         if (!found) return null;
@@ -99,7 +98,12 @@ function endpoint(item, candidates, ports) {
     return join(',',sort(ids));
 };
 export function services(dns_mode, profile, verify_listeners) {
-    if (!profile || profile.client == 'passwall' && !profile.native_core && !verify_listeners) {
+    // Keep only descriptors verified during this pass. A restarted client
+    // has a new process identity even if it reuses the same PID and device.
+    let previous=owner_cache;
+    owner_cache={};
+    let bound_dns=profile && profile.checks && length(profile.checks.dns || []) && dns_mode=='dnsmasq';
+    if (!profile || profile.client == 'passwall' && !profile.native_core && !verify_listeners && !bound_dns) {
         let value = legacy(dns_mode);
         value.client = 'passwall'; value.required = {tcp:true,udp:true,dns:true};
         value.available = !profile || profile.available != false;
@@ -109,7 +113,7 @@ export function services(dns_mode, profile, verify_listeners) {
     let result = {client:profile.client,available:profile.available == true,error:profile.error,
         required:profile.required || {tcp:true,udp:true,dns:true},tcp:false,udp:false,dns:false,identities:{}};
     if (!result.available) return result;
-    let candidates = processes(profile.client), ports = sockets();
+    let candidates = processes(profile.client), ports = sockets(profile.checks);
     for (let name in ['tcp','udp','dns']) {
         if (result.required[name] == false) { result[name] = null; continue; }
         let items = profile.checks[name] || [], identities = [], good = length(items) > 0;
@@ -117,7 +121,7 @@ export function services(dns_mode, profile, verify_listeners) {
             if (item.tun) {
                 let flags = int(trim(readfile('/sys/class/net/'+item.tun+'/flags') || '0'),16);
                 let ids = [];
-                for (let p in candidates) if ((!item.config || p.config == item.config) && owns_tunnel(p,item.tun)) push(ids,p.identity);
+                for (let p in candidates) if (same_config(p.config,item.config) && owns_tunnel(p,item.tun,previous)) push(ids,p.identity);
                 if (!(flags & 1) || !length(ids)) { good=false; continue; }
                 push(identities,join(',',sort(ids))+':tun:'+item.tun+':'+trim(readfile('/sys/class/net/'+item.tun+'/ifindex') || ''));
             } else {
@@ -132,18 +136,9 @@ export function services(dns_mode, profile, verify_listeners) {
 };
 
 function socks_inodes(socks_port) {
-    let port=sprintf('%04X',socks_port), local4=[], mapped=[], dual=[];
-    for (let net in ['tcp','tcp6']) {
-        for (let line in split(readfile('/proc/net/'+net) || '', '\n')) {
-            let fields=split(trim(line), /\s+/), addr=length(fields)>9 && split(fields[1],':');
-            if (!addr || fields[3]!='0A' || addr[1]!=port) continue;
-            if (net=='tcp' && addr[0]=='0100007F') push(local4,fields[9]);
-            if (net=='tcp6' && addr[0]=='0000000000000000FFFF00000100007F') push(mapped,fields[9]);
-            if (net=='tcp' && addr[0]=='00000000' ||
-                net=='tcp6' && addr[0]=='00000000000000000000000000000000') push(dual,fields[9]);
-        }
-    }
-    return length(local4) ? local4 : length(mapped) ? mapped : dual;
+    let ports=native.sockets(socks_port,true);
+    return distinct_sockets(length(ports.local4) ? ports.local4 :
+        length(ports.mapped) ? ports.mapped : ports.dual);
 };
 
 export function socks_owner(client,socks_port) {
@@ -211,6 +206,10 @@ function timed_gate_remaining(interfaces,name) {
     return null;
 };
 
+export function health_gate_remaining(interfaces) {
+    return timed_gate_remaining(interfaces,'healthy_ifaces');
+};
+
 export function heartbeat_gate_remaining(interfaces) {
     return timed_gate_remaining(interfaces,'heartbeat_ifaces');
 };
@@ -227,11 +226,23 @@ function protocol_key(key) {
         key.payload && (key.payload.field=='protocol' || key.payload.field=='nexthdr'));
 };
 
-function matches_ingress(rule,protocol) {
+function matches_ingress(rule,protocol,iface,sets) {
     for (let expr in rule.expr || []) {
         let test=expr.match;
         if (!test || type(test.left)!='object') continue;
         let left=test.left, right=test.right;
+        if (iface && left.meta && index(['iif','iifname'],left.meta.key)>=0) {
+            if (index(['==','in','!='],test.op)<0) return false;
+            let values=type(right)=='object' ? right.set :
+                type(right)=='string' && substr(right,0,1)=='@' ? sets[substr(right,1)] : [right];
+            if (type(values)!='array') return false;
+            let found=false;
+            for (let value in values) {
+                if (type(value)!='string' || index(value,'*')>=0) return false;
+                if (value==iface) found=true;
+            }
+            if (test.op=='!=' ? found : !found) return false;
+        }
         if (left.meta && index(['iif','iifname'],left.meta.key)>=0 &&
             test.op=='==' && right=='lo') return false;
         if (left.ct && left.ct.key=='direction' && test.op=='==' && right=='reply') return false;
@@ -256,9 +267,10 @@ function socket_chain(client,chain) {
 // Walk the selected client's prerouting dispatch independently for TCP and
 // UDP. A DNS redirect, socket-diversion mark or output-only action cannot
 // demonstrate that a new connection from a protected interface will proxy.
-export function forwarding_dispatch(data,profile,tun_ready) {
-    let chains={}, ingress=[];
+export function forwarding_dispatch(data,profile,tun_ready,interfaces) {
+    let chains={}, ingress=[], sets={};
     for (let entry in data.nftables) {
+        if (entry.set && entry.set.type=='ifname' && entry.set.elem!=null) sets[entry.set.name]=entry.set.elem;
         if (entry.chain && entry.chain.hook=='prerouting') push(ingress,entry.chain.name);
         if (entry.rule) {
             let chain=entry.rule.chain;
@@ -267,7 +279,7 @@ export function forwarding_dispatch(data,profile,tun_ready) {
         }
     }
     let client=profile.client;
-    function has_dispatch(protocol) {
+    function has_dispatch(protocol,iface) {
         let ports={},devices=[],seen={},queue=[];
         for (let endpoint in profile.checks[protocol] || []) {
             if (endpoint.port) ports[endpoint.port]=true;
@@ -280,9 +292,13 @@ export function forwarding_dispatch(data,profile,tun_ready) {
         for (let i=0;i<length(queue);i++) {
             let chain=queue[i];
             for (let rule in chains[chain] || []) {
-                if (!matches_ingress(rule,protocol)) continue;
-                let action=null, mark;
+                if (!matches_ingress(rule,protocol,iface,sets)) continue;
+                let action=null, mark,terminal=false,conditional=false;
                 for (let expr in rule.expr || []) {
+                    let test=expr.match;
+                    if (test && !protocol_key(test.left) && !(iface && test.left.meta &&
+                        index(['iif','iifname'],test.left.meta.key)>=0)) conditional=true;
+                    if ('return' in expr || 'accept' in expr || 'drop' in expr || expr.goto) terminal=true;
                     let next=expr.jump || expr.goto;
                     if (next) enqueue(next.target);
                     let vmap=expr.vmap;
@@ -299,12 +315,15 @@ export function forwarding_dispatch(data,profile,tun_ready) {
                 if (type(action)=='object' && action.port!=null && ports[action.port] && socket_chain(client,chain)) return true;
                 if (!action && mark!=null && tun_ready && index(tun_chains[client] || [],chain)>=0)
                     for (let device in devices) if (tun_ready(mark,device)) return true;
+                if (terminal && !conditional) break;
             }
         }
         return false;
     };
-    for (let protocol in ['tcp','udp'])
-        if (profile.required[protocol]!=false && !has_dispatch(protocol)) return false;
+    let targets=client=='nikki' && interfaces!=null ? interfaces : [null];
+    if (!length(targets)) return false;
+    for (let iface in targets) for (let protocol in ['tcp','udp'])
+        if (profile.required[protocol]!=false && !has_dispatch(protocol,iface)) return false;
     return true;
 };
 
@@ -331,19 +350,31 @@ export function tun_route(mark,device,rules,routes) {
     return false;
 };
 
-// Used only when the upstream journal lost bytes and no completion appeared.
-export function recovery_readiness(profile,socks_port) {
+export function dispatch_readiness(profile,interfaces) {
     if (!profile || profile.available!=true) return 'profile_unavailable';
-    let checked=services(profile.dns_mode,profile,true);
-    for (let name in ['tcp','udp','dns'])
-        if (checked.required[name]!=false && !checked[name]) return 'services_unverified';
-    if (!socks_owner(profile.client,socks_port)) return 'socks_owner_unverified';
     if (profile.core_only) return 'ready';
     let table=forward_tables[profile.client];
     if (!table) return 'forwarding_unsupported';
-    // Set elements can be large and are irrelevant to structural dispatch.
+    // Keep large address sets out of the snapshot. Read named interface
+    // sets separately since a terse listing omits their members.
     let data=local_json(['nft','-j','-t','list','table','inet',table]);
     if (!data || type(data.nftables)!='array') return 'rule_read_failed';
+    if (profile.client=='nikki') {
+        if (!length(interfaces || [])) return 'dispatch_unverified';
+        for (let item in data.nftables) {
+            let set=item.set;
+            if (!set || set.type!='ifname') continue;
+            if (type(set.name)!='string' || length(set.name)>128 || index(set.name,chr(0))>=0 ||
+                !match(set.name,/^[A-Za-z_][A-Za-z0-9_]*$/)) return 'rule_read_failed';
+            let details=local_json(['nft','-j','list','set','inet',table,set.name]), found=false;
+            for (let row in details && details.nftables || [])
+                if (row.set && row.set.table==table && row.set.name==set.name && row.set.type=='ifname') {
+                    set.elem=row.set.elem || [];
+                    found=true;
+                }
+            if (!found) return 'rule_read_failed';
+        }
+    }
     let policy={};
     function verify_tun(mark,device) {
         for (let family in ['-4','-6']) {
@@ -356,6 +387,16 @@ export function recovery_readiness(profile,socks_port) {
         }
         return false;
     };
-    try { return forwarding_dispatch(data,profile,verify_tun) ? 'ready' : 'dispatch_unverified'; }
+    try { return forwarding_dispatch(data,profile,verify_tun,interfaces) ? 'ready' : 'dispatch_unverified'; }
     catch (e) { return 'rule_read_failed'; }
+};
+
+// Used only when the upstream journal lost bytes and no completion appeared.
+export function recovery_readiness(profile,socks_port,interfaces) {
+    if (!profile || profile.available!=true) return 'profile_unavailable';
+    let checked=services(profile.dns_mode,profile,true);
+    for (let name in ['tcp','udp','dns'])
+        if (checked.required[name]!=false && !checked[name]) return 'services_unverified';
+    if (!socks_owner(profile.client,socks_port)) return 'socks_owner_unverified';
+    return dispatch_readiness(profile,interfaces);
 };

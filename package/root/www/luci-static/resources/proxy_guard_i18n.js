@@ -81,7 +81,6 @@ const messages = {
     "已预填原六点维护窗口。仅在总开关开启且为保护模式时阻断受保护外网；DNS、局域网和管理访问继续保留。窗口结束后重新满足连续恢复轮数才放行。": "The original 06:00 maintenance window is prefilled. Blocking requires the main switch and protection mode. DNS, LAN and management remain available. After the window, consecutive successful checks are required again.",
     "时区": "Time zone",
     "按所选 UTC 偏移计算时间和星期；不会修改路由器时区，也不自动切换夏令时。默认使用 UTC+00:00。": "Time and weekdays use the selected fixed UTC offset. Router time zone is unchanged; daylight saving time is not automatic. The default is UTC+00:00.",
-    "（北京时间）": " (Beijing time)",
     "重复": "Repeat",
     "每周（勾选星期）": "Weekly (choose days)",
     "星期": "Days of the week",
@@ -801,6 +800,8 @@ const messages = {
     "通过 SOCKS 测试当前表单中的连接设置。要更改保护，请另行保存并应用。": "Tests the current form through SOCKS. Apply the settings separately to change protection.",
     "插件自检、日志与恢复": "Plugin health, logs and recovery",
     "请选择连接检测方式。两种方式均使用本机 SOCKS 代理，修改在「保存并应用」后生效。": "Choose a connection check method. Both methods use the local SOCKS proxy. Changes take effect after Save & Apply.",
+    "风险提示与免责声明": "Risk warning and disclaimer",
+    "使用第三方 HTTPS 检测时，插件将通过代理定期向第三方网站发送请求。频繁请求可能触发第三方网站的风控机制，导致代理出口 IP 被限流、临时封禁或永久封禁。请谨慎设置检测间隔，并自行承担相关风险。": "With third-party HTTPS checks, Proxy Guard regularly sends requests to third-party websites through the proxy. Frequent requests may trigger anti-abuse measures on these sites. They may rate-limit the proxy's exit IP address or block it temporarily or permanently. Choose the check interval carefully. You assume the associated risks.",
     "每次 HTTPS 检测结束后的间隔（秒）": "Interval after each HTTPS check (seconds)",
     "单次 HTTPS 请求超时（秒）": "Timeout per HTTPS request (seconds)",
     "确认故障所需的连续失败次数": "Consecutive failures to confirm an outage",
@@ -907,7 +908,11 @@ const messages = {
     "无法核验 PassWall 防火墙事件订阅": "Could not verify the PassWall firewall event subscription",
     "无法核验 PassWall2 防火墙事件订阅": "Could not verify the PassWall2 firewall event subscription",
     "等待 PassWall2 当前 nftables 转发规则就绪": "Waiting for the current PassWall2 nftables forwarding rules",
-    "无法核验代理客户端转发方式": "Could not verify how the proxy client forwards traffic"
+    "无法核验代理客户端转发方式": "Could not verify how the proxy client forwards traffic",
+    "远程维护": "Remote maintenance",
+    "远端服务不可用": "Remote service unavailable",
+    "联网许可已过期": "Access permit expired",
+    " 须为十进制整数": " must be a decimal integer"
 };
 const pattern = new RegExp(Object.keys(messages).sort((a, b) => b.length - a.length).map(value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
 
