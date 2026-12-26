@@ -8,9 +8,13 @@
 
 [第三者通知](THIRD_PARTY_NOTICES.ja.md) に素材、ランタイム依存関係、開発ツールを記載します。[コンポーネント一覧](THIRD_PARTY_COMPONENTS.json) と [出典記録](../LICENSES/SOURCES.json) は版・リビジョン、出典、ライセンス写しのチェックサムを記録します。[ライセンス一覧](../LICENSES/README.ja.md) に原文があります。各コンポーネントの著作権、NOTICE、ファイル別条件、対応するソースの義務は別途適用されます。
 
+## 同梱の HTTPS ライブラリ
+
+IPK と APK に含まれる `proxy_guard_native.so` には、libcurl 8.23.0（curl ライセンス）と OpenSSL 3.5.10（Apache-2.0）が静的にリンクされています。両方のライセンス原文は `/usr/share/proxy-guard/LICENSES/UPSTREAM/` にインストールされます。
+
 ## UCI とファームウェア依存関係
 
-Lua、ucode、LuCI、UCI、rpcd、firewall4、curl は対応ファームウェアから取得します。UCI リビジョン `16ff0badbde7e17ec3bd1f827ffe45922956cf86` の `libuci.c` は LGPL v2.1、`lua/uci.c` は GPL v2 のヘッダーです。パッケージのキャッシュされたメタデータは LGPL-2.1 表記です。Lua バックエンドは Lua バインディングを直接読み込みます。JavaScript と ucode の UCI モジュールは別です。
+Lua、ucode、LuCI、UCI、rpcd、firewall4、`ca-bundle` は対応ファームウェアから取得します。UCI リビジョン `16ff0badbde7e17ec3bd1f827ffe45922956cf86` の `libuci.c` は LGPL v2.1、`lua/uci.c` は GPL v2 のヘッダーです。パッケージのキャッシュされたメタデータは LGPL-2.1 表記です。Lua バックエンドは Lua バインディングを直接読み込みます。JavaScript と ucode の UCI モジュールは別です。
 
 配布物が GPL の適用を受ける組み合わせなら、その条件と該当する対応ソースの義務に従います。実際に含まれる素材と結合方式を確認してください。
 

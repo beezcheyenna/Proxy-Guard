@@ -1,7 +1,7 @@
 -- Pure configuration, state and firewall policy; no network or filesystem effects.
 local M = {}
-M.VERSION = '2.0.0'
-M.PACKAGE_RELEASE = 8
+M.VERSION = '2.0.1'
+M.PACKAGE_RELEASE = 2
 M.FAST_LEASE_SECONDS = 6
 local official_host = 'hb.pghb.app'
 local official_url = 'https://' .. official_host .. '/'

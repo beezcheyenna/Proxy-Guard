@@ -1,13 +1,28 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-proxy-guard
-PKG_VERSION:=2.0.0
-PKG_RELEASE:=8
+PKG_VERSION:=2.0.1
+PKG_RELEASE:=2
 
-PKG_LICENSE:=MIT
+PKG_LICENSE:=MIT Apache-2.0 curl
 PKG_MAINTAINER:=Proxy Guard contributors
 
 include $(INCLUDE_DIR)/package.mk
+include ./src/tls.mk
+
+define Download/pg_openssl
+  FILE:=$(PG_OPENSSL_FILE)
+  URL:=https://github.com/openssl/openssl/releases/download/openssl-$(PG_OPENSSL_VERSION)
+  HASH:=$(PG_OPENSSL_SHA256)
+endef
+$(eval $(call Download,pg_openssl))
+
+define Download/pg_curl
+  FILE:=$(PG_CURL_FILE)
+  URL:=https://curl.se/download
+  HASH:=$(PG_CURL_SHA256)
+endef
+$(eval $(call Download,pg_curl))
 
 define Package/luci-app-proxy-guard
   VERSION:=$(PKG_VERSION)$(if $(CONFIG_USE_APK),-r,-)$(PKG_RELEASE)
@@ -15,7 +30,7 @@ define Package/luci-app-proxy-guard
   CATEGORY:=LuCI
   SUBMENU:=3. Applications
   TITLE:=Proxy connection protection
-  DEPENDS:=@(x86_64||aarch64) +luci-base +lua +liblua +libuci-lua +luci-lib-jsonc +luci-lib-nixio +rpcd-mod-file +firewall4 +libcurl +ca-bundle +libjson-c +ucode +libucode +ucode-mod-fs +ucode-mod-uci +libgcc
+  DEPENDS:=@(x86_64||aarch64) +luci-base +lua +liblua +libuci-lua +luci-lib-jsonc +luci-lib-nixio +rpcd-mod-file +firewall4 +ca-bundle +libjson-c +ucode +libucode +ucode-mod-fs +ucode-mod-uci +libgcc
 endef
 
 define Package/luci-app-proxy-guard/description
@@ -31,6 +46,7 @@ endef
 define Build/Compile
 	case "$(ARCH_PACKAGES)" in x86_64|aarch64_generic|aarch64_cortex-a53|aarch64_cortex-a72|aarch64_cortex-a76) ;; *) echo "Unsupported CPU target $(ARCH_PACKAGES)" >&2; exit 1;; esac
 	$(TARGET_CONFIGURE_OPTS) $(MAKE) -C $(PKG_BUILD_DIR) \
+		PG_CROSS="$(TARGET_CROSS)" PG_DL_DIR="$(DL_DIR)" \
 		VERSION="$(PKG_VERSION)" CFLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS)" \
 		LDFLAGS="$(TARGET_LDFLAGS) -Wl,-z,defs" all
 endef

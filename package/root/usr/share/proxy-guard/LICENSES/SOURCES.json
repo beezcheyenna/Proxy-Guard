@@ -112,6 +112,28 @@
       "sha256": "beaf0072874cb66e4c2867758c7d04e0a1f99b2326c24e26b848fbf0ee72d8a4",
       "ok": true,
       "path": "LICENSES/UPSTREAM/UCI-lib-header.txt"
+    },
+    {
+      "name": "curl-COPYING.txt",
+      "url": "https://curl.se/download/curl-8.23.0.tar.xz",
+      "archive_member": "curl-8.23.0/COPYING",
+      "archive_sha256": "8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5",
+      "checked_on": "2026-12-26",
+      "bytes": 1088,
+      "sha256": "82f2f4427d6545ee5aaac4f0b80428da6cc8ba41c2cf5da3a03680ec327b9681",
+      "ok": true,
+      "path": "LICENSES/UPSTREAM/curl-COPYING.txt"
+    },
+    {
+      "name": "OpenSSL-LICENSE.txt",
+      "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+      "archive_member": "openssl-3.5.10/LICENSE.txt",
+      "archive_sha256": "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03",
+      "checked_on": "2026-12-26",
+      "bytes": 10175,
+      "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+      "ok": true,
+      "path": "LICENSES/UPSTREAM/OpenSSL-LICENSE.txt"
     }
   ]
 }

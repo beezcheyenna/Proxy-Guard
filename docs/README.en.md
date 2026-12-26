@@ -4,9 +4,9 @@
 
 **When the proxy fails, block unintended direct connections from protected devices.**
 
-Proxy Guard is a LuCI kill switch for OpenWrt and iStoreOS.
+Proxy Guard is a LuCI kill switch for OpenWrt, ImmortalWrt and iStoreOS.
 
-When the proxy is healthy, the client’s routing rules still decide which connections go direct. In Protect mode, a confirmed proxy failure blocks Internet traffic in both directions for the selected addresses, **including traffic normally routed directly**. Configured LAN, DNS and management exceptions stay in effect.
+When the proxy is healthy, the client’s routing rules still decide which connections go direct. In protection mode, a confirmed proxy failure blocks Internet traffic in both directions for the selected addresses, **including traffic normally routed directly**. Configured LAN, DNS and management exceptions stay in effect.
 
 Access resumes automatically when recovery checks pass and all other blocks clear.
 
@@ -16,15 +16,19 @@ Access resumes automatically when recovery checks pass and all other blocks clea
 
 <a id="guide-editions"></a>
 
-## Version 2.0.0
+## Version 2.0.1
 
-The package revisions for this version are IPK (`2.0.0-8`) for opkg and APK (`2.0.0-r8`) for apk. [GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases) · [Changelog](CHANGELOG.md)
+Use IPK (`2.0.1-2`) with opkg or APK (`2.0.1-r2`) with apk.
+
+[GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases) · [Changelog](CHANGELOG.md) · [Upgrading](USAGE.md#upgrade)
 
 <a id="guide-setup"></a>
 
 ## Installation and first setup
 
-Protection is off by default. In LuCI, open **Services → Proxy Guard**. Start with **Monitor only**, check the scope, then switch to **Protect**. Confirm within 30 seconds of a successful self-check or the router will roll back the change.
+Proxy Guard is off by default. Open **Services → Proxy Guard** in LuCI. Check **Enable Proxy Guard** and start with **Monitor only**. After checking the selected devices and the proxy connection, switch to **Protect Internet access**.
+
+With Proxy Guard enabled, select **Save & Apply**. After the self-check passes, verify access and select **Keep new settings** within 30 seconds to prevent rollback. Turning Proxy Guard off takes effect without confirmation.
 
 [Check that protection works](GUIDED-SETUP.md#verify)
 
@@ -32,10 +36,10 @@ Protection is off by default. In LuCI, open **Services → Proxy Guard**. Start 
 
 - **Proxy protection.** Block Internet access at startup, on a schedule or after a confirmed proxy failure.
 - **Connection checks.** Official HTTPS is the default. You can use third-party HTTPS and optionally verify the exit IPv4 address.
-- **Status and recovery.** See why traffic is blocked, view recent events, and test the current proxy settings.
-- **Local control API.** Query status, run diagnostics, and start or cancel a timed block. [API guide](API.md)
+- **Status and recovery.** See why traffic is blocked, review recent events, and test the proxy settings in the form before applying them.
+- **Local control API.** Check status and run diagnostics. In protection mode, you can also start or cancel a timed block. [API guide](API.md)
 
-<a href="images/luci-overview-en.png"><img src="images/luci-overview-en.png" alt="Full Proxy Guard overview in LuCI with Internet status, settings, logs and the save controls" width="640"></a>
+<a href="images/luci-overview-en.png"><img src="images/luci-overview-en.png" alt="Proxy Guard in LuCI showing Internet access status, general settings and the event log" width="640"></a>
 
 <a id="guide-requirements"></a>
 <a id="guide-scope"></a>

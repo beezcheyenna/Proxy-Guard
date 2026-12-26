@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Build the reproducible Proxy Guard IPK from the SDK hook bodies."""
 from pathlib import Path
-import argparse,gzip,hashlib,io,json,re,sys,tarfile
+import argparse,gzip,hashlib,io,json,re,struct,sys,tarfile
 sys.dont_write_bytecode=True
 from build_translations import verify as verify_translations
 ROOT=Path(__file__).resolve().parents[1]
 MAKEFILE=(ROOT/'package/Makefile').read_text()
 PACKAGE_VERSION=re.search(r'^PKG_VERSION:=(\S+)$',MAKEFILE,re.M).group(1)
 PACKAGE_RELEASE=re.search(r'^PKG_RELEASE:=(\S+)$',MAKEFILE,re.M).group(1)
+PACKAGE_LICENSE=re.search(r'^PKG_LICENSE:=(.+)$',MAKEFILE,re.M).group(1).strip()
 CORE=(ROOT/'package/root/usr/lib/proxy-guard/core.lua').read_text()
 if not re.search(r"^M\.VERSION = '"+re.escape(PACKAGE_VERSION)+r"'$",CORE,re.M) or not re.search(
         r'^M\.PACKAGE_RELEASE = '+re.escape(PACKAGE_RELEASE)+r'$',CORE,re.M):
@@ -17,8 +18,53 @@ MAKE_VALUES={'PKG_VERSION':PACKAGE_VERSION,'PKG_RELEASE':PACKAGE_RELEASE}
 EPOCH=1792108800
 ARCHES=('x86_64','aarch64_generic','aarch64_cortex-a53','aarch64_cortex-a72','aarch64_cortex-a76')
 BINARIES=('usr/libexec/proxy-guard-core','usr/lib/lua/proxy_guard_native.so','usr/lib/ucode/proxy_guard_observe.so')
-ABI={'liblua':'liblua5.1.5','libcurl':'libcurl4','libjson-c':'libjson-c5','libucode':'libucode20230711','libgcc':'libgcc1'}
+ABI={'liblua':'liblua5.1.5','libjson-c':'libjson-c5','libucode':'libucode20230711','libgcc':'libgcc1'}
 BASE_DEPENDS=', '.join(['libc']+[ABI.get(dep,dep) for dep in re.findall(r'\+([\w.-]+)',re.search(r'^  DEPENDS:=(.+)$',MAKEFILE,re.M).group(1))])
+TLS_NOTICES=('usr/share/proxy-guard/LICENSES/UPSTREAM/OpenSSL-LICENSE.txt',
+             'usr/share/proxy-guard/LICENSES/UPSTREAM/curl-COPYING.txt')
+
+def check_private_tls(data):
+    """Read DT_NEEDED directly, including on stripped OpenWrt ELF64 builds."""
+    # Use program headers so neither section headers nor host binutils are required.
+    try:
+        phoff, = struct.unpack_from('<Q', data, 32)
+        size, count = struct.unpack_from('<HH', data, 54)
+        if size != 56 or phoff + size * count > len(data):
+            raise ValueError('Invalid ELF program headers')
+        loads = []
+        dyn_start = dyn_end = 0
+        for offset in range(phoff, phoff + size * count, size):
+            kind, start, address, length = struct.unpack_from('<I4xQQ8xQ', data, offset)
+            if kind == 1:  # PT_LOAD
+                loads.append((address, start, length))
+            elif kind == 2:  # PT_DYNAMIC
+                dyn_start, dyn_end = start, start + length
+        if dyn_end > len(data) or (dyn_end - dyn_start) % 16:
+            raise ValueError('Missing or truncated ELF dynamic table')
+        needed, tags = [], {}
+        for offset in range(dyn_start, dyn_end, 16):
+            tag, value = struct.unpack_from('<QQ', data, offset)
+            if tag == 0:
+                break
+            if tag == 1:
+                needed.append(value)
+            tags[tag] = value
+        else:
+            raise ValueError('Unterminated ELF dynamic table')
+        table, length = tags[5], tags[10]  # DT_STRTAB, DT_STRSZ
+        base = next(start + table - address for address, start, size in loads
+                    if address <= table and table + length <= address + size)
+        if base + length > len(data):
+            raise ValueError('Truncated ELF strings')
+        names = {data[base+i:data.index(b'\0', base+i, base+length)] for i in needed}
+    except (struct.error, KeyError, StopIteration, OverflowError, ValueError) as error:
+        raise ValueError('Invalid native ELF dependency table') from error
+    if b'libc.so' not in names:
+        raise ValueError('Native module must use OpenWrt libc')
+    for name in names:
+        if re.search(rb'(^|/)lib(curl|ssl|crypto)\.so(\.|$)', name):
+            raise ValueError(f'Rebuild proxy_guard_native.so with private TLS (needs {name!r})')
+
 def binary_files(directory,arch):
     for key in BINARIES:
         path=directory/Path(key).name
@@ -27,6 +73,8 @@ def binary_files(directory,arch):
             int.from_bytes(data[18:20],'little')!=(62 if arch=='x86_64' else 183) or
             b'libc.so\0' not in data or b'libc.so.6\0' in data):
             raise ValueError(f'Incompatible OpenWrt ELF for {arch}: {key}')
+        if key == 'usr/lib/lua/proxy_guard_native.so':
+            check_private_tls(data)
         yield './'+key,data,0o755 if key.startswith('usr/libexec/') else 0o644
 SPECS=[
  ('luci-app-proxy-guard',VERSION,'package/root',BASE_DEPENDS,['/etc/config/proxy_guard'],'Local proxy fault protection'),
@@ -49,6 +97,9 @@ def tar_gz(files):
 
 def package_files(relative,args):
     root=ROOT/relative;files=list(binary_files(args.native,args.arch))
+    for notice in TLS_NOTICES:
+        if not (root/notice).is_file() or not (root/notice).stat().st_size:
+            raise ValueError(f'Missing TLS license: {notice}')
     for path in root.rglob('*'):
         if not path.is_file():continue
         key=path.relative_to(root).as_posix()
@@ -84,7 +135,7 @@ def main():
     for name,version,relative,dependencies,conffiles,description in selected:
         files=package_files(relative,args)
         control=(f'Package: {name}\nVersion: {version}\nArchitecture: {args.arch}\nMaintainer: Proxy Guard contributors\n'
-                 f'Section: luci\nPriority: optional\nLicense: MIT\nDepends: {dependencies}\n'
+                 f'Section: luci\nPriority: optional\nLicense: {PACKAGE_LICENSE}\nDepends: {dependencies}\n'
                  f'Installed-Size: {sum(len(x[1]) for x in files)}\nDescription: {description}\n').encode()
         controls=[('./control',control,0o644),('./conffiles',('\n'.join(conffiles)+'\n' if conffiles else '').encode(),0o644)]
         controls.extend(package_hooks(name))

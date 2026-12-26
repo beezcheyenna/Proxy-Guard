@@ -7,7 +7,7 @@ See [User guide](USER-GUIDE.md) for the current guide.
 - <a id="guide-setup"></a><a id="first-configuration"></a>[First configuration](USER-GUIDE.md#first-configuration)
 - <a id="protection-modes"></a>[Protection modes](USER-GUIDE.md#protection-modes)
 - [Port settings](USER-GUIDE.md#ports)
-- <a id="advanced-settings"></a><a id="test-current-proxy"></a>[Test the current proxy](USER-GUIDE.md#test-current-proxy)
+- <a id="advanced-settings"></a><a id="test-current-proxy"></a>[Test proxy settings in this form](USER-GUIDE.md#test-current-proxy)
 - <a id="guide-options"></a><a id="detection-and-recovery-settings"></a>[Detection and recovery settings](USER-GUIDE.md#detection-and-recovery-settings)
 - <a id="blocking-and-recovery"></a>[Blocking and recovery](USER-GUIDE.md#blocking-and-recovery)
 - <a id="guide-docs"></a>[Related guides](USER-GUIDE.md#guide-docs)

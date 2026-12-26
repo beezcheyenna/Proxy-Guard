@@ -4,7 +4,7 @@
 
 <a id="local-api"></a>
 
-程序可通过内网 API 查询状态、执行诊断、发起或撤回限时断网。只用 LuCI 管理时，可以保持关闭。
+内网 API 可查询状态、运行诊断。发起或撤回限时断网还需启用保护模式。只使用 LuCI 时，可保持 API 关闭。
 
 **基础地址**  `https://router.example/cgi-bin/proxy-guard-api`
 
@@ -17,9 +17,11 @@
 
 ## 连接路由器
 
-在 LuCI 的「内网控制 API」启用接口，点「保存并应用」，如有提示再确认保留设置。同一页会显示可复制的 **API UUID**。每次请求都要带 `Authorization: Bearer YOUR_UUID`。
+在 LuCI 打开「内网控制 API」选项卡，勾选「启用内网控制 API」，点击「保存并应用」。如有提示，请确认保留设置。点击「API UUID」旁的「复制 UUID」，在每次请求中带上 `Authorization: Bearer YOUR_UUID`。
 
-在 LuCI 点击「替换 UUID」、重新启用 API 或在 API 启用时重启路由器，都会生成新 UUID。旧 UUID 立即失效，请同步更新调用程序。已有的限时断网保持原到期时间，可用新 UUID 撤回。
+要更换 UUID，请在 LuCI 点击「替换 UUID」并确认。替换后，旧 UUID 立即失效。已有的限时断网请求仍按原计划到期，也可以用新 UUID 提前撤回。
+
+关闭 API 并应用设置后，旧 UUID 立即失效，即使回退设置也无法恢复。重新启用 API 或在 API 开启时重启路由器，都会生成新 UUID。每次 UUID 变更后，请将新 UUID 填入所有调用 API 的应用。
 
 调用 API 无需登录 LuCI。通过认证及来源检查的请求会在响应中返回 UUID，管理员也可在 LuCI 事件日志中查看。分享响应或日志前请**遮盖 UUID**。
 
@@ -87,17 +89,19 @@ HTTP 200
 | --- | --- | --- |
 | `blocked` | `true` | 受保护流量正在被阻断。 |
 | `allowing` | `false` | Proxy Guard 正在放行受保护流量。 |
-| `off` | `false` 或省略 | 保护未生效，例如处于仅监测模式。 |
+| `off` | `false` 或省略 | 未启用阻断，例如处于「仅监测」模式。 |
 | `missing` | 省略 | 保护模式所需的防火墙规则缺失。 |
 | `unknown` | 省略 | 无法读取防火墙状态。 |
 | `unverified` | 省略 | 规则或运行状态尚未核验一致。 |
 
 只有 `allowing` 表示保护生效且当前放行。不能把缺少 `blocked` 字段视为已放行。`enforcement` 为 `blocked` 时，`block_reasons` 可同时列出多个原因。
 
+`public_observation`（如有）记录最近一次 PGHB 检测结果。其中的 `stale` 只表示这条记录是否过期。判断当前是否放行，请查看 `enforcement`。
+
 | `block_reasons` | 含义 |
 | --- | --- |
-| `schedule` | 定时保护生效中 |
-| `schedule_confirmation` | 等待定时保护结束时的检测确认 |
+| `schedule` | 定时断网生效中 |
+| `schedule_confirmation` | 等待定时断网结束时的检测确认 |
 | `api` | API 限时断网生效中 |
 | `passwall_path` | 等待核验 PassWall 或 PassWall2 转发规则 |
 | `services` | 等待客户端服务就绪或日志事件确认 |
@@ -111,7 +115,9 @@ HTTP 200
 
 ### 执行诊断
 
-`GET /diagnostics` 通过本机 SOCKS 发起一次检测，并在同一次请求中返回结果。「API 刷新地址」默认使用 PGHB `/`。要取得示例里的详细标头，请先在设置里选择 `/f` 并应用。 [PGHB 响应说明](PGHB.zh-CN.md)
+`GET /diagnostics` 通过本机 SOCKS 代理发起一次检测，并在本次响应中返回结果。默认访问 PGHB `/`。要获取示例中的详细响应头，请在「API 诊断使用的官方接口」中选择「详细诊断」（`/f`），然后点击「保存并应用」。如有确认提示，先保留新配置再请求诊断。此设置只影响 API 诊断。 [PGHB 响应说明](PGHB.zh-CN.md)
+
+两次 API 诊断默认至少间隔 60 秒。收到 `429 diagnostic_cooldown` 时，按 `Retry-After` 指定的秒数等待后再试。
 
 ```sh
 curl -H 'Authorization: Bearer YOUR_UUID' 'https://router.example/cgi-bin/proxy-guard-api/diagnostics'
@@ -130,6 +136,12 @@ HTTP 200
     "http_code": 200,
     "curl_code": 0,
     "milliseconds": 117,
+    "received_http_status": 200,
+    "timings": {
+      "proxy_tcp_ms": 1,
+      "tls_ready_ms": 85,
+      "first_http_byte_ms": 116
+    },
     "nonce_verified": true,
     "headers": [
       {
@@ -149,13 +161,15 @@ HTTP 200
 }
 ```
 
+`milliseconds` 是本次诊断的总耗时。`timings` 中各项都从请求开始计时，单位为毫秒。`proxy_tcp_ms` 表示连上本机代理，`tls_ready_ms` 表示完成 TLS 握手，`first_http_byte_ms` 表示收到 HTTP 响应的首字节。各项无需相加。
+
 `diagnostics.headers` 按响应顺序列出 `X-PGHB-*` 的名称和值。值以字符串返回。重复的 `X-PGHB-IP` 或 `X-PGHB-Nonce` 会使校验失败，其他同名标头可以分项返回。非 UTF-8 值带有 `"encoding":"base64"`。`checked_at` 是 Unix 秒级时间戳。
 
 <a id="api-block"></a>
 
 ### 发起限时断网
 
-`POST /block` 要求保护模式已启用，断网作用于配置的保护范围。默认时长 300 秒，初始上限 3600 秒。省略 `seconds` 或填 `0` 使用配置的默认时长。省略 `request_id` 时由路由器生成。自定义 ID 使用 8 至 64 个字母、数字、连字符或下划线。相同 ID 和时长重试仍在生效的请求，会保留原到期时间。时长不同会返回 `409 request_conflict`。
+`POST /block` 对设定的保护范围限时断网。须启用内网控制 API，且 Proxy Guard 服务正在以「保护模式」运行。默认时长 300 秒，初始上限 3600 秒。省略 `seconds` 或填 `0` 使用配置的默认时长。省略 `request_id` 时由路由器生成。自定义 ID 使用 8 至 64 个字母、数字、连字符或下划线。相同 ID 和时长重试仍在生效的请求，会保留原到期时间。时长不同会返回 `409 request_conflict`。
 
 ```sh
 curl -H 'Authorization: Bearer YOUR_UUID' \
@@ -181,7 +195,7 @@ HTTP 200
 
 ### 撤回限时断网
 
-`POST /cancel` 需提供请求 ID。内网 API 和保护功能须已启用，工作模式为「保护」，且 Proxy Guard 服务正在运行。ID 格式正确但请求已过期或不存在时，仍可返回 `cancelled: true`。`effective` 和 `remaining` 描述仍生效的 API 断网。定时保护和检测故障仍可继续阻断。
+`POST /cancel` 需提供请求 ID。请确认已启用内网控制 API 和 Proxy Guard，服务正在运行，并且「工作模式」已设为「保护模式」。ID 格式正确但请求已过期或不存在时，仍可返回 `cancelled: true`。`effective` 和 `remaining` 描述仍生效的 API 断网。定时断网和检测故障仍可继续阻断。
 
 ```sh
 curl -H 'Authorization: Bearer YOUR_UUID' \

@@ -2,19 +2,22 @@
 
 [English](TEST-MATRIX.md) · [简体中文](TEST-MATRIX.zh-CN.md) · [日本語](TEST-MATRIX.ja.md) · [Русский](TEST-MATRIX.ru.md) · [فارسی](TEST-MATRIX.fa.md)
 
-These results come from `x86_64` virtual machines and may vary with hardware, firmware and network configuration.
-
 <a id="tested-environments"></a>
 <a id="router-systems"></a>
 
-## Tested firmware
+## Firmware and architectures · 2.0.1
 
-- **IPK** — OpenWrt 24.10.8 · ImmortalWrt 24.10.7 · iStoreOS 24.10.8-2026073111
-- **APK** — OpenWrt 25.12.6 · ImmortalWrt 25.12.2 · iStoreOS 25.12.6-2026112721
+Clean installation and LuCI layout were checked on the six `x86_64` virtual machines below, in all five languages. Follow-up checks of LuCI fixes covered OpenWrt 25.12.6 (Bootstrap) and iStoreOS 24.10.8 (Argon).
+
+- **IPK** `2.0.1-2` — OpenWrt 24.10.8 · ImmortalWrt 24.10.7 · iStoreOS 24.10.8-2026073111
+- **APK** `2.0.1-r2` — OpenWrt 25.12.6 · ImmortalWrt 25.12.2 · iStoreOS 25.12.6-2026112721
+- **Upgrades** — OpenWrt 24.10.8 and 25.12.6 retained confirmed settings across both upgrades, `2.0.0 r10 → 2.0.1 r1` and `2.0.1 r1 → 2.0.1 r2`.
+- **HTTPS** — Tests with local servers covered PGHB heartbeats, detailed diagnostics, certificate checks and timeouts. They did not use the public PGHB service.
+- **ARM64** — Tests of the generic, Cortex-A53, A72 and A76 packages covered TLS negotiation in the native module only.
 
 ## Clients, cores, and forwarding modes
 
-Tests used Proxy Guard `2.0.0-7` (IPK) and `2.0.0-r7` (APK). The configurations below passed blocking and recovery checks.
+The configurations below passed blocking and recovery tests on `x86_64` with Proxy Guard 2.0.0 r7. Tests on 2.0.0 r10 covered selected failures and recovery with all five clients. The full client matrix has not been rerun on 2.0.1.
 
 | Client version | Core | Mode |
 | --- | --- | --- |
@@ -26,7 +29,7 @@ Tests used Proxy Guard `2.0.0-7` (IPK) and `2.0.0-r7` (APK). The configurations 
 
 <a id="additional-cores-and-follow-up-tests"></a>
 
-## Additional proxy cores
+### Additional proxy cores
 
 Earlier tests · PassWall on ImmortalWrt 24.10.6 and 25.12.2
 
@@ -40,7 +43,7 @@ Earlier tests · PassWall on ImmortalWrt 24.10.6 and 25.12.2
 <a id="luci-screenshots-in-102"></a>
 <a id="limits"></a>
 
-## Known limitations
+## Test scope and limitations
 
 - Blocking can also affect direct traffic. Verify IPv6 proxying separately with REDIRECT.
 - Check IPv6 TPROXY in PassWall. For IPv6 UDP, enable it in OpenClash or test it on your firmware if using HomeProxy.

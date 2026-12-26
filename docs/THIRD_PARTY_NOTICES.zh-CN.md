@@ -34,6 +34,13 @@ PassWall: Copyright (C) 2018-2020 L-WRT Team, Copyright (C) 2021-2025 xiaorouji,
 - https://github.com/nikkinikki-org/OpenWrt-nikki/tree/78e1a751d55ed0762811f054ee699049473da7b8
 - https://github.com/immortalwrt/homeproxy/tree/fadaa676104f59ff6ace480a780a258d846d0aec
 
+## 随包提供的 HTTPS 库
+
+IPK 和 APK 中的 `proxy_guard_native.so` 静态链接了 libcurl 8.23.0（curl 许可）和 OpenSSL 3.5.10（Apache-2.0）。两份许可原文随包安装到 `/usr/share/proxy-guard/LICENSES/UPSTREAM/`。
+
+- [libcurl 8.23.0 · curl](../LICENSES/UPSTREAM/curl-COPYING.txt) — Copyright (c) 1996 - 2026, Daniel Stenberg, <daniel@haxx.se>, and many contributors.
+- [OpenSSL 3.5.10 · Apache-2.0](../LICENSES/UPSTREAM/OpenSSL-LICENSE.txt) — Copyright (c) 1998-2026 The OpenSSL Project Authors. Copyright (c) 1995-1998 Eric A. Young, Tim J. Hudson. All rights reserved.
+
 ## OpenWrt 运行依赖
 
 这些组件由目标固件或软件源提供。表中许可证据按已检查版本和文件记录。
@@ -50,7 +57,7 @@ PassWall: Copyright (C) 2018-2020 L-WRT Team, Copyright (C) 2021-2025 xiaorouji,
 | procd, netifd, BusyBox | 守护、接口事件和 shell 工具 | GPL-2.0 · 配方，核对文件头 |
 | firewall4 | 规则加载与协调 | ISC · 已检查配方 |
 | nftables / Linux Netfilter | 数据包过滤与连接追踪 | GPL · 再分发时保留上游声明 |
-| curl / CA bundle | SOCKS/HTTPS 检测 | curl / CA · 按各包条款 |
+| `ca-bundle` | HTTPS 检测用的受信任 CA 证书 | 按证书包上游条款 |
 | Ruby / YAML (OpenClash) | 安全解析现有配置 | 按已安装版本和库条款 |
 
 UCI 的包级 LGPL 元数据与 Lua 绑定的 GPL v2 文件头并存。外部命令与进程内导入不同。再分发固件或组合运行环境时核对实际版本、组合与适用例外。

@@ -31,6 +31,13 @@ Upstreams:
 - https://github.com/nikkinikki-org/OpenWrt-nikki/tree/78e1a751d55ed0762811f054ee699049473da7b8
 - https://github.com/immortalwrt/homeproxy/tree/fadaa676104f59ff6ace480a780a258d846d0aec
 
+## Bundled HTTPS libraries / 随包提供的 HTTPS 库
+
+The IPK and APK include libcurl 8.23.0 (curl license) and OpenSSL 3.5.10 (Apache-2.0), statically linked into `proxy_guard_native.so`. Both license texts are installed in `/usr/share/proxy-guard/LICENSES/UPSTREAM/`.
+
+- [libcurl 8.23.0 · curl](LICENSES/UPSTREAM/curl-COPYING.txt) — Copyright (c) 1996 - 2026, Daniel Stenberg, <daniel@haxx.se>, and many contributors.
+- [OpenSSL 3.5.10 · Apache-2.0](LICENSES/UPSTREAM/OpenSSL-LICENSE.txt) — Copyright (c) 1998-2026 The OpenSSL Project Authors. Copyright (c) 1995-1998 Eric A. Young, Tim J. Hudson. All rights reserved.
+
 ## OpenWrt runtime components / OpenWrt 运行依赖
 
 These components are supplied by the target firmware/package feeds, not copied into this application package:
@@ -47,7 +54,7 @@ These components are supplied by the target firmware/package feeds, not copied i
 | procd, netifd, BusyBox | Supervision, interface events and shell utilities | GPL-2.0 as declared in the checked recipes; inspect per-file notices |
 | firewall4 | Fixed firewall loading and reconciliation | ISC in the checked recipe |
 | nftables / Linux Netfilter | Packet filtering and connection tracking | Separate upstream programs/kernel components; retain their own GPL and per-file notices if redistributed |
-| curl and the firmware CA bundle | SOCKS/HTTPS checks | Separate system packages; curl's own license and the CA bundle's applicable upstream terms |
+| `ca-bundle` | Trusted CA certificates for HTTPS checks | The certificate bundle retains its upstream terms |
 | Ruby/YAML facilities, when used by the OpenClash adapter | Safe parsing of an existing client configuration | Supplied by the target firmware; installed-version and incorporated-library licenses apply |
 
 Recipe metadata is not a substitute for a file-level license declaration. In particular, the UCI package-level LGPL declaration does not erase the GPL-v2 header on the Lua binding. Calling external commands and importing an in-process binding are different integration mechanisms. This document records the distinction and does not declare a blanket GPL linking exception or grant permission on behalf of upstream authors. Redistributors of combined runtimes or firmware must assess the actual versions, combination and applicable exceptions.

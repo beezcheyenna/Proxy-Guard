@@ -100,7 +100,7 @@ static size_t collect_header(char *bytes, size_t size, size_t count, void *data)
 }
 
 static CURLcode configure(struct transfer *t, struct pg_proxy *proxy,
-                          struct curl_slist *headers, long timeout_ms)
+                          struct curl_slist *headers, bool official, long timeout_ms)
 {
     CURL *easy = t->easy = curl_easy_init();
     if (!easy)
@@ -137,8 +137,15 @@ static CURLcode configure(struct transfer *t, struct pg_proxy *proxy,
     SET(FOLLOWLOCATION, 0L);
     SET(SSL_VERIFYPEER, 1L);
     SET(SSL_VERIFYHOST, 2L);
-    SET(SSLVERSION, (long)CURL_SSLVERSION_TLSv1_2 |
-                    (headers ? (long)CURL_SSLVERSION_MAX_TLSv1_3 : 0L));
+    if (official) {
+        /* Require a fresh hybrid key exchange for every PGHB request. */
+        SET(SSLVERSION, (long)CURL_SSLVERSION_TLSv1_3 |
+                        (long)CURL_SSLVERSION_MAX_TLSv1_3);
+        SET(SSL_EC_CURVES, "X25519MLKEM768");
+        SET(SSL_SESSIONID_CACHE, 0L);
+    } else {
+        SET(SSLVERSION, (long)CURL_SSLVERSION_TLSv1_2);
+    }
     SET(CAINFO, ca);
     if (headers)
         SET(HTTPHEADER, headers);
@@ -229,7 +236,7 @@ static void run_batch(struct transfer *req, int n, struct pg_proxy *proxy,
         if (t->rc == CURLE_URL_MALFORMAT)
             continue;
         int timeout = remaining_ms(deadline);
-        t->rc = timeout ? configure(t, proxy, headers, timeout) : CURLE_OPERATION_TIMEDOUT;
+        t->rc = timeout ? configure(t, proxy, headers, official, timeout) : CURLE_OPERATION_TIMEDOUT;
         if (t->rc == CURLE_OK) {
             t->started = pg_net_now();
             t->added = t->started >= 0 && curl_multi_add_handle(multi, t->easy) == CURLM_OK;

@@ -4,7 +4,7 @@
 
 <a id="local-api"></a>
 
-LAN API を使うと、プログラムから状態の取得、診断、一時遮断とその取り消しができます。LuCI だけを使う場合は無効のままで構いません。
+LAN 制御 API で状態の取得と診断ができます。一時遮断の開始と解除には保護モードも必要です。LuCI だけを使う場合は API を無効のままにしてください。
 
 **ベース URL**  `https://router.example/cgi-bin/proxy-guard-api`
 
@@ -17,9 +17,11 @@ LAN API を使うと、プログラムから状態の取得、診断、一時遮
 
 ## ルーターへの接続
 
-LuCI の「LAN 制御 API」で API を有効にし、「保存して適用」を選びます。確認が表示されたら設定を確定し、同じタブの **API UUID** をコピーします。各リクエストに `Authorization: Bearer YOUR_UUID` を付けます。
+LuCI の「LAN 制御 API」タブで「LAN 制御 API を有効にする」にチェックを入れ、「保存して適用」を選びます。確認画面が表示されたら設定を確定してください。「API UUID」の横にある「UUID をコピー」を選び、各リクエストに `Authorization: Bearer YOUR_UUID` を付けます。
 
-LuCI の「UUID を再発行」を選ぶか、API を再度有効にするか、API が有効な状態でルーターを再起動すると、UUID が変わります。旧 UUID はすぐに無効になるため、呼び出し元の設定を更新してください。既存の一時遮断は元の期限まで有効で、新しい UUID で取り消せます。
+UUID を変更するには、LuCI で「UUID を再発行」を選び、確認画面で再発行を確定します。旧 UUID はすぐに無効になります。実行中の一時遮断の期限は変わりません。新しい UUID で期限前に取り消すこともできます。
+
+API を無効にして設定を適用すると、UUID は直ちに無効になり、設定を元に戻しても復元できません。API を再び有効にしたときや、API が有効な状態でルーターを再起動したときも、新しい UUID が生成されます。UUID が変わるたびに、API を使うすべてのアプリの設定を更新してください。
 
 API の呼び出しに LuCI へのログインは不要です。認証と送信元の確認を通過した応答と管理者向けの LuCI イベントログには UUID が含まれます。共有前に **UUID を伏せてください**。
 
@@ -87,12 +89,14 @@ HTTP 200
 | --- | --- | --- |
 | `blocked` | `true` | 保護対象の通信を遮断中。 |
 | `allowing` | `false` | 保護対象の通信を許可中。 |
-| `off` | `false` または省略 | 監視のみの場合など、保護が無効。 |
+| `off` | `false` または省略 | 「監視のみ」など、遮断が無効な状態です。 |
 | `missing` | 省略 | 保護モードに必要なルールがない。 |
 | `unknown` | 省略 | ファイアウォールの状態を取得できない。 |
 | `unverified` | 省略 | ルールや動作状態の整合性を確認できていない。 |
 
 保護が有効で通信が許可されていることを示すのは `allowing` だけです。`blocked` が省略されていても通信許可とは判断できません。`enforcement` が `blocked` の場合、`block_reasons` に複数の理由が入ることがあります。
+
+`public_observation` がある場合は直近の PGHB 検査結果を示します。この中の `stale` はその結果の有効期限に関する情報です。現在の通信許可は `enforcement` で確認してください。
 
 | `block_reasons` | 意味 |
 | --- | --- |
@@ -111,7 +115,9 @@ HTTP 200
 
 ### 診断を実行する
 
-`GET /diagnostics` はローカル SOCKS を経由して検査を実行し、同じリクエストの応答に結果を返します。「API 更新先」は既定で PGHB `/` です。例の詳細ヘッダーを取得するには、先に `/f` を選んで適用してください。 [PGHB の応答仕様](PGHB.ja.md)
+`GET /diagnostics` はローカルの SOCKS プロキシ経由で検査を行い、その応答に結果を含めます。既定の接続先は PGHB の `/` です。例にある詳細ヘッダーを取得するには、「API 診断で使用する公式の接続先」で「詳細診断」（`/f`）を選び、「保存して適用」をクリックします。確認画面が出たら、設定を確定してから API を呼び出してください。この設定は API 経由の診断にのみ適用されます。 [PGHB の応答仕様](PGHB.ja.md)
+
+API 診断の最短間隔は既定で 60 秒です。`429 diagnostic_cooldown` が返されたら、`Retry-After` で指定された秒数だけ待ってください。
 
 ```sh
 curl -H 'Authorization: Bearer YOUR_UUID' 'https://router.example/cgi-bin/proxy-guard-api/diagnostics'
@@ -130,6 +136,12 @@ HTTP 200
     "http_code": 200,
     "curl_code": 0,
     "milliseconds": 117,
+    "received_http_status": 200,
+    "timings": {
+      "proxy_tcp_ms": 1,
+      "tls_ready_ms": 85,
+      "first_http_byte_ms": 116
+    },
     "nonce_verified": true,
     "headers": [
       {
@@ -149,13 +161,15 @@ HTTP 200
 }
 ```
 
+`milliseconds` は診断全体の所要時間です。`timings` の各値はリクエスト開始から、プロキシへの TCP 接続完了（`proxy_tcp_ms`）、TLS ハンドシェイク完了（`tls_ready_ms`）、HTTP 応答の先頭バイト受信（`first_http_byte_ms`）までの累積ミリ秒です。合算する必要はありません。
+
 `diagnostics.headers` は `X-PGHB-*` の名前と値を応答の順序で返します。値は文字列です。`X-PGHB-IP` または `X-PGHB-Nonce` が重複すると検証に失敗します。その他の重複ヘッダーは別の項目として返せます。UTF-8 以外の値には `"encoding":"base64"` が付きます。`checked_at` は Unix 時刻（秒）です。
 
 <a id="api-block"></a>
 
 ### 一時遮断を開始する
 
-`POST /block` は保護モードが有効な状態で、設定した保護範囲を遮断します。既定は 300 秒、初期上限は 3600 秒です。`seconds` の省略または `0` で設定済みの既定値を使います。`request_id` の省略時はルーターが ID を生成します。指定する場合は英数字、ハイフン、アンダースコアの 8〜64 文字を使います。有効な ID を同じ時間で再送しても期限は変わりません。時間が異なると `409 request_conflict` になります。
+`POST /block` は設定した保護範囲のインターネット通信を一時的に遮断します。LAN 制御 API を有効にし、Proxy Guard サービスを「保護モード」で実行してください。既定は 300 秒、初期上限は 3600 秒です。`seconds` の省略または `0` で設定済みの既定値を使います。`request_id` の省略時はルーターが ID を生成します。指定する場合は英数字、ハイフン、アンダースコアの 8〜64 文字を使います。有効な ID を同じ時間で再送しても期限は変わりません。時間が異なると `409 request_conflict` になります。
 
 ```sh
 curl -H 'Authorization: Bearer YOUR_UUID' \

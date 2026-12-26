@@ -4,7 +4,32 @@
 
 [Home](../README.md) · [User guide](USER-GUIDE.md)
 
+## 2.0.1
+
+### r2
+
+- Official PGHB heartbeats, exit IPv4 checks that use PGHB, and detailed diagnostics now require TLS 1.3 with `X25519MLKEM768`. There is no fallback. [Check your settings after upgrading](USAGE.md#upgrade).
+- Third-party HTTPS checks and exit IP lookups still support TLS 1.2 or later. The new requirement does not affect forwarded traffic or connections to the router’s API.
+- The LuCI overview shows whether Internet access is blocked and what must happen before access resumes. Retrying exit IPv4 verification no longer displays a first-check message.
+- The setup wizard explains when settings take effect or roll back. It no longer reports a schedule as saved before you apply it.
+- The proxy test dialog distinguishes unsaved settings from active ones. If you enter `hb.pghb.app/f` as a routine check target in raw UCI, the error points to the official diagnostics on the overview page.
+- LuCI warns about sensitive values in UCI downloads and asks for confirmation before replacing the API UUID or clearing logs and recovery history.
+- API diagnostic options fit narrow screens, checkboxes have accessible names, and time ranges in Persian logs match the order shown on the overview.
+
+### r1
+
+- HTTPS checks now use the bundled libcurl 8.23.0 and OpenSSL 3.5.10, so they no longer depend on the versions installed by the firmware.
+- The router still needs `ca-bundle` to verify certificates. Update Proxy Guard to receive fixes for the bundled libraries.
+
 ## 2.0.0
+
+### r10
+
+- Toolbar buttons wrap on smaller screens so the last action stays visible.
+
+### r9
+
+- Keyboard navigation skips hidden settings, preventing accidental changes to the connection check method.
 
 ### r8
 

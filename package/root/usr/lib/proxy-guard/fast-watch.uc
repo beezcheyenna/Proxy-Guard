@@ -27,20 +27,22 @@ function write(path,value) {
 }
 function event(s, c) {
     if (!s.notice) return;
+    let monitor = c.mode == 'monitor';
     let messages = {
         boot_wait: '开机保护等待代理客户端已配置的服务运行',
         boot_ready: '代理客户端已配置的服务均已运行，开始开机保护等待',
-        blocked: s.cause == 'services' ? '代理客户端的必需服务中断或重启，已触发快速保护' :
-            s.cause == 'log' ? '代理客户端日志显示服务或规则正在变更，已阻断并等待恢复' :
+        blocked: s.cause == 'services' ? '代理客户端所需的服务中断或重启，等待恢复' :
+            s.cause == 'log' ? (monitor ? '代理客户端的服务或规则正在变更，等待恢复' :
+                '代理客户端日志显示服务或规则正在变更，已阻断并等待恢复') :
             s.cause == 'watchdog' ? '快速检查进程曾中断，重新确认稳定状态' :
             s.cause == 'worker' ? '网络检测状态已过期，重新等待并确认稳定状态' : '检测到服务或代理中断，重新等待并确认稳定状态',
-        sensitive: '快速保护等待结束，开始敏感检测',
+        sensitive: '等待结束，开始验证代理是否恢复',
         log_ready: s.log_watch && s.log_watch.verifying ? '代理日志存在缺口，已核验本机服务、监听和转发规则，开始联网复核' :
             '代理客户端本轮运行完成且已配置服务正常，直接验证恢复，不叠加故障等待',
-        restored: '代理验证通过，进入敏感观察',
-        schedule_sensitive: '定时保护结束，直接进入敏感观察',
-        permit_expired: '健康许可已过期，外网已阻断，重新确认代理状态',
-        normal: '快速保护观察结束，已恢复日常检测频率'
+        restored: c.stable_enabled ? '代理验证通过，开始加强监测' : '代理检测正常',
+        schedule_sensitive: c.stable_enabled ? '定时断网结束，开始加强监测' : '定时断网结束',
+        permit_expired: monitor ? '正在重新验证代理连接' : '放行已到期，验证代理期间阻断外网',
+        normal: c.stable_enabled ? '加强监测结束，恢复常规检测' : '恢复常规检测'
     };
     let message = messages[s.notice];
     let source = s.notice == 'blocked' && s.cause == 'log' && s.log_watch;
@@ -54,7 +56,7 @@ function event(s, c) {
             message += sprintf(' [%04d-%02d-%02d %02d:%02d:%02d]',d.year,d.mon,d.mday,d.hour,d.min,d.sec);
         }
     }
-    if (c.mode == 'monitor') message += '（仅监测，未阻断）';
+    if (monitor) message += '（仅监测，未阻断）';
     let warning=run+'/log-warning-fast-events.json';
     let level=(s.notice=='blocked' || s.notice=='permit_expired') && c.mode=='guard' ? 'error' : 'info';
     let uptime=uptime_ms()/1000;

@@ -4,6 +4,12 @@
 
 Build Proxy Guard with the SDK for your target firmware, or use the standalone IPK builder for an opkg system.
 
+The build host needs GNU Make, Bash, Perl, CMake and Ninja. Use the SDK’s GCC toolchain with link-time optimization (LTO). The SDK downloads `openssl-3.5.10.tar.gz` and `curl-8.23.0.tar.xz` and checks their pinned SHA-256 hashes. For an offline build, put both archives in the SDK download cache in advance.
+
+The SDK sets `PG_CROSS` and `PG_DL_DIR` automatically. When invoking `package/src/Makefile` directly, use the same SDK environment, pass the target compiler prefix (including the trailing hyphen) as `PG_CROSS` and the absolute path to the download cache as `PG_DL_DIR`.
+
+The SDK links OpenSSL and libcurl statically into `proxy_guard_native.so`. The router still needs `ca-bundle` for trusted certificates. To apply fixes to either embedded library, update its version, hash and license records, then rebuild and upgrade Proxy Guard. Updating the system libraries alone leaves the embedded copies unchanged.
+
 The source includes compiled translations. Run the translation command only after editing a catalog. For a standalone IPK, point `--native` at the directory containing the three binaries built with the target SDK.
 
 `proxy-guard-core` · `proxy_guard_native.so` · `proxy_guard_observe.so`

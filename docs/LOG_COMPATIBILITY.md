@@ -2,7 +2,7 @@
 
 [English](LOG_COMPATIBILITY.md) · [简体中文](LOG_COMPATIBILITY.zh-CN.md) · [日本語](LOG_COMPATIBILITY.ja.md) · [Русский](LOG_COMPATIBILITY.ru.md) · [فارسی](LOG_COMPATIBILITY.fa.md)
 
-Log monitoring uses messages from the selected proxy client. It requires service monitoring and can trigger protection independently of HTTPS. The LuCI display language has no effect on log recognition.
+Log monitoring requires client service monitoring. It reads the client’s own log regardless of the LuCI language. Only protection mode can block access in response to log events.
 
 ## Triggers and recovery
 
@@ -10,7 +10,7 @@ A restart, stop, failed startup or replacement of forwarding rules can trigger a
 
 After a restart, check for a completion message from that restart. Access also requires the relevant services to be ready and the proxy to pass fresh checks. A rules-loaded message alone is insufficient.
 
-**If the plugin detects a gap in the log**, it can resume connectivity checks without a completion message after verifying the services, the SOCKS listener and the forwarding rules. The gap itself never releases a block. Check the overview for any remaining block reasons.
+**If the plugin detects a gap in the log**, it can resume connectivity checks without a completion message after verifying the services, the SOCKS listener and the forwarding rules. The gap itself never releases a block. If access is still blocked, see **Current status** and **What is needed to restore access** on the overview.
 
 [Troubleshooting and recovery](RECOVERY.md) · [Test matrix](TEST-MATRIX.md)
 

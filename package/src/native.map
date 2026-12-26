@@ -1,0 +1,4 @@
+{
+    global: pg_*; luaopen_proxy_guard_native; _init; _fini;
+    local: *;
+};

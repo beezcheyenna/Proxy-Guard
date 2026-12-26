@@ -1564,7 +1564,7 @@ function M.tick(force)
     if heartbeat then exit_check,exit_ok=heartbeat.exit_check or {enabled=c.exit_check},true
     else
         exit_check,exit_ok=ext.exit_result(c,exit_response)
-        if official and ext.record_public(c,stamp,official,generation) then event(c,'warning','tls_fallback',ext.tls_fallback_message) end
+        if official then ext.record_public(c,stamp,official,generation) end
     end
     local fallback_changed=(s.exit_check and s.exit_check.via)~=exit_check.via
     local exit_changed=s.exit_check and (s.exit_check.outcome~=exit_check.outcome or s.exit_check.reason~=exit_check.reason)

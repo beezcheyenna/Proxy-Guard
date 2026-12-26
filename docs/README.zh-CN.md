@@ -4,7 +4,7 @@
 
 **代理故障时，阻止受保护设备意外直连。**
 
-Proxy Guard 是一款适用于 OpenWrt 和 iStoreOS 的代理断网保护插件（Kill Switch），通过 LuCI 管理。
+Proxy Guard 是适用于 OpenWrt、ImmortalWrt 和 iStoreOS 的 LuCI 代理断网保护插件（Kill Switch）。
 
 代理正常时，流量按代理客户端原有规则分流。在保护模式下，确认代理故障后，Proxy Guard 会双向阻断所选地址的外网流量，**包括原本按规则直连的流量**。局域网、DNS 和管理访问按配置保留。
 
@@ -16,15 +16,19 @@ Proxy Guard 是一款适用于 OpenWrt 和 iStoreOS 的代理断网保护插件�
 
 <a id="guide-editions"></a>
 
-## 2.0.0 版本
+## 2.0.1 版本
 
-此版本的安装包分为 IPK（`2.0.0-8`）和 APK（`2.0.0-r8`），分别用于 opkg 和 apk 固件。 [GitHub 发行页](https://github.com/beezcheyenna/Proxy-Guard/releases) · [更新日志](CHANGELOG.zh-CN.md)
+opkg 固件使用 IPK（`2.0.1-2`），apk 固件使用 APK（`2.0.1-r2`）。
+
+[GitHub 发行页](https://github.com/beezcheyenna/Proxy-Guard/releases) · [更新日志](CHANGELOG.zh-CN.md) · [升级说明](USAGE.zh-CN.md#upgrade)
 
 <a id="guide-setup"></a>
 
 ## 安装与首次设置
 
-首次安装默认关闭保护。在 LuCI 打开「服务 → 代理连接保护」，先用「仅监测」核对范围，再切换到「保护」。自检通过后须在 30 秒内确认，否则配置自动回退。
+Proxy Guard 默认关闭。在 LuCI 打开「代理连接保护」，勾选「启用 Proxy Guard」。先用「仅监测」核对设备范围和代理连接，再切换到「保护模式」。
+
+启用状态下点击「保存并应用」，自检通过后有 30 秒时间核对联网情况并点击「保留新配置」。超时会自动回退。关闭 Proxy Guard 并应用时无需确认。
 
 [检查保护是否生效](GUIDED-SETUP.zh-CN.md#verify)
 
@@ -32,10 +36,10 @@ Proxy Guard 是一款适用于 OpenWrt 和 iStoreOS 的代理断网保护插件�
 
 - **代理保护。** 可在开机时、指定时段或确认代理故障后阻断外网。
 - **连接检测。** 默认使用官方 HTTPS，可切换到第三方 HTTPS，并按需校验出口 IPv4。
-- **状态与恢复。** 查看当前阻断原因和事件日志，也可测试当前代理设置。
-- **内网控制 API。** 查询状态、运行诊断，以及发起或撤回限时断网。 [API 使用说明](API.zh-CN.md)
+- **状态与恢复。** 查看阻断原因和事件日志。应用新配置前，可以先测试表单中的代理设置。
+- **内网控制 API。** 可查询状态、运行诊断。保护模式下还可发起或撤回限时断网。 [API 使用说明](API.zh-CN.md)
 
-<a href="images/luci-overview.png"><img src="images/luci-overview.png" alt="LuCI 总览整页，包含上网状态、基本设置、日志和底部的保存并应用" width="640"></a>
+<a href="images/luci-overview.png"><img src="images/luci-overview.png" alt="LuCI 中的 Proxy Guard 概览，显示外网访问状态、基本设置和事件日志" width="640"></a>
 
 <a id="guide-requirements"></a>
 <a id="guide-scope"></a>

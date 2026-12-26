@@ -4,6 +4,12 @@
 
 対象ファームウェアに合う SDK で Proxy Guard をビルドします。opkg を使用する環境では、独立した IPK ビルドツールも使用できます。
 
+ビルドホストには GNU Make、Bash、Perl、CMake、Ninja が必要です。リンク時最適化（LTO）に対応した SDK の GCC ツールチェーンを使います。SDK は `openssl-3.5.10.tar.gz` と `curl-8.23.0.tar.xz` をダウンロードし、指定の SHA-256 値と照合します。オフラインでビルドする場合は、事前に両方を SDK のダウンロードキャッシュに置いてください。
+
+SDK は `PG_CROSS` と `PG_DL_DIR` を自動設定します。`package/src/Makefile` を直接呼び出す場合は、同じ SDK 環境で `PG_CROSS` にターゲットのクロスコンパイラの接頭辞（末尾のハイフンを含む）を、`PG_DL_DIR` にダウンロードキャッシュの絶対パスを指定してください。
+
+SDK は OpenSSL と libcurl を `proxy_guard_native.so` に静的にリンクします。ルーターには引き続き信頼済み証明書を提供する `ca-bundle` が必要です。システムライブラリを更新しても内蔵ライブラリは更新されません。上流の修正を反映するには、対象のバージョン、ハッシュ値、ライセンス情報を更新し、Proxy Guard を再ビルドしてアップグレードしてください。
+
 翻訳はコンパイル済みです。翻訳を変更した場合のみ翻訳コマンドを実行します。IPK を個別に作る場合、`--native` には対象の SDK でビルドした 3 つのバイナリを含むディレクトリを指定します。
 
 `proxy-guard-core` · `proxy_guard_native.so` · `proxy_guard_observe.so`

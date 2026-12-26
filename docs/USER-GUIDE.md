@@ -18,21 +18,25 @@
 
 ## Protection modes
 
-Turn on **Enable protection** to run the plugin. The mode determines whether it may block traffic. The wizard’s **Enable after Save & Apply** checkbox controls the same switch.
+In **General settings**, select **Enable Proxy Guard** and choose an **Operating mode**. The wizard uses the same switch and lets you choose a **Preset**.
 
-- **Monitor only** records problems and leaves Internet access available.
-- **Protect: block Internet traffic in both directions on failure** — Block Internet traffic for the selected addresses after a confirmed failure. Access returns when recovery checks pass and all other blocks have cleared.
+- **Monitor only** logs problems without blocking Internet access.
+- **Protect Internet access** blocks Internet traffic in both directions for the selected addresses on confirmed failure. Access resumes when recovery checks pass and all other blocks clear.
+
+Select **Save & Apply**. If prompted, check whether the current access status is what you expect. Verified rules can still block access. Select **Keep new settings** only if the result is correct. Otherwise select **Restore previous settings now** or let the countdown expire.
+
+Before replacing the form, copy any unsaved edits you want to keep. Select **Reload last confirmed settings**, then **Load into form**. The running settings stay unchanged until you select **Save & Apply**.
 
 <a id="startup"></a>
 
 ## Startup, schedules and monitoring
 
-In Protect mode, Internet access starts blocked until the proxy passes its checks.
+In protection mode, both startup options block Internet access for protected devices until the proxy passes verification.
 
-- **Default startup wait.** Checks start once the router has been up for 150 seconds by default. Restarting Proxy Guard does not restart this timer.
-- **Boot protection.** The startup preset enables client service monitoring. Proxy Guard waits for the configured services to start, then applies the selected delay and checks for stable connectivity. This replaces the fixed wait.
+- **Start checks this many seconds after boot** sets a fixed delay. By default, checks begin 150 seconds after the router boots. Restarting Proxy Guard does not restart this timer.
+- **Protect and wait for the proxy** in the wizard turns on **Monitor proxy client services** and **Enable boot protection**. Proxy Guard waits for all required services to start, then waits for the configured recovery delay if enabled and checks the proxy. This replaces the fixed delay.
 
-**Scheduled protection** can block access every day or on selected weekdays. The schedule uses a fixed UTC offset, initially UTC+00:00. A schedule only takes effect with the main switch on in Protect mode. Check the UTC offset before setting local times.
+Under **Scheduled Internet blocking**, select **Enable scheduled Internet blocking** and choose every day or specific weekdays. With Proxy Guard on in protection mode, the schedule blocks Internet access even when the proxy works. **Monitor only** leaves scheduled blocks inactive. Check the fixed UTC offset (default UTC+00:00) before entering local times. An overnight block belongs to its start day.
 
 Service and log monitoring can trigger recovery checks when the client restarts. The watchdog monitors Proxy Guard itself.
 
@@ -40,30 +44,40 @@ Service and log monitoring can trigger recovery checks when the client restarts.
 
 ## Port settings
 
-Enable **Monitor proxy client services**, then **Use detected client listener ports**. For manual entry, turn off automatic port selection.
+Under **Failure protection and recovery**, turn on **Monitor proxy client services**, then **Detect proxy and DNS ports automatically**. The detected SOCKS5 port takes priority. Detected proxy and DNS ports are added to the manual lists. For manual settings only, turn off automatic detection.
 
 | Setting | Which port to use |
 | --- | --- |
-| **Local SOCKS port** | Use the client’s local SOCKS5 port on `127.0.0.1`. Probes never fall back to a direct connection. |
-| **Local proxy ingress ports** | Router ports devices use to reach the proxy directly. During a block, Proxy Guard blocks these ports too. |
-| **DNS redirect destination ports** | Use the actual DNS redirect destination, usually `53`. Only redirects to local or allowed LAN DNS are exempt. Keep these ports separate from proxy ingress. |
+| **SOCKS5 port for checks** | Use the client’s local SOCKS5 port on `127.0.0.1` (default `1070`). Probes never fall back to a direct connection. |
+| **Local proxy ports to block** | Router ports devices use to reach the proxy directly. During a block, Proxy Guard blocks these ports too. |
+| **Redirected DNS ports** | Use the actual DNS redirect destination, usually `53`. Only redirects to local or allowed LAN DNS are exempt. Keep these ports separate from proxy ingress. |
 | **UDP check target port** | Remote port for the optional DNS probe via SOCKS5 UDP. The result covers this target only. Failure counts against the check round. |
 
 <a id="advanced-settings"></a>
 
-## Test current proxy
+<a id="test-current-proxy"></a>
 
-In LuCI, Test current proxy uses the unsaved form settings through SOCKS. It reports the result, latency and available exit IPv4. Only Save & Apply changes configuration and enforcement.
+## Test proxy settings in this form
 
-Under **Configuration and diagnostics**, open **Test current proxy**, then click **Run detailed diagnostics**. This action uses the applied proxy settings to send one `/f` request through local SOCKS and display the `X-PGHB-*` response headers. [PGHB heartbeat and diagnostics](PGHB.md)
+In LuCI, open **Configuration and diagnostics**.
 
-**A passing “Test current proxy” result confirms the test traffic only.** A schedule, API request or separate failed health check can still keep protection blocking.
+1. Select **Check current settings** to check the form and local environment without saving or connecting to the Internet. To include firewall checks, select **Protect Internet access** in the form first. You can leave the change unapplied.
+2. Select **Test proxy settings in this form** to test HTTPS through SOCKS with the form values, including unsaved edits. The result shows connectivity, elapsed time and, if enabled, exit IPv4 verification. This test skips UDP and leaves protection unchanged.
+3. In the test dialog, select **Run official HTTPS diagnostics** to send one request to PGHB `/f` through local SOCKS and display the `X-PGHB-*` response headers. This uses the **applied** proxy settings, even if routine checks use third-party sites. [PGHB heartbeat and diagnostics](PGHB.md)
+
+Each HTTPS time includes the connection to the local SOCKS proxy, TLS negotiation and the HTTP exchange. It measures the full request, so it can exceed the network round-trip time.
+
+**A successful manual test does not lift a block.** Check **Internet access status** on the overview.
+
+To share a report, choose **View sanitized diagnostic report** and review it before sharing. In **Raw UCI configuration**, **Download editor contents** includes unsaved edits and any secrets you typed. Hidden values remain placeholders, so the file may be incomplete for recovery.
 
 | Setting | What it controls |
 | --- | --- |
-| Connection check mode | Uses the fixed official HTTPS heartbeat by default or the configured third-party HTTPS targets. Both use local SOCKS. |
-| Exit IPv4 verification and source | Off by default. When enabled, the official PGHB response supplies the address by default, even with third-party HTTPS checks selected. A third-party IP lookup uses its backup only after the primary times out. |
-| Detailed diagnostics | An on-demand request to PGHB `/f` from LuCI. The local API diagnostics endpoint uses PGHB `/` by default and can be set to `/f`. |
+| Connection check method | Uses the fixed official HTTPS heartbeat by default or the configured third-party HTTPS targets. Both use local SOCKS. |
+| Verify proxy exit IPv4 | Off by default. **Exit IPv4 lookup method** defaults to official PGHB even with third-party HTTPS checks. A third-party lookup uses its backup only when the primary times out. |
+| Official endpoint for API diagnostics | The API defaults to **Standard heartbeat** (`/`). Choose **Detailed diagnostics** for `/f`. Manual diagnostics in LuCI always use `/f`. |
+
+If you use PGHB, **test the official heartbeat through the selected proxy in Monitor only mode before switching to protection mode**. It requires TLS 1.3 with `X25519MLKEM768`, even when you use PGHB only to verify the exit IPv4. A failed negotiation during monitoring counts as a failed check. In protection mode, reaching the failure threshold can block Internet access.
 
 <a id="https-targets"></a>
 
@@ -76,20 +90,22 @@ https://www.gstatic.com/generate_204|204
 https://connectivity-check.ubuntu.com/|204
 ```
 
-An ordinary third-party round needs at least one successful target by default. Sensitive rounds require every configured target to pass.
+By default, one successful target is enough for a routine round. All targets must pass during enhanced monitoring and recovery checks around the end of a scheduled block.
 
 <a id="guide-options"></a>
 
 ## Detection and recovery settings
 
-By default, Proxy Guard checks HTTPS through local SOCKS. To test UDP separately, enable the UDP path check. A failed UDP probe fails the round. Blocking IPv6 traffic does not verify the proxy’s IPv6 exit.
+The HTTPS tests in **Connection checks** use local SOCKS. For UDP, go to **Failure protection and recovery**, select **Verify UDP through the proxy** and enter the IPv4 address of a DNS server that responds through the proxy. A failed UDP check fails the round. A skipped check provides no UDP result. Blocking IPv6 traffic does not verify the proxy’s IPv6 exit.
 
-In Protect mode, consecutive failed rounds trigger a block at the configured threshold. Service or log events and access permit expiry can interrupt access sooner. The check interval alone does not determine the delay.
+In protection mode, the configured failure threshold applies to routine checks. During enhanced monitoring, a confirmed failure can block access immediately. Service or log events and permit expiry can also interrupt access sooner. The check interval alone does not determine how quickly access is blocked.
+
+In protection mode, an exit IPv4 mismatch immediately blocks access if verification is on. Check **Expected proxy exit IPv4** when you change servers. Access resumes only after a match and once all other blocks clear.
 
 | Stage | Can the device go online? |
 | --- | --- |
-| Sensitive checks | Access stays blocked while the plugin checks that the service and proxy have recovered. |
-| Enhanced monitoring after recovery | Access is open. Checks can run more often. A new confirmed failure triggers another block. |
+| Recovery verification | Access stays blocked while the plugin checks that the service and proxy have recovered. |
+| Enhanced monitoring once access resumes | Access is open. Checks can run more often. A new confirmed failure triggers another block. |
 
 <details>
 <summary>Advanced settings and retry rules</summary>
@@ -98,9 +114,9 @@ In Protect mode, consecutive failed rounds trigger a block at the configured thr
 | --- | --- | --- | --- |
 | Interval | 3 s | 10 s | Wait after a request or round. |
 | Timeout | 2 s | 4 s per target | Maximum wait for a response. |
-| Consecutive failures | 2 requests | 3 rounds | Threshold for blocking. |
+| Consecutive failures | 2 requests | 3 rounds | Threshold for routine checks. |
 | Consecutive successes | 2 requests | 2 rounds | Threshold for recovery. |
-| Sensitive check interval | 1 s | 1 s | Used during sensitive checking and observation when client monitoring is enabled. |
+| Check interval during enhanced monitoring (seconds) | 1 s | 1 s | Used during recovery verification and enhanced monitoring when client service monitoring is enabled. |
 
 Changing only the check interval updates the running monitor. Existing access permits keep their expiry. Changing the local SOCKS connection, expected exit IPv4, or protected scope triggers fresh verification.
 
@@ -114,21 +130,19 @@ When both third-party text-IP lookups time out, the lookup alone does not trigge
 
 ## Blocking and recovery
 
-An **access permit** lets the firewall pass protected traffic for a limited time. Even after a successful check, wait until the overview shows that access is allowed.
+An **access permit** lets the firewall pass protected traffic for a limited time. After a successful check, look for **Internet access allowed** on the overview, then try connecting from a protected device.
 
-On the overview, **Waiting for a new access permit** means the proxy check passed but the firewall has yet to restore Internet access.
+**Waiting for a new access permit** means the firewall has yet to allow access. Check **Current status** and **What is needed to restore access**.
 
-The overview lists all active blocks. A failed check below the threshold can leave access open.
-
-If a scheduled block, an API block and a failed health check overlap, access resumes after all active reasons have cleared.
+See **Reasons for blocking Internet access** for active blocks. Scheduled blocks, timed API blocks and failures can overlap. Access resumes only when all causes clear.
 
 Before a scheduled block ends, the router checks the proxy through local SOCKS. If that result is still valid and all other block reasons have cleared, access can resume at the scheduled end.
 
-The local API uses a UUID displayed in LuCI. It is disabled by default. [Local API requests](API.md)
+The local API is disabled by default. Keep the **API UUID** private and hide it in logs and screenshots before sharing. [Local API requests](API.md)
 
-Open **Event log** to see recent checks and recovery history.
+Under **Event log**, open **Recent connectivity check details** or **Recovery history**.
 
-**Stopping the Proxy Guard service can leave its firewall rules blocking traffic.** To release the block, explicitly disable protection or follow the [recovery procedure](RECOVERY.md).
+**Stopping the Proxy Guard service can leave its firewall rules blocking traffic.** To remove these blocks, clear **Enable Proxy Guard** in **General settings** and select **Save & Apply**, or follow the [recovery procedure](RECOVERY.md).
 
 <a id="guarded-suspend"></a>
 

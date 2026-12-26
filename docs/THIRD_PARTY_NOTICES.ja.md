@@ -34,6 +34,13 @@ PassWall: Copyright (C) 2018-2020 L-WRT Team, Copyright (C) 2021-2025 xiaorouji,
 - https://github.com/nikkinikki-org/OpenWrt-nikki/tree/78e1a751d55ed0762811f054ee699049473da7b8
 - https://github.com/immortalwrt/homeproxy/tree/fadaa676104f59ff6ace480a780a258d846d0aec
 
+## 同梱の HTTPS ライブラリ
+
+IPK と APK に含まれる `proxy_guard_native.so` には、libcurl 8.23.0（curl ライセンス）と OpenSSL 3.5.10（Apache-2.0）が静的にリンクされています。両方のライセンス原文は `/usr/share/proxy-guard/LICENSES/UPSTREAM/` にインストールされます。
+
+- [libcurl 8.23.0 · curl](../LICENSES/UPSTREAM/curl-COPYING.txt) — Copyright (c) 1996 - 2026, Daniel Stenberg, <daniel@haxx.se>, and many contributors.
+- [OpenSSL 3.5.10 · Apache-2.0](../LICENSES/UPSTREAM/OpenSSL-LICENSE.txt) — Copyright (c) 1998-2026 The OpenSSL Project Authors. Copyright (c) 1995-1998 Eric A. Young, Tim J. Hudson. All rights reserved.
+
 ## OpenWrt のランタイム依存関係
 
 対象ファームウェアやフィードが提供します。ライセンスの根拠は確認した版・ファイルに基づきます。
@@ -50,7 +57,7 @@ PassWall: Copyright (C) 2018-2020 L-WRT Team, Copyright (C) 2021-2025 xiaorouji,
 | procd, netifd, BusyBox | 監視、インターフェースイベント、シェル | GPL-2.0 · レシピとファイル別表示 |
 | firewall4 | 規則の読み込みと調整 | ISC · 確認したレシピ |
 | nftables / Linux Netfilter | パケットフィルターと接続追跡 | GPL · 再配布時は上流通知を保持 |
-| curl / CA bundle | SOCKS/HTTPS 検査 | curl / CA · 各パッケージに従う |
+| `ca-bundle` | HTTPS 検査用の信頼済み CA 証明書 | 証明書パッケージの上流の条件に従う |
 | Ruby / YAML (OpenClash) | 既存設定の安全な解析 | 導入版・組込ライブラリーに従う |
 
 UCI のパッケージ単位 LGPL 表記と Lua バインディングの GPL v2 ヘッダーは区別します。外部コマンドとプロセス内読み込みは異なります。複合ランタイムやファームウェア配布は実際の版、結合方式、適用例外を確認します。

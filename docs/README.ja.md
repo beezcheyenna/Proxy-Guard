@@ -4,7 +4,7 @@
 
 **プロキシ障害時に、保護対象端末の意図しない直接接続を防ぎます。**
 
-Proxy Guard は OpenWrt と iStoreOS 向けの LuCI キルスイッチです。
+Proxy Guard は OpenWrt、ImmortalWrt、iStoreOS 向けの LuCI キルスイッチです。
 
 通常はプロキシクライアントの既存のルールに従って通信を振り分けます。保護モードでプロキシの障害を確認すると、**通常は直接接続する通信も含めて**、対象アドレスのインターネット通信を双方向に遮断します。LAN、DNS、管理用の通信は設定した例外に従って許可します。
 
@@ -16,15 +16,19 @@ Proxy Guard は OpenWrt と iStoreOS 向けの LuCI キルスイッチです。
 
 <a id="guide-editions"></a>
 
-## バージョン 2.0.0
+## バージョン 2.0.1
 
-このバージョンでは、opkg を使う機種には IPK（`2.0.0-8`）、apk を使う機種には APK（`2.0.0-r8`）を選びます。 [GitHub リリース](https://github.com/beezcheyenna/Proxy-Guard/releases) · [更新履歴](CHANGELOG.ja.md)
+opkg では IPK（`2.0.1-2`）、apk では APK（`2.0.1-r2`）を使用します。
+
+[GitHub リリース](https://github.com/beezcheyenna/Proxy-Guard/releases) · [更新履歴](CHANGELOG.ja.md) · [更新時の注意点](USAGE.ja.md#upgrade)
 
 <a id="guide-setup"></a>
 
 ## インストールと初期設定
 
-初期状態では保護は無効です。LuCI の「サービス → プロキシ接続保護」で「監視のみ」を選び、範囲を確認してから「保護」に切り替えます。自己診断後 30 秒以内に確定しないと以前の設定に戻ります。
+初期状態では無効です。LuCI の「プロキシ接続保護」で「Proxy Guard を有効にする」にチェックを入れます。まず「監視のみ」で対象端末とプロキシ接続を確認してから「保護モード」に切り替えます。
+
+有効にした状態で「保存して適用」を押します。自己診断に合格したら、30 秒以内に通信状態を確認して「新しい設定を維持」を押してください。期限を過ぎると元の設定に戻ります。無効にして適用する場合は確認不要です。
 
 [保護の動作確認](GUIDED-SETUP.ja.md#verify)
 
@@ -32,10 +36,10 @@ Proxy Guard は OpenWrt と iStoreOS 向けの LuCI キルスイッチです。
 
 - **プロキシ保護。** 起動時、指定時間帯、またはプロキシ障害を確認したときにインターネット接続を遮断します。
 - **接続確認。** 既定は公式 HTTPS です。外部サイトの HTTPS への切り替えと、出口 IPv4 の確認もできます。
-- **状態と復旧。** 遮断理由やイベントログを確認し、現在のプロキシ設定をテストできます。
-- **LAN 制御 API。** 状態の確認、診断の実行、時間を指定した遮断の開始と解除ができます。 [API の使い方](API.ja.md)
+- **状態と復旧。** 遮断理由やイベントログを確認できます。適用前にフォームのプロキシ設定をテストできます。
+- **LAN 制御 API。** 状態の確認と診断ができます。保護モードでは時間を指定した遮断の開始と解除もできます。 [API の使い方](API.ja.md)
 
-<a href="images/luci-overview-ja.png"><img src="images/luci-overview-ja.png" alt="接続状態、基本設定、ログ、保存ボタンを含む LuCI の概要全体" width="640"></a>
+<a href="images/luci-overview-ja.png"><img src="images/luci-overview-ja.png" alt="LuCI のプロキシ接続保護の概要。インターネットのアクセス状態、基本設定、イベントログを表示" width="640"></a>
 
 <a id="guide-requirements"></a>
 <a id="guide-scope"></a>

@@ -1,20 +1,20 @@
 {
   "inputs": {
-    "package/i18n/messages.tsv": "d8d7c6e189664caaedbba907bff2106829219f09bc1333a86dc61dfaa3340fd7",
-    "package/i18n/ru.json": "6ee98e5527d7893e93ae4ccdcd6c23df4f0936661733f3715ad8d05a8cddd4e2",
-    "package/i18n/fa.json": "6f1b531a691593ae32113a0e7ad66e1faccf098d8f6799a7ca3a73f728eb1ed0"
+    "package/i18n/messages.tsv": "25a6338450f566abd109809d0fb23a301b26cdda0d677ac7a871b93ec581360c",
+    "package/i18n/ru.json": "3255a7dcde2458cbf69bb3f33c1d126a58393c906c771497e135de7fb0721f75",
+    "package/i18n/fa.json": "56a2e6eb4232c3f718f4514a69d369720066b4350e93704a0c8bae2ae2651a15"
   },
   "files": {
-    "package/i18n/en.po": "3326fd59c0bb97ef1b55b520ecf915b31fc63798104b49556b3b42bc52ad37e3",
-    "package/root/usr/lib/lua/luci/i18n/proxy-guard.en.lmo": "1aeda47dd7bb277a3cb9acdb2785def96d6545c7cf910343402ca6e5db9d8847",
-    "package/i18n/zh-cn.po": "59c68f3b0ec169487f26cab319f61aac8e663edb5796baa4c711c8d8d9436dfb",
-    "package/root/usr/lib/lua/luci/i18n/proxy-guard.zh-cn.lmo": "118ebff3a91336df14fbed9c5642262ce98f86459a00be75c4bacd9c646edde5",
-    "package/i18n/ja.po": "93e3a20b9c69495e7287b2066bb35ec7dd757a4ac72c08055a2df5251e6d6042",
-    "package/root/usr/lib/lua/luci/i18n/proxy-guard.ja.lmo": "1d567f1c715cd4c2ad2381e23256c006267d22381353a6e631f1ef6483664e90",
-    "package/i18n/ru.po": "b678897ada2f35209d049f602277e07ff916ad3d7407b040a5ce0be889e370dc",
-    "package/root/usr/lib/lua/luci/i18n/proxy-guard.ru.lmo": "d79f6c6ba6d667600d69e8c05478022ce7ab817d26cbd450db3a5f46eb5f2a8d",
-    "package/i18n/fa.po": "ecefbd972815679b188dd65481af81c07fdfcde218e8ed32ae2d0f313de3c3ee",
-    "package/root/usr/lib/lua/luci/i18n/proxy-guard.fa.lmo": "2b6141cf268e475f1ffc060eee15e94700385566120a4bb390901f772aa96f2d",
-    "package/root/www/luci-static/resources/proxy_guard_i18n.js": "763214c9b3ec761924b4435af6347c4487b141890de4e4226c566da9ced3ccad"
+    "package/i18n/en.po": "c68f99f268de58a3cc5df866a31218188e2c41eeacc16a6d6947208742d09687",
+    "package/root/usr/lib/lua/luci/i18n/proxy-guard.en.lmo": "49e6ebd874e016633d2da7d84feb011c3dadf5960327ce085b7d6cfb8c0d13a7",
+    "package/i18n/zh-cn.po": "8ef0d8f1210309cac978012c45ca49b7eb4b83942e841e49b125968fa78c7073",
+    "package/root/usr/lib/lua/luci/i18n/proxy-guard.zh-cn.lmo": "6c8b421e2b8ea1b91f13065074ebc4403369457650cc777bfbefe877ed808c88",
+    "package/i18n/ja.po": "cbd604bdb82d389cf3314acbe58bb58f7f2853d8467308639988285a2a23413f",
+    "package/root/usr/lib/lua/luci/i18n/proxy-guard.ja.lmo": "863829402af5e3f13f0c46574a2e8ebf3588cea1f73a435993fb1b996571abe1",
+    "package/i18n/ru.po": "e8938da63ab136d1228decd1f36624c83582741fa76b960799e738a288d4c586",
+    "package/root/usr/lib/lua/luci/i18n/proxy-guard.ru.lmo": "60db97d56cba0e397e5f6b90b01c60694cb726b7c724d33a82783e7df8c77828",
+    "package/i18n/fa.po": "c0e52a5a2a24b62641770c7f9adda5eaed118371a11383a92d381d6401dc7bae",
+    "package/root/usr/lib/lua/luci/i18n/proxy-guard.fa.lmo": "ded456175909fe3f1fb0783ccff6513178612adabbcc6ddc3a7ec7881a828aeb",
+    "package/root/www/luci-static/resources/proxy_guard_i18n.js": "4705bf5d84bb4d1582dd8f3aa7d49ec84075a25c874733cd5436a1fc4917ad98"
   }
 }

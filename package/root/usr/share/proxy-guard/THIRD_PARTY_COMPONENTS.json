@@ -48,11 +48,36 @@
       "distribution": "Provided separately; no kernel/program binary bundled"
     },
     {
-      "name": "curl",
-      "role": "external SOCKS/HTTPS probe",
-      "license_declared": "curl license",
-      "evidence_url": "https://curl.se/docs/copyright.html",
-      "distribution": "Provided separately; not bundled"
+      "name": "libcurl",
+      "version": "8.23.0",
+      "role": "SOCKS and HTTPS client",
+      "license_declared": "curl",
+      "evidence_url": "https://curl.se/download/curl-8.23.0.tar.xz",
+      "license_file": "LICENSES/UPSTREAM/curl-COPYING.txt",
+      "checked_on": "2026-12-26",
+      "distribution": "Statically linked into proxy_guard_native.so in the IPK and APK",
+      "upstream_archive_provenance": [
+        {
+          "source": "https://curl.se/download/curl-8.23.0.tar.xz",
+          "archive_sha256": "8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5"
+        }
+      ]
+    },
+    {
+      "name": "OpenSSL",
+      "version": "3.5.10",
+      "role": "TLS and cryptography (libssl and libcrypto)",
+      "license_declared": "Apache-2.0",
+      "evidence_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+      "license_file": "LICENSES/UPSTREAM/OpenSSL-LICENSE.txt",
+      "checked_on": "2026-12-26",
+      "distribution": "Statically linked into proxy_guard_native.so in the IPK and APK",
+      "upstream_archive_provenance": [
+        {
+          "source": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+          "archive_sha256": "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
+        }
+      ]
     },
     {
       "name": "CA bundle",

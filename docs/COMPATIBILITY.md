@@ -20,7 +20,7 @@ Proxy Guard cannot confirm protection in the following cases.
 
 ## Check your proxy client
 
-If several clients are installed, select the one handling this device’s traffic in the setup wizard. Compare the detected local SOCKS port with that client’s active listener. If needed, enter the port manually.
+If several clients are installed, select the one that handles this device’s traffic in the setup wizard. Check that **SOCKS5 port for checks** matches the port the client listens on. To use a different port, turn off **Detect proxy and DNS ports automatically** and check the proxy and DNS port lists as well.
 
 [Port settings](USER-GUIDE.md#ports) · [Compatibility test matrix](TEST-MATRIX.md)
 
@@ -36,7 +36,7 @@ If several clients are installed, select the one handling this device’s traffi
 
 ### Node switching in PassWall and PassWall2
 
-Enable protection in Protect mode. In **Failure protection and recovery**, enable **Monitor proxy client services** and verify the detected client or select it manually. Log monitoring is optional.
+Check **Enable Proxy Guard** and select **Protect Internet access**. In **Failure protection and recovery**, enable **Monitor proxy client services** and verify the detected client or select it manually. Log monitoring is optional.
 
 On supported nftables configurations, Proxy Guard blocks traffic that requires the proxy during a node switch until it verifies both the new forwarding rules and proxy connectivity.
 

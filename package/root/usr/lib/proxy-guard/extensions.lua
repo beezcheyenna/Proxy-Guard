@@ -281,9 +281,6 @@ local function submit_heartbeat(s)
  save(run..'/heartbeat.json',s)
  return rc==0 or rc==75
 end
-M.tls_fallback_message='官方 HTTPS 请求使用了 TLS 1.2，建议使用 TLS 1.3。'
-
-local reported_tls_versions={['TLSv1.2']='1.2',['TLSv1.3']='1.3'}
 
 -- Keep the nonce, headers and response in memory for this request only.
 function M.public_probe(c,options)
@@ -315,8 +312,8 @@ function M.public_probe(c,options)
  local verified_response=rc==0 or rc==63 and code>=400
  local nonce_verified
  if nonce then nonce_verified=verified_response and fields~=nil and fields.nonce==nonce end
- -- Only an authenticated response can supply this optional observation.
- local version=verified_response and code>0 and fields and reported_tls_versions[fields.tls] or nil
+ -- The optional server header is informational. The native client enforces TLS.
+ local version=verified_response and code>0 and fields and fields.tls=='TLSv1.3' and '1.3' or nil
  return {ok=good,reason=why,rc=rc,code=code,public=true,
    milliseconds=math.floor(math.max(0,completed-started)*1000+0.5),
    timings=timings,request_ms=ms,received_http_status=received_status or (code>0 and code or nil),
@@ -336,7 +333,6 @@ function M.record_public(c,stamp,response,gen)
  save(path,{stamp=stamp,boot=boot_id,generation=current,
    ok=response.ok,reason=response.reason,source=response.source,checked_at=response.checked_at,
    checked_uptime=response.checked_uptime,metadata=response.metadata,last_tls_version=response.tls_version or last})
- return response.tls_version=='1.2' and last~='1.2'
 end
 -- Keep a known mismatch across fast incidents and service restarts in this boot.
 local mismatch_path=run..'/exit-mismatch.json'
@@ -591,7 +587,6 @@ function M.heartbeat()
  end
  save(run..'/heartbeat.json',s)
  local committed=submit_heartbeat(s)
- if public.tls_version=='1.2' and old_tls~='1.2' then event(c,'heartbeat',M.tls_fallback_message,'warning') end
  local exit_messages={match='出口 IPv4 校验通过',mismatch='出口 IPv4 与预期不符',
   timeout='出口 IPv4 查询超时，暂未取得地址',unavailable='无法校验出口 IPv4'}
  local exit_notice=exit_check.attempted and (M.exit_unavailable_message(exit_check.reason) or exit_messages[exit_check.outcome])
@@ -679,7 +674,6 @@ function M.run_diagnostics()
  local c=diagnostic_config(require('proxy-guard.settings').proxy() or {})
  local owner=listener_owner(c)
  local response=M.public_probe(c,{full=true})
- if response.tls_version=='1.2' then event(c,'diagnostic',M.tls_fallback_message,'warning') end
  local result=diagnostic_result(response)
  result.socks=probe_listener(c,owner)
  return {ok=true,diagnostics=result}
@@ -919,9 +913,6 @@ function M.api_diagnostics(c,stamp,raw,who)
  result.checked_uptime=response.checked_uptime
  result.last_tls_version=response.tls_version or previous and previous.last_tls_version
  save(run..'/diagnostics.json',result)
- if response.tls_version=='1.2' and (not previous or previous.last_tls_version~='1.2') then
-  event(c,'diagnostic',M.tls_fallback_message,'warning')
- end
  return {ok=response.ok,diagnostics=diagnostic_result(response)}
 end
 

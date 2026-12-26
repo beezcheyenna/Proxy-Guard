@@ -10,9 +10,13 @@
 
 提供通用许可原文不替代具体作者、NOTICE、逐文件声明或适用的对应源码要求。项目主许可也不改变上游材料的授权。
 
+## 随包提供的 HTTPS 库
+
+IPK 和 APK 中的 `proxy_guard_native.so` 静态链接了 libcurl 8.23.0（curl 许可）和 OpenSSL 3.5.10（Apache-2.0）。两份许可原文随包安装到 `/usr/share/proxy-guard/LICENSES/UPSTREAM/`。
+
 ## UCI 与系统依赖
 
-插件依赖固件提供的 Lua、ucode、LuCI、UCI、rpcd、firewall4、curl 等，没有把这些系统库/解释器打进应用 IPK / APK。
+插件依赖固件提供的 Lua、ucode、LuCI、UCI、rpcd、firewall4 和 `ca-bundle` 等组件。
 
 在 UCI 修订 `16ff0badbde7e17ec3bd1f827ffe45922956cf86` 中，`libuci.c` 的文件头标明 LGPL v2.1，`lua/uci.c` 标明 GPL v2。包元数据标注为 LGPL-2.1。插件的 Lua 后端直接加载 Lua 绑定，前端 JavaScript 和 ucode 使用各自的 UCI 模块。
 

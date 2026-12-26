@@ -29,9 +29,6 @@ msgstr ": "
 msgid ";"
 msgstr "; "
 
-msgid "; access restored, monitoring"
-msgstr "; access restored, monitoring"
-
 msgid "; elapsed seconds:"
 msgstr "; elapsed seconds: "
 
@@ -50,11 +47,14 @@ msgstr "; last restart: "
 msgid "; monitors recovered after restart"
 msgstr "; monitors recovered after restart"
 
-msgid "; observation completed"
-msgstr "; observation completed"
-
 msgid "; observed"
 msgstr "; observed "
+
+msgid "; proxy verified, monitoring"
+msgstr "; proxy verified, monitoring"
+
+msgid "; recovery checks completed"
+msgstr "; recovery checks completed"
 
 msgid "; restarts in this window:"
 msgstr "; restarts in this window: "
@@ -68,8 +68,8 @@ msgstr "; superseded by a later recovery record"
 msgid "; wait resets:"
 msgstr "; wait resets: "
 
-msgid "; waiting to restore access"
-msgstr "; waiting to restore access"
+msgid "; waiting for proxy verification"
+msgstr "; waiting for proxy verification"
 
 msgid "A diagnostic request is already running"
 msgstr "A diagnostic request is already running"
@@ -77,11 +77,17 @@ msgstr "A diagnostic request is already running"
 msgid "A package operation is in progress. Try again when it finishes."
 msgstr "A package operation is in progress. Try again when it finishes."
 
+msgid "A placeholder for a saved secret is in the wrong field. Reload the configuration and check the field."
+msgstr "A placeholder for a saved secret is in the wrong field. Reload the configuration and check the field."
+
 msgid "A proxy test is already running"
 msgstr "A proxy test is already running"
 
 msgid "A required proxy client service stopped or restarted; protection triggered"
 msgstr "A required proxy client service stopped or restarted; protection triggered"
+
+msgid "A required proxy service stopped or restarted. Waiting for recovery."
+msgstr "A required proxy service stopped or restarted. Waiting for recovery."
 
 msgid "API UUID"
 msgstr "API UUID"
@@ -100,9 +106,6 @@ msgstr "API block state could not be reconciled"
 
 msgid "API diagnostic request"
 msgstr "API diagnostic request"
-
-msgid "API refresh endpoint"
-msgstr "API refresh endpoint"
 
 msgid "API status query"
 msgstr "API status query"
@@ -125,8 +128,11 @@ msgstr "Access Client ID"
 msgid "Access Client Secret"
 msgstr "Access Client Secret"
 
-msgid "Access is allowed during enhanced monitoring. A confirmed failure blocks access again."
-msgstr "Access is allowed during enhanced monitoring. A confirmed failure blocks access again."
+msgid "Access allowed. Enhanced monitoring: %s seconds."
+msgstr "Access allowed. Enhanced monitoring: %s seconds."
+
+msgid "Access permission expired. Internet access is blocked while the proxy is checked again."
+msgstr "Access permission expired. Internet access is blocked while the proxy is checked again."
 
 msgid "Access permit expired"
 msgstr "Access permit expired"
@@ -140,15 +146,6 @@ msgstr "Access permit expired; awaiting proxy health verification"
 msgid "Access permit unavailable. Internet access is blocked while the proxy is checked again."
 msgstr "Access permit unavailable. Internet access is blocked while the proxy is checked again."
 
-msgid "Access recovery"
-msgstr "Access recovery"
-
-msgid "Activation parameters are valid. The runtime environment is checked when applying."
-msgstr "Activation parameters are valid. The runtime environment is checked when applying."
-
-msgid "Active block reasons"
-msgstr "Active block reasons"
-
 msgid "Active block requests:"
 msgstr "Active block requests: "
 
@@ -161,20 +158,32 @@ msgstr "Active timed API blocks apply to the updated protection scope until thei
 msgid "Active timed block requests: %s"
 msgstr "Active timed block requests: %s"
 
-msgid "Advanced diagnostics"
-msgstr "Advanced diagnostics"
+msgid "Advanced API diagnostics"
+msgstr "Advanced API diagnostics"
+
+msgid "After applying, the selected devices can access the Internet only once the proxy passes verification and all blocks have cleared."
+msgstr "After applying, the selected devices can access the Internet only once the proxy passes verification and all blocks have cleared."
 
 msgid "After recovery, allow Internet access while checking at one-second intervals during observation. Any failure blocks access and restarts the delay. Disabling observation still requires the original recovery checks."
 msgstr "After recovery, allow Internet access while checking at one-second intervals during observation. Any failure blocks access and restarts the delay. Disabling observation still requires the original recovery checks."
 
-msgid "All IPv6 sources on selected ingress devices"
-msgstr "All IPv6 sources on selected ingress devices"
+msgid "After replacing the UUID, re-enabling the API or restarting the router, update your apps with the new UUID."
+msgstr "After replacing the UUID, re-enabling the API or restarting the router, update your apps with the new UUID."
 
-msgid "All configured services stop or restart"
-msgstr "All configured services stop or restart"
+msgid "After you apply these settings, the schedule will be kept but will not block Internet access."
+msgstr "After you apply these settings, the schedule will be kept but will not block Internet access."
+
+msgid "All configured services"
+msgstr "All configured services"
 
 msgid "All configured services stopped"
 msgstr "All configured services stopped"
+
+msgid "All listed reasons for blocking must clear before access can resume."
+msgstr "All listed reasons for blocking must clear before access can resume."
+
+msgid "All targets must pass during enhanced monitoring and recovery checks around the end of a scheduled block. In protection mode, a confirmed failure at these times can block access immediately."
+msgstr "All targets must pass during enhanced monitoring and recovery checks around the end of a scheduled block. In protection mode, a confirmed failure at these times can block access immediately."
 
 msgid "All three services stop or restart"
 msgstr "All three services stop or restart"
@@ -194,11 +203,11 @@ msgstr "Allowed LAN IPv6 networks"
 msgid "Allowing time for checks to start"
 msgstr "Allowing time for checks to start"
 
+msgid "An entire IPv4 network may be prefilled. To protect one device, replace the network with that device’s actual IPv4 address."
+msgstr "An entire IPv4 network may be prefilled. To protect one device, replace the network with that device’s actual IPv4 address."
+
 msgid "An error occurred while saving the form:"
 msgstr "An error occurred while saving the form:"
-
-msgid "An independent watchdog checks plugin heartbeats every five seconds using a clock unaffected by wall-clock adjustments. It restarts this plugin after persistent heartbeat or execution failures. Proxy outages and configuration errors do not trigger restart loops. Manual stop and disabling protection take precedence."
-msgstr "An independent watchdog checks plugin heartbeats every five seconds using a clock unaffected by wall-clock adjustments. It restarts this plugin after persistent heartbeat or execution failures. Proxy outages and configuration errors do not trigger restart loops. Manual stop and disabling protection take precedence."
 
 msgid "An nft flowtable is active; existing connections may bypass blocking. Check and disable flow offloading first."
 msgstr "An nft flowtable is active; existing connections may bypass blocking. Check and disable flow offloading first."
@@ -218,8 +227,8 @@ msgstr "Another settings operation is still in progress."
 msgid "Any interruption during sensitive recovery restarts the wait and stability timer. Disabling this option still requires the original consecutive recovery checks."
 msgstr "Any interruption during sensitive recovery restarts the wait and stability timer. Disabling this option still requires the original consecutive recovery checks."
 
-msgid "Any service stops or restarts"
-msgstr "Any service stops or restarts"
+msgid "Any service"
+msgstr "Any service"
 
 msgid "Apply failed"
 msgstr "Apply failed"
@@ -230,8 +239,8 @@ msgstr "Applying the settings was interrupted."
 msgid "At boot or activation, block Internet access for protected devices while waiting for TCP, UDP and DNS to start, then keep blocking for the configured delay without external probes. Validate the proxy before restoring access and starting enhanced monitoring. This replaces the fixed startup grace period. Router-originated traffic, LAN and DNS remain available."
 msgstr "At boot or activation, block Internet access for protected devices while waiting for TCP, UDP and DNS to start, then keep blocking for the configured delay without external probes. Validate the proxy before restoring access and starting enhanced monitoring. This replaces the fixed startup grace period. Router-originated traffic, LAN and DNS remain available."
 
-msgid "At boot or activation, block protected devices until the selected client configured services start, then wait without external probes. Validate the proxy before restoring access and beginning enhanced monitoring. Router, LAN and DNS remain available."
-msgstr "At boot or activation, block protected devices until the selected client configured services start, then wait without external probes. Validate the proxy before restoring access and beginning enhanced monitoring. Router, LAN and DNS remain available."
+msgid "At startup or activation, wait for all required client services, then apply the recovery delay if enabled and verify the proxy. This replaces the fixed startup delay. In protection mode, access stays blocked until verification succeeds."
+msgstr "At startup or activation, wait for all required client services, then apply the recovery delay if enabled and verify the proxy. This replaces the fixed startup delay. In protection mode, access stays blocked until verification succeeds."
 
 msgid "Attempt interrupted; routine exit verification continues"
 msgstr "Attempt interrupted; routine exit verification continues"
@@ -251,14 +260,14 @@ msgstr "Automatic client detection is ambiguous or unavailable. Select the clien
 msgid "Automatic detection"
 msgstr "Automatic detection"
 
+msgid "Automatic plugin restart is off"
+msgstr "Automatic plugin restart is off"
+
 msgid "Automatic recovery cooldown"
 msgstr "Automatic recovery cooldown"
 
 msgid "Automatic recovery counting window"
 msgstr "Automatic recovery counting window"
-
-msgid "Automatic recovery is off"
-msgstr "Automatic recovery is off"
 
 msgid "Automatic recovery limit"
 msgstr "Automatic recovery limit"
@@ -281,23 +290,14 @@ msgstr "Backup HTTPS URL for exit verification"
 msgid "Basic response"
 msgstr "Basic response"
 
-msgid "Block Internet access on proxy failure"
-msgstr "Block Internet access on proxy failure"
+msgid "Block Internet access at"
+msgstr "Block Internet access at"
 
-msgid "Block Internet access without external probes during this delay; local service monitoring continues. Disabling this option starts verification immediately."
-msgstr "Block Internet access without external probes during this delay; local service monitoring continues. Disabling this option starts verification immediately."
+msgid "Block Internet access at startup. After the startup delay, verify the proxy before allowing access. Block again on confirmed failure."
+msgstr "Block Internet access at startup. After the startup delay, verify the proxy before allowing access. Block again on confirmed failure."
 
-msgid "Block before recovery checks"
-msgstr "Block before recovery checks"
-
-msgid "Block during startup and proxy failures"
-msgstr "Block during startup and proxy failures"
-
-msgid "Block these local ports as well, preventing devices with explicit SOCKS settings from bypassing protection."
-msgstr "Block these local ports as well, preventing devices with explicit SOCKS settings from bypassing protection."
-
-msgid "Blocking delay (seconds)"
-msgstr "Blocking delay (seconds)"
+msgid "Block Internet access at startup. Wait for the required proxy services, then follow the recovery delay and verify the proxy. This replaces the fixed startup delay."
+msgstr "Block Internet access at startup. Wait for the required proxy services, then follow the recovery delay and verify the proxy. This replaces the fixed startup delay."
 
 msgid "Blocking is off"
 msgstr "Blocking is off"
@@ -308,20 +308,23 @@ msgstr "Boot protection is waiting for TCP, UDP and DNS"
 msgid "Boot protection is waiting for the configured proxy client services"
 msgstr "Boot protection is waiting for the configured proxy client services"
 
-msgid "Boot protection replaces this fixed startup grace period."
-msgstr "Boot protection replaces this fixed startup grace period."
-
 msgid "Boot protection started; waiting for TCP, UDP and DNS; Internet access remains blocked"
 msgstr "Boot protection started; waiting for TCP, UDP and DNS; Internet access remains blocked"
 
 msgid "Boot service protection"
 msgstr "Boot service protection"
 
+msgid "Both methods use the local SOCKS5 proxy. Changes take effect after Save & Apply."
+msgstr "Both methods use the local SOCKS5 proxy. Changes take effect after Save & Apply."
+
 msgid "Bridge filtering"
 msgstr "Bridge filtering"
 
 msgid "Bridged traffic enters the IP firewall and may affect switching; blocking is not enabled"
 msgstr "Bridged traffic enters the IP firewall and may affect switching; blocking is not enabled"
+
+msgid "By default, checks use the official heartbeat service at hb.pghb.app. No URL is needed. The official heartbeat, official exit checks and detailed diagnostics require TLS 1.3 with X25519MLKEM768. Incompatible connections fail these checks. Try Monitor only first."
+msgstr "By default, checks use the official heartbeat service at hb.pghb.app. No URL is needed. The official heartbeat, official exit checks and detailed diagnostics require TLS 1.3 with X25519MLKEM768. Incompatible connections fail these checks. Try Monitor only first."
 
 msgid "CPU (total)"
 msgstr "CPU (total)"
@@ -341,11 +344,20 @@ msgstr "Cannot commit this session's plugin configuration; check the session and
 msgid "Cannot complete self-check"
 msgstr "Cannot complete self-check"
 
+msgid "Cannot confirm that settings were restored. Reload the page and check the current status."
+msgstr "Cannot confirm that settings were restored. Reload the page and check the current status."
+
 msgid "Cannot identify the installed firewall policy"
 msgstr "Cannot identify the installed firewall policy"
 
+msgid "Cannot lock plugin settings:"
+msgstr "Cannot lock plugin settings: "
+
 msgid "Cannot open self-check journal lock"
 msgstr "Cannot open self-check journal lock"
+
+msgid "Cannot open the configuration editor. Reload the page and try again."
+msgstr "Cannot open the configuration editor. Reload the page and try again."
 
 msgid "Cannot open the service protection log lock"
 msgstr "Cannot open the service protection log lock"
@@ -361,6 +373,9 @@ msgstr "Cannot read client log; service and proxy checks continue"
 
 msgid "Cannot read firewall rules"
 msgstr "Cannot read firewall rules"
+
+msgid "Cannot read network interfaces. Check the router’s network settings and try again."
+msgstr "Cannot read network interfaces. Check the router’s network settings and try again."
 
 msgid "Cannot read plugin logs."
 msgstr "Cannot read plugin logs."
@@ -380,6 +395,12 @@ msgstr "Cannot read the committed firewall configuration"
 msgid "Cannot read the current API UUID"
 msgstr "Cannot read the current API UUID"
 
+msgid "Cannot read the current configuration. Reload the page."
+msgstr "Cannot read the current configuration. Reload the page."
+
+msgid "Cannot read the trusted certificates. Check the router certificate store."
+msgstr "Cannot read the trusted certificates. Check the router certificate store."
+
 msgid "Cannot read this session's plugin configuration"
 msgstr "Cannot read this session's plugin configuration"
 
@@ -389,8 +410,20 @@ msgstr "Cannot remove plugin firewall rules"
 msgid "Cannot replace the API UUID"
 msgstr "Cannot replace the API UUID"
 
+msgid "Cannot reset the connection checker"
+msgstr "Cannot reset the connection checker"
+
+msgid "Cannot store the draft. Check the available space on the router."
+msgstr "Cannot store the draft. Check the available space on the router."
+
 msgid "Cannot synchronize system firewall protection rules"
 msgstr "Cannot synchronize system firewall protection rules"
+
+msgid "Cannot update the firewall rule that allows Internet access"
+msgstr "Cannot update the firewall rule that allows Internet access"
+
+msgid "Cannot validate this draft. Check UCI syntax, required fields, addresses and ports."
+msgstr "Cannot validate this draft. Check UCI syntax, required fields, addresses and ports."
 
 msgid "Cannot verify active flow offloading"
 msgstr "Cannot verify active flow offloading"
@@ -404,6 +437,12 @@ msgstr "Cannot verify newly installed rules"
 msgid "Cannot verify required nftables features; check the firewall and kernel modules"
 msgstr "Cannot verify required nftables features; check the firewall and kernel modules"
 
+msgid "Cannot verify the new firewall rules"
+msgstr "Cannot verify the new firewall rules"
+
+msgid "Cannot write settings. Check the router’s free space and write permissions."
+msgstr "Cannot write settings. Check the router’s free space and write permissions."
+
 msgid "Capture state"
 msgstr "Capture state"
 
@@ -413,11 +452,20 @@ msgstr "Captured packets"
 msgid "Changing only logging options does not restart checks or reset permits. Logs are stored in memory, cleared on reboot, and also sent to the system log."
 msgstr "Changing only logging options does not restart checks or reset permits. Logs are stored in memory, cleared on reboot, and also sent to the system log."
 
-msgid "Check configuration; automatic recovery is paused"
-msgstr "Check configuration; automatic recovery is paused"
+msgid "Check Proxy Guard processes every 5 seconds. Restart the plugin if they repeatedly fail or stop responding. Proxy outages and configuration errors do not cause repeated restarts. A manual stop or disabling the plugin prevents automatic restarts."
+msgstr "Check Proxy Guard processes every 5 seconds. Restart the plugin if they repeatedly fail or stop responding. Proxy outages and configuration errors do not cause repeated restarts. A manual stop or disabling the plugin prevents automatic restarts."
+
+msgid "Check current settings"
+msgstr "Check current settings"
+
+msgid "Check details are listed below. Hide any API UUIDs before sharing the event log."
+msgstr "Check details are listed below. Hide any API UUIDs before sharing the event log."
 
 msgid "Check interval"
 msgstr "Check interval"
+
+msgid "Check interval during enhanced monitoring (seconds)"
+msgstr "Check interval during enhanced monitoring (seconds)"
 
 msgid "Check local TCP, UDP and DNS services every second and block protected clients when the selected condition is met. Keep the existing SOCKS, HTTPS and exit IP checks. Traffic initiated by this router, LAN access and DNS remain available."
 msgstr "Check local TCP, UDP and DNS services every second and block protected clients when the selected condition is met. Keep the existing SOCKS, HTTPS and exit IP checks. Traffic initiated by this router, LAN access and DNS remain available."
@@ -431,23 +479,41 @@ msgstr "Check plugin services"
 msgid "Check round cancelled; keeping Internet blocked until revalidation"
 msgstr "Check round cancelled; keeping Internet blocked until revalidation"
 
-msgid "Check settings and runtime environment"
-msgstr "Check settings and runtime environment"
-
 msgid "Check target format must be https://domain/path|status_code"
 msgstr "Check target format must be https://domain/path|status_code"
 
 msgid "Check targets require an HTTPS domain without credentials or custom ports"
 msgstr "Check targets require an HTTPS domain without credentials or custom ports"
 
+msgid "Check the API block duration and diagnostic timing settings."
+msgstr "Check the API block duration and diagnostic timing settings."
+
+msgid "Check the UCI syntax, including quotation marks and section names."
+msgstr "Check the UCI syntax, including quotation marks and section names."
+
+msgid "Check the configured TCP, UDP and DNS services every second. In protection mode, a stop or restart that meets the trigger below blocks Internet access. Proxy connectivity is checked separately."
+msgstr "Check the configured TCP, UDP and DNS services every second. In protection mode, a stop or restart that meets the trigger below blocks Internet access. Proxy connectivity is checked separately."
+
 msgid "Check the connection settings and try again"
 msgstr "Check the connection settings and try again"
 
-msgid "Check the selected client every second using its configured TCP, UDP and DNS capabilities. Unconfigured capabilities are shown separately. Keep the existing real proxy checks and preserve router, LAN and DNS access."
-msgstr "Check the selected client every second using its configured TCP, UDP and DNS capabilities. Unconfigured capabilities are shown separately. Keep the existing real proxy checks and preserve router, LAN and DNS access."
+msgid "Check the expected exit IPv4. The proxy must report a matching address."
+msgstr "Check the expected exit IPv4. The proxy must report a matching address."
 
-msgid "Checking the applied configuration and protection rules..."
-msgstr "Checking the applied configuration and protection rules..."
+msgid "Check the official HTTPS intervals, timeout and consecutive check counts."
+msgstr "Check the official HTTPS intervals, timeout and consecutive check counts."
+
+msgid "Check the proxy and DNS ports below. The wizard has filled them in from the selected client."
+msgstr "Check the proxy and DNS ports below. The wizard has filled them in from the selected client."
+
+msgid "Check the settings. Automatic plugin restart is paused."
+msgstr "Check the settings. Automatic plugin restart is paused."
+
+msgid "Check timed out"
+msgstr "Check timed out"
+
+msgid "Checking the new settings and protection rules. This can take up to 120 seconds. Once verified, you have 30 seconds to confirm."
+msgstr "Checking the new settings and protection rules. This can take up to 120 seconds. Once verified, you have 30 seconds to confirm."
 
 msgid "Checking the proxy before the scheduled window ends"
 msgstr "Checking the proxy before the scheduled window ends"
@@ -455,17 +521,17 @@ msgstr "Checking the proxy before the scheduled window ends"
 msgid "Checking unsaved settings without saving or probing the Internet..."
 msgstr "Checking unsaved settings without saving or probing the Internet..."
 
-msgid "Checks always use the SOCKS5 proxy on 127.0.0.1, with no direct fallback."
-msgstr "Checks always use the SOCKS5 proxy on 127.0.0.1, with no direct fallback."
-
 msgid "Checks and logging"
 msgstr "Checks and logging"
+
+msgid "Checks the form and the local environment. Select protection mode in the form to include firewall checks. You can do this without applying any changes."
+msgstr "Checks the form and the local environment. Select protection mode in the form to include firewall checks. You can do this without applying any changes."
 
 msgid "Choose IPv6 scope"
 msgstr "Choose IPv6 scope"
 
-msgid "Choose a connection check method. Both methods use the local SOCKS proxy. Changes take effect after Save & Apply."
-msgstr "Choose a connection check method. Both methods use the local SOCKS proxy. Changes take effect after Save & Apply."
+msgid "Choose Official HTTPS or Third-party HTTPS for connection checks."
+msgstr "Choose Official HTTPS or Third-party HTTPS for connection checks."
 
 msgid "Choose an IPv6 protection scope explicitly."
 msgstr "Choose an IPv6 protection scope explicitly."
@@ -523,6 +589,9 @@ msgstr "Client startup and configured services are ready; verifying recovery wit
 
 msgid "Close"
 msgstr "Close"
+
+msgid "Closing this page does not stop the rollback timer."
+msgstr "Closing this page does not stop the rollback timer."
 
 msgid "Cloudflare Trace"
 msgstr "Cloudflare Trace"
@@ -596,9 +665,6 @@ msgstr "Configuration requires attention"
 msgid "Configuration snapshot expired. Reload the configuration."
 msgstr "Configuration snapshot expired. Reload the configuration."
 
-msgid "Configure 2–4 targets as https://domain/path|expected_status. Connections use the proxy. This does not test the health of every UDP service."
-msgstr "Configure 2–4 targets as https://domain/path|expected_status. Connections use the proxy. This does not test the health of every UDP service."
-
 msgid "Configure between 1 and 16 DNS service ports"
 msgstr "Configure between 1 and 16 DNS service ports"
 
@@ -623,6 +689,9 @@ msgstr "Confirm protection settings"
 msgid "Confirm the IPv6 scope independently of IPv4."
 msgstr "Confirm the IPv6 scope independently of IPv4."
 
+msgid "Confirm within %s seconds or the router will restore the previous settings automatically."
+msgstr "Confirm within %s seconds or the router will restore the previous settings automatically."
+
 msgid "Confirming consecutive failures"
 msgstr "Confirming consecutive failures"
 
@@ -638,6 +707,9 @@ msgstr "Connection check method"
 msgid "Connection checks"
 msgstr "Connection checks"
 
+msgid "Connection failed. Check the proxy and network."
+msgstr "Connection failed. Check the proxy and network."
+
 msgid "Connectivity check failed"
 msgstr "Connectivity check failed"
 
@@ -650,17 +722,20 @@ msgstr "Connectivity monitor heartbeat expired"
 msgid "Consecutive failed checks"
 msgstr "Consecutive failed checks"
 
-msgid "Consecutive failed rounds"
-msgstr "Consecutive failed rounds"
+msgid "Consecutive failed routine rounds to confirm an outage"
+msgstr "Consecutive failed routine rounds to confirm an outage"
 
 msgid "Consecutive failures to confirm an outage"
 msgstr "Consecutive failures to confirm an outage"
 
+msgid "Consecutive failures to confirm an outage during routine checks"
+msgstr "Consecutive failures to confirm an outage during routine checks"
+
 msgid "Consecutive successes to confirm recovery"
 msgstr "Consecutive successes to confirm recovery"
 
-msgid "Consecutive successful rounds for recovery"
-msgstr "Consecutive successful rounds for recovery"
+msgid "Consecutive successful rounds to confirm recovery"
+msgstr "Consecutive successful rounds to confirm recovery"
 
 msgid "Continue"
 msgstr "Continue"
@@ -671,6 +746,9 @@ msgstr "Copy UUID"
 msgid "Could not reach the heartbeat endpoint through the proxy"
 msgstr "Could not reach the heartbeat endpoint through the proxy"
 
+msgid "Could not read the current settings. The editor loaded the default template. Reload the page before saving to avoid replacing your settings."
+msgstr "Could not read the current settings. The editor loaded the default template. Reload the page before saving to avoid replacing your settings."
+
 msgid "Could not verify how the proxy client forwards traffic"
 msgstr "Could not verify how the proxy client forwards traffic"
 
@@ -680,17 +758,20 @@ msgstr "Could not verify the PassWall firewall event subscription"
 msgid "Could not verify the PassWall2 firewall event subscription"
 msgstr "Could not verify the PassWall2 firewall event subscription"
 
-msgid "Current protection reason"
-msgstr "Current protection reason"
+msgid "Count from router startup (default 150 seconds). If you enable Proxy Guard 120 seconds after boot, about 30 seconds remain. Boot protection overrides this setting."
+msgstr "Count from router startup (default 150 seconds). If you enable Proxy Guard 120 seconds after boot, about 30 seconds remain. Boot protection overrides this setting."
 
-msgid "Current recovery event"
-msgstr "Current recovery event"
+msgid "Current recovery progress"
+msgstr "Current recovery progress"
+
+msgid "Current status"
+msgstr "Current status"
 
 msgid "DNS and proxy ports overlap after automatic detection:"
 msgstr "DNS and proxy ports overlap after automatic detection: "
 
-msgid "DNS redirect destination ports"
-msgstr "DNS redirect destination ports"
+msgid "DNS server IPv4 for UDP checks"
+msgstr "DNS server IPv4 for UDP checks"
 
 msgid "DNS service port"
 msgstr "DNS service port"
@@ -701,6 +782,12 @@ msgstr "DNS service ports must not overlap proxy ingress ports"
 msgid "Days of the week"
 msgstr "Days of the week"
 
+msgid "Default %s (range %s)."
+msgstr "Default %s (range %s)."
+
+msgid "Default 53. Change this only if DNS is already redirected to a different port. The exemption covers requests and replies redirected to DNS on this router or an allowed LAN network. Use ports separate from the proxy ports. DNS settings stay unchanged."
+msgstr "Default 53. Change this only if DNS is already redirected to a different port. The exemption covers requests and replies redirected to DNS on this router or an allowed LAN network. Use ports separate from the proxy ports. DNS settings stay unchanged."
+
 msgid "Default API block duration (seconds)"
 msgstr "Default API block duration (seconds)"
 
@@ -710,11 +797,11 @@ msgstr "Default API block duration must not exceed the maximum."
 msgid "Default template"
 msgstr "Default template"
 
-msgid "Default: 53. Enter the actual port if existing DNS redirection uses another port. Only requests and replies redirected to local or allowed LAN DNS are exempt. DNS settings are unchanged. Do not overlap proxy ingress ports."
-msgstr "Default: 53. Enter the actual port if existing DNS redirection uses another port. Only requests and replies redirected to local or allowed LAN DNS are exempt. DNS settings are unchanged. Do not overlap proxy ingress ports."
-
 msgid "Delay before checks (seconds)"
 msgstr "Delay before checks (seconds)"
+
+msgid "Delay before recovery checks (seconds)"
+msgstr "Delay before recovery checks (seconds)"
 
 msgid "Deny unlisted inbound connections"
 msgstr "Deny unlisted inbound connections"
@@ -722,23 +809,20 @@ msgstr "Deny unlisted inbound connections"
 msgid "Detailed check logs"
 msgstr "Detailed check logs"
 
-msgid "Detailed diagnostics (%s)"
-msgstr "Detailed diagnostics (%s)"
-
-msgid "Detailed diagnostics use the applied proxy settings."
-msgstr "Detailed diagnostics use the applied proxy settings."
+msgid "Detailed diagnostics"
+msgstr "Detailed diagnostics"
 
 msgid "Detect one installed client automatically. When several are installed, select the client to monitor. This does not modify the client configuration."
 msgstr "Detect one installed client automatically. When several are installed, select the client to monitor. This does not modify the client configuration."
 
-msgid "Diagnostic freshness limit (seconds)"
-msgstr "Diagnostic freshness limit (seconds)"
+msgid "Detect proxy and DNS ports automatically"
+msgstr "Detect proxy and DNS ports automatically"
+
+msgid "Detect restarts and rule changes in the client log. Once startup completes and services are ready, the first recovery check skips the extra delay. A new failure during enhanced monitoring still uses the configured delay."
+msgstr "Detect restarts and rule changes in the client log. Once startup completes and services are ready, the first recovery check skips the extra delay. A new failure during enhanced monitoring still uses the configured delay."
 
 msgid "Disabled"
 msgstr "Disabled"
-
-msgid "Disabled by default. Save and Apply enables the API and generates a UUID. Authenticated API requests show the UUID in the event log. Turning the API off and on generates a new UUID."
-msgstr "Disabled by default. Save and Apply enables the API and generates a UUID. Authenticated API requests show the UUID in the event log. Turning the API off and on generates a new UUID."
 
 msgid "Discover listening services automatically"
 msgstr "Discover listening services automatically"
@@ -749,11 +833,8 @@ msgstr "Discovered listeners are candidates only; add a service rule to manage a
 msgid "Dismiss"
 msgstr "Dismiss"
 
-msgid "Do not match IPv6 sources"
-msgstr "Do not match IPv6 sources"
-
-msgid "Download configuration"
-msgstr "Download configuration"
+msgid "Download editor contents"
+msgstr "Download editor contents"
 
 msgid "Download local analysis report"
 msgstr "Download local analysis report"
@@ -764,11 +845,14 @@ msgstr "Download report"
 msgid "Duplicate heartbeat validation header"
 msgstr "Duplicate heartbeat validation header"
 
-msgid "Edit the complete UCI configuration for this plugin. Save stages changes; Save & Apply validates and activates them. Existing secret values are preserved by placeholders."
-msgstr "Edit the complete UCI configuration for this plugin. Save stages changes; Save & Apply validates and activates them. Existing secret values are preserved by placeholders."
+msgid "During enhanced monitoring, a confirmed failure can block access immediately in protection mode, even below the usual threshold."
+msgstr "During enhanced monitoring, a confirmed failure can block access immediately in protection mode, even below the usual threshold."
 
-msgid "Enable after Save & Apply"
-msgstr "Enable after Save & Apply"
+msgid "Each list can contain up to 256 entries."
+msgstr "Each list can contain up to 256 entries."
+
+msgid "Enable Proxy Guard"
+msgstr "Enable Proxy Guard"
 
 msgid "Enable boot protection"
 msgstr "Enable boot protection"
@@ -779,17 +863,17 @@ msgstr "Enable enhanced monitoring after recovery"
 msgid "Enable local control API"
 msgstr "Enable local control API"
 
-msgid "Enable protection"
-msgstr "Enable protection"
-
-msgid "Enable scheduled protection"
-msgstr "Enable scheduled protection"
+msgid "Enable scheduled Internet blocking"
+msgstr "Enable scheduled Internet blocking"
 
 msgid "Enabled"
 msgstr "Enabled"
 
 msgid "End time"
 msgstr "End time"
+
+msgid "Ends the next day"
+msgstr "Ends the next day"
 
 msgid "Enhanced checks are running; waiting for continuous stability"
 msgstr "Enhanced checks are running; waiting for continuous stability"
@@ -806,17 +890,17 @@ msgstr "Enhanced monitoring after recovery"
 msgid "Enhanced monitoring began immediately after the scheduled window."
 msgstr "Enhanced monitoring began immediately after the scheduled window."
 
-msgid "Enhanced monitoring completed"
-msgstr "Enhanced monitoring completed"
-
 msgid "Enhanced monitoring duration (seconds)"
 msgstr "Enhanced monitoring duration (seconds)"
+
+msgid "Enhanced monitoring ended. Routine checks resumed."
+msgstr "Enhanced monitoring ended. Routine checks resumed."
 
 msgid "Enhanced observation period (seconds)"
 msgstr "Enhanced observation period (seconds)"
 
-msgid "Enter IPv6 addresses or prefixes, or explicitly choose no IPv6 matching."
-msgstr "Enter IPv6 addresses or prefixes, or explicitly choose no IPv6 matching."
+msgid "Enter 2–4 websites as https://domain/path|expected_status. Proxy Guard visits them through the proxy and checks for the expected HTTP status code (200–299)."
+msgstr "Enter 2–4 websites as https://domain/path|expected_status. Proxy Guard visits them through the proxy and checks for the expected HTTP status code (200–299)."
 
 msgid "Enter a DNS target before enabling UDP checks"
 msgstr "Enter a DNS target before enabling UDP checks"
@@ -827,8 +911,26 @@ msgstr "Enter a Worker HTTPS root URL without a path or credentials."
 msgid "Enter a valid HH:MM:SS time"
 msgstr "Enter a valid HH:MM:SS time"
 
+msgid "Enter an IPv6 address or network, or choose “Leave IPv6 traffic unprotected”."
+msgstr "Enter an IPv6 address or network, or choose “Leave IPv6 traffic unprotected”."
+
 msgid "Enter manually"
 msgstr "Enter manually"
+
+msgid "Enter the IPv4 address of a DNS server that answers queries through the proxy. The default port is 53."
+msgstr "Enter the IPv4 address of a DNS server that answers queries through the proxy. The default port is 53."
+
+msgid "Enter the SOCKS5 port on 127.0.0.1 (default 1070). Automatic detection takes precedence when it finds a port. Checks never fall back to a direct connection."
+msgstr "Enter the SOCKS5 port on 127.0.0.1 (default 1070). Automatic detection takes precedence when it finds a port. Checks never fall back to a direct connection."
+
+msgid "Enter the interface your devices use, usually br-lan. For a bridge, use the bridge name instead of an individual port. Add WireGuard and Docker interfaces manually if needed."
+msgstr "Enter the interface your devices use, usually br-lan. For a bridge, use the bridge name instead of an individual port. Add WireGuard and Docker interfaces manually if needed."
+
+msgid "Enter the public IPv4 address seen through the proxy. A mismatch immediately blocks Internet access in protection mode. Use care if you switch servers often."
+msgstr "Enter the public IPv4 address seen through the proxy. A mismatch immediately blocks Internet access in protection mode. Use care if you switch servers often."
+
+msgid "Enter the public IPv4 address websites see when you use the proxy. It may differ from the address you use to connect to the proxy server."
+msgstr "Enter the public IPv4 address websites see when you use the proxy. It may differ from the address you use to connect to the proxy server."
 
 msgid "Enter your actual proxy exit IPv4 before enabling. A different exit or an unreachable verification service is treated as a failure."
 msgstr "Enter your actual proxy exit IPv4 before enabling. A different exit or an unreachable verification service is treated as a failure."
@@ -842,14 +944,14 @@ msgstr "Event verification failed; awaiting a new check"
 msgid "Every day"
 msgstr "Every day"
 
-msgid "Exit IP response source"
-msgstr "Exit IP response source"
-
 msgid "Exit IP verification is disabled"
 msgstr "Exit IP verification is disabled"
 
 msgid "Exit IP verification is optional. Pro can import an expected address from the VPS in General settings."
 msgstr "Exit IP verification is optional. Pro can import an expected address from the VPS in General settings."
+
+msgid "Exit IPv4 check skipped this round"
+msgstr "Exit IPv4 check skipped this round"
 
 msgid "Exit IPv4 could not be verified"
 msgstr "Exit IPv4 could not be verified"
@@ -857,20 +959,17 @@ msgstr "Exit IPv4 could not be verified"
 msgid "Exit IPv4 differs from the expected address"
 msgstr "Exit IPv4 differs from the expected address"
 
+msgid "Exit IPv4 lookup method"
+msgstr "Exit IPv4 lookup method"
+
 msgid "Exit IPv4 lookup timed out"
 msgstr "Exit IPv4 lookup timed out"
 
 msgid "Exit IPv4 verification"
 msgstr "Exit IPv4 verification"
 
-msgid "Exit IPv4 verification uses the official HTTPS endpoint by default."
-msgstr "Exit IPv4 verification uses the official HTTPS endpoint by default."
-
 msgid "Exit IPv4 verified"
 msgstr "Exit IPv4 verified"
-
-msgid "Exit has not been checked"
-msgstr "Exit has not been checked"
 
 msgid "Exit mismatch; protection requires verification"
 msgstr "Exit mismatch; protection requires verification"
@@ -886,6 +985,9 @@ msgstr "Exit verification: "
 
 msgid "Exit verification: not performed because the connectivity check failed"
 msgstr "Exit verification: not performed because the connectivity check failed"
+
+msgid "Exit without saving"
+msgstr "Exit without saving"
 
 msgid "Expected IPv4 source"
 msgstr "Expected IPv4 source"
@@ -947,9 +1049,6 @@ msgstr "For a single-device trial, also limit its IPv6 addresses or explicitly e
 msgid "For a single-device trial, specify its IPv6 addresses or prefixes separately. ::/0 matches all IPv6 sources routed through selected ingress devices. Use the IPv6 switch to exclude this family explicitly."
 msgstr "For a single-device trial, specify its IPv6 addresses or prefixes separately. ::/0 matches all IPv6 sources routed through selected ingress devices. Use the IPv6 switch to exclude this family explicitly."
 
-msgid "For example, br-lan. Use existing, enabled layer-3 devices, not switch ports within a bridge. WireGuard and Docker are not included automatically."
-msgstr "For example, br-lan. Use existing, enabled layer-3 devices, not switch ports within a bridge. WireGuard and Docker are not included automatically."
-
 msgid "Friday"
 msgstr "Friday"
 
@@ -959,11 +1058,20 @@ msgstr "Full response with nonce"
 msgid "General settings"
 msgstr "General settings"
 
+msgid "Give the client time to start. Local service checks continue while Internet checks pause. Protection mode keeps Internet access blocked during the wait. Turn this off to skip the extra delay."
+msgstr "Give the client time to start. Local service checks continue while Internet checks pause. Protection mode keeps Internet access blocked during the wait. Turn this off to skip the extra delay."
+
 msgid "HTTPS check targets"
 msgstr "HTTPS check targets"
 
 msgid "HTTPS connectivity checks"
 msgstr "HTTPS connectivity checks"
+
+msgid "HTTPS connectivity failed"
+msgstr "HTTPS connectivity failed"
+
+msgid "HTTPS connectivity passed"
+msgstr "HTTPS connectivity passed"
 
 msgid "Health permit remaining"
 msgstr "Health permit remaining"
@@ -1052,17 +1160,32 @@ msgstr "IPv6 covers all sources on the selected devices"
 msgid "IPv6 matching is independent of IPv4. Turning this off leaves IPv6 traffic outside plugin protection."
 msgstr "IPv6 matching is independent of IPv4. Turning this off leaves IPv6 traffic outside plugin protection."
 
-msgid "IPv6 prefixes reported by selected interfaces"
-msgstr "IPv6 prefixes reported by selected interfaces"
-
 msgid "IPv6 protection scope"
 msgstr "IPv6 protection scope"
 
 msgid "IPv6 traffic is outside this protection scope"
 msgstr "IPv6 traffic is outside this protection scope"
 
+msgid "If your provider changes your IPv6 prefix, review the scope again. Newly detected networks are not added automatically."
+msgstr "If your provider changes your IPv6 prefix, review the scope again. Newly detected networks are not added automatically."
+
 msgid "Import expected IPv4 from VPS"
 msgstr "Import expected IPv4 from VPS"
+
+msgid "In monitor-only mode, Proxy Guard logs failures without blocking Internet access."
+msgstr "In monitor-only mode, Proxy Guard logs failures without blocking Internet access."
+
+msgid "In protection mode, Internet access is blocked during this period even if the proxy works. LAN, router administration and permitted DNS access remain available. In Monitor only mode, scheduled blocks stay off. Proxy Guard checks before the end of the period. Access resumes once the check passes and all other blocks clear."
+msgstr "In protection mode, Internet access is blocked during this period even if the proxy works. LAN, router administration and permitted DNS access remain available. In Monitor only mode, scheduled blocks stay off. Proxy Guard checks before the end of the period. Access resumes once the check passes and all other blocks clear."
+
+msgid "In protection mode, access resumes after verification. Checks then use the enhanced monitoring interval. A confirmed failure blocks access again and restarts the wait. An inconclusive official HTTPS timeout does not extend access. Turning this off still requires verification before access resumes."
+msgstr "In protection mode, access resumes after verification. Checks then use the enhanced monitoring interval. A confirmed failure blocks access again and restarts the wait. An inconclusive official HTTPS timeout does not extend access. Turning this off still requires verification before access resumes."
+
+msgid "In protection mode, an exit address mismatch immediately blocks Internet access until the address matches again and all other blocks clear. Use with care if you switch servers often or have a changing exit IP. Connectivity checks continue when this is off."
+msgstr "In protection mode, an exit address mismatch immediately blocks Internet access until the address matches again and all other blocks clear. Use with care if you switch servers often or have a changing exit IP. Connectivity checks continue when this is off."
+
+msgid "In protection mode, scheduled blocks apply even when the proxy is working."
+msgstr "In protection mode, scheduled blocks apply even when the proxy is working."
 
 msgid "Ingress device does not exist:"
 msgstr "Ingress device does not exist: "
@@ -1076,14 +1199,14 @@ msgstr "Ingress devices"
 msgid "Interface and panel addresses, and the VPS default-route address, may differ from the proxy exit. This import does not verify proxy traffic."
 msgstr "Interface and panel addresses, and the VPS default-route address, may differ from the proxy exit. This import does not verify proxy traffic."
 
-msgid "Interface is down"
-msgstr "Interface is down"
-
-msgid "Interface is up"
-msgstr "Interface is up"
-
 msgid "Interface not ready; protection coverage is unverified"
 msgstr "Interface not ready; protection coverage is unverified"
+
+msgid "Interface not running"
+msgstr "Interface not running"
+
+msgid "Interface running"
+msgstr "Interface running"
 
 msgid "Internet access"
 msgstr "Internet access"
@@ -1094,23 +1217,14 @@ msgstr "Internet access allowed"
 msgid "Internet access blocked"
 msgstr "Internet access blocked"
 
-msgid "Internet access is blocked for protected devices"
-msgstr "Internet access is blocked for protected devices"
+msgid "Internet access status"
+msgstr "Internet access status"
 
 msgid "Internet blocked"
 msgstr "Internet blocked"
 
-msgid "Internet blocked; validation starts in"
-msgstr "Internet blocked; validation starts in "
-
 msgid "Internet remains blocked during the waiting period; external checks have not started"
 msgstr "Internet remains blocked during the waiting period; external checks have not started"
-
-msgid "Internet restored; enhanced monitoring:"
-msgstr "Internet restored; enhanced monitoring: "
-
-msgid "Internet restored; observation begins"
-msgstr "Internet restored; observation begins"
 
 msgid "Interruption detected"
 msgstr "Interruption detected"
@@ -1121,23 +1235,20 @@ msgstr "Interval after each HTTPS check (seconds)"
 msgid "Interval after each check round (seconds)"
 msgstr "Interval after each check round (seconds)"
 
-msgid "Interval during enhanced monitoring (seconds)"
-msgstr "Interval during enhanced monitoring (seconds)"
-
 msgid "Invalid HTTPS URL"
 msgstr "Invalid HTTPS URL"
 
 msgid "Invalid IPv6 scope source"
 msgstr "Invalid IPv6 scope source"
 
-msgid "Invalid UCI syntax or configuration values."
-msgstr "Invalid UCI syntax or configuration values."
-
 msgid "Invalid UDP query domain"
 msgstr "Invalid UDP query domain"
 
 msgid "Invalid UTC offset"
 msgstr "Invalid UTC offset"
+
+msgid "Invalid automatic port detection setting"
+msgstr "Invalid automatic port detection setting"
 
 msgid "Invalid check domain"
 msgstr "Invalid check domain"
@@ -1160,6 +1271,9 @@ msgstr "Invalid ingress device MAC: "
 msgid "Invalid ingress device name"
 msgstr "Invalid ingress device name"
 
+msgid "Invalid local API setting."
+msgstr "Invalid local API setting."
+
 msgid "Invalid login session"
 msgstr "Invalid login session"
 
@@ -1171,6 +1285,9 @@ msgstr "Invalid plugin configuration type"
 
 msgid "Invalid protection setting; explicitly set it to 0 or 1"
 msgstr "Invalid protection setting; explicitly set it to 0 or 1"
+
+msgid "Invalid proxy client type"
+msgstr "Invalid proxy client type"
 
 msgid "Invalid request format"
 msgstr "Invalid request format"
@@ -1208,20 +1325,23 @@ msgstr "Invalid status or log response"
 msgid "Keep Internet access blocked during this delay. Disabling this option starts enhanced checks immediately."
 msgstr "Keep Internet access blocked during this delay. Disabling this option starts enhanced checks immediately."
 
-msgid "Keep scheduled protection enabled"
-msgstr "Keep scheduled protection enabled"
+msgid "Keep new settings"
+msgstr "Keep new settings"
 
-msgid "Keep these settings"
-msgstr "Keep these settings"
+msgid "Keep only the main section of type proxy_guard."
+msgstr "Keep only the main section of type proxy_guard."
+
+msgid "Keep the existing Internet blocking schedule"
+msgstr "Keep the existing Internet blocking schedule"
+
+msgid "Keep the new settings only if you expect this block. If the devices should be online, restore the previous settings now."
+msgstr "Keep the new settings only if you expect this block. If the devices should be online, restore the previous settings now."
 
 msgid "LAN IPv4"
 msgstr "LAN IPv4"
 
 msgid "LAN IPv6"
 msgstr "LAN IPv6"
-
-msgid "LAN ingress devices"
-msgstr "LAN ingress devices"
 
 msgid "Last Cloudflare event verification"
 msgstr "Last Cloudflare event verification"
@@ -1241,8 +1361,11 @@ msgstr "Last startup or recovery verification"
 msgid "Last successful check"
 msgstr "Last successful check"
 
-msgid "Latest connectivity check"
-msgstr "Latest connectivity check"
+msgid "Latest HTTPS connectivity check"
+msgstr "Latest HTTPS connectivity check"
+
+msgid "Leave IPv6 traffic unprotected"
+msgstr "Leave IPv6 traffic unprotected"
 
 msgid "Leave blank to use /f on the public heartbeat origin. Full responses use a fresh per-request nonce. Optional diagnostic fields do not decide protection."
 msgstr "Leave blank to use /f on the public heartbeat origin. Full responses use a fresh per-request nonce. Optional diagnostic fields do not decide protection."
@@ -1250,20 +1373,20 @@ msgstr "Leave blank to use /f on the public heartbeat origin. Full responses use
 msgid "Link-local, multicast and the router's own management addresses remain accessible."
 msgstr "Link-local, multicast and the router's own management addresses remain accessible."
 
+msgid "List the ports LAN devices use to connect directly to the proxy on this router. These ports are also blocked during an Internet block so devices cannot keep using the proxy."
+msgstr "List the ports LAN devices use to connect directly to the proxy on this router. These ports are also blocked during an Internet block so devices cannot keep using the proxy."
+
 msgid "Listener owner could not be verified"
 msgstr "Listener owner could not be verified"
 
 msgid "Load default template"
 msgstr "Load default template"
 
-msgid "Load previous confirmed settings"
-msgstr "Load previous confirmed settings"
+msgid "Load into form"
+msgstr "Load into form"
 
 msgid "Local SOCKS listener"
 msgstr "Local SOCKS listener"
-
-msgid "Local SOCKS port"
-msgstr "Local SOCKS port"
 
 msgid "Local control API"
 msgstr "Local control API"
@@ -1274,14 +1397,17 @@ msgstr "Local diagnostic report"
 msgid "Local protection was enabled before remote maintenance; awaiting verification."
 msgstr "Local protection was enabled before remote maintenance; awaiting verification."
 
-msgid "Local proxy ingress ports"
-msgstr "Local proxy ingress ports"
-
 msgid "Local proxy port"
 msgstr "Local proxy port"
 
+msgid "Local proxy ports to block"
+msgstr "Local proxy ports to block"
+
 msgid "Local self-check could not complete"
 msgstr "Local self-check could not complete"
+
+msgid "Log proxy failures without blocking Internet access. Start here when setting up for the first time."
+msgstr "Log proxy failures without blocking Internet access. Start here when setting up for the first time."
 
 msgid "Log records were missed"
 msgstr "Log records were missed"
@@ -1304,6 +1430,9 @@ msgstr "Low"
 msgid "Make one extra request when the proxy first becomes ready after boot, and once after each interruption recovers. Signals from the same interruption are combined. No daily timer or repeated polling. A Cloudflare timeout does not replace the required routine exit check; a mismatching exit requires protection."
 msgstr "Make one extra request when the proxy first becomes ready after boot, and once after each interruption recovers. Signals from the same interruption are combined. No daily timer or repeated polling. A Cloudflare timeout does not replace the required routine exit check; a mismatching exit requires protection."
 
+msgid "Mark API diagnostic results as outdated after (seconds)"
+msgstr "Mark API diagnostic results as outdated after (seconds)"
+
 msgid "Maximum API block duration (seconds)"
 msgstr "Maximum API block duration (seconds)"
 
@@ -1319,14 +1448,17 @@ msgstr "Medium"
 msgid "Memory (RSS)"
 msgstr "Memory (RSS)"
 
-msgid "Minimum heartbeat timeout (seconds)"
-msgstr "Minimum heartbeat timeout (seconds)"
+msgid "Minimum interval between API diagnostic requests (seconds)"
+msgstr "Minimum interval between API diagnostic requests (seconds)"
 
 msgid "Minimum successful targets per round"
 msgstr "Minimum successful targets per round"
 
-msgid "Minimum time between diagnostic requests (seconds)"
-msgstr "Minimum time between diagnostic requests (seconds)"
+msgid "Minimum successful targets per routine round"
+msgstr "Minimum successful targets per routine round"
+
+msgid "Minimum time before a monitor is considered unresponsive (seconds)"
+msgstr "Minimum time before a monitor is considered unresponsive (seconds)"
 
 msgid "Minimum time between restarts (seconds)"
 msgstr "Minimum time between restarts (seconds)"
@@ -1343,8 +1475,8 @@ msgstr "Monitor client services and lifecycle logs"
 msgid "Monitor only"
 msgstr "Monitor only"
 
-msgid "Monitor only: log failures without blocking"
-msgstr "Monitor only: log failures without blocking"
+msgid "Monitor only logs failures without blocking access. Protection mode waits for the proxy to pass startup checks and blocks Internet traffic in both directions on confirmed failure."
+msgstr "Monitor only logs failures without blocking access. Protection mode waits for the proxy to pass startup checks and blocks Internet traffic in both directions on confirmed failure."
 
 msgid "Monitor proxy client services"
 msgstr "Monitor proxy client services"
@@ -1364,11 +1496,14 @@ msgstr "Monitoring enabled; no blocking rules added"
 msgid "Monitoring new log entries"
 msgstr "Monitoring new log entries"
 
+msgid "Monitoring only. Enhanced monitoring: %s seconds."
+msgstr "Monitoring only. Enhanced monitoring: %s seconds."
+
+msgid "Monitoring only. Proxy checks resume in %s seconds."
+msgstr "Monitoring only. Proxy checks resume in %s seconds."
+
 msgid "Monitoring only; Internet access allowed"
 msgstr "Monitoring only; Internet access allowed"
-
-msgid "Monitoring only; checks resume in"
-msgstr "Monitoring only; checks resume in "
 
 msgid "Monitoring only; confirming proxy recovery"
 msgstr "Monitoring only; confirming proxy recovery"
@@ -1376,20 +1511,20 @@ msgstr "Monitoring only; confirming proxy recovery"
 msgid "Monitoring only; no access restrictions"
 msgstr "Monitoring only; no access restrictions"
 
-msgid "Monitoring only; observing proxy stability:"
-msgstr "Monitoring only; observing proxy stability: "
-
 msgid "Multiple active profiles require verification"
 msgstr "Multiple active profiles require verification"
 
 msgid "Multiple clients found; select one"
 msgstr "Multiple clients found; select one"
 
-msgid "Needs attention"
-msgstr "Needs attention"
-
 msgid "Network check status expired; waiting and confirming stability again"
 msgstr "Network check status expired; waiting and confirming stability again"
+
+msgid "Networks to protect"
+msgstr "Networks to protect"
+
+msgid "New IPv6 prefixes are outside the current scope. Review the protected IPv6 addresses."
+msgstr "New IPv6 prefixes are outside the current scope. Review the protected IPv6 addresses."
 
 msgid "New IPv6 prefixes detected. Review the protected addresses."
 msgstr "New IPv6 prefixes detected. Review the protected addresses."
@@ -1439,6 +1574,9 @@ msgstr "Non-loopback TCP listeners and unconnected UDP sockets receive household
 msgid "Not available"
 msgstr "Not available"
 
+msgid "Not checked yet. Select “Validate configuration” to check this draft."
+msgstr "Not checked yet. Select “Validate configuration” to check this draft."
+
 msgid "Not configured"
 msgstr "Not configured"
 
@@ -1447,6 +1585,9 @@ msgstr "Not running"
 
 msgid "Observed proxy exit"
 msgstr "Observed proxy exit"
+
+msgid "Off by default. Authorized apps can read status and request diagnostics. In protection mode they can also block Internet access for a limited time. Select Save & Apply and confirm if prompted."
+msgstr "Off by default. Authorized apps can read status and request diagnostics. In protection mode they can also block Internet access for a limited time. Select Save & Apply and confirm if prompted."
 
 msgid "Off by default. Authorized status API requests can queue a rate-limited refresh. Cached details include their source, collection time and freshness. Diagnostic failures do not block access."
 msgstr "Off by default. Authorized status API requests can queue a rate-limited refresh. Cached details include their source, collection time and freshness. Diagnostic failures do not block access."
@@ -1478,14 +1619,14 @@ msgstr "Official HTTPS request timed out before a result was available"
 msgid "Official HTTPS settings"
 msgstr "Official HTTPS settings"
 
-msgid "Official HTTPS uses the IPv4 reported by the official service. Enter the expected IPv4 to compare against it. No URL is required."
-msgstr "Official HTTPS uses the IPv4 reported by the official service. Enter the expected IPv4 to compare against it. No URL is required."
+msgid "Official diagnostics use the applied proxy settings to contact hb.pghb.app/f, even when routine checks use third-party sites."
+msgstr "Official diagnostics use the applied proxy settings to contact hb.pghb.app/f, even when routine checks use third-party sites."
+
+msgid "Official endpoint for API diagnostics"
+msgstr "Official endpoint for API diagnostics"
 
 msgid "On boot or initial activation, keep protected clients blocked until TCP, UDP and DNS are all running, then use the delay and continuous stability settings below. Any interruption restarts qualification. The fixed startup wait is replaced. Router-originated traffic, LAN and DNS remain available. Blocking requires protection mode."
 msgstr "On boot or initial activation, keep protected clients blocked until TCP, UDP and DNS are all running, then use the delay and continuous stability settings below. Any interruption restarts qualification. The fixed startup wait is replaced. Router-originated traffic, LAN and DNS remain available. Blocking requires protection mode."
-
-msgid "On proxy failure, block Internet traffic in both directions for selected devices where traffic actually passes through this router or proxy. LAN access remains available. Return traffic bypassing this device cannot be blocked. Disabled on first install; start with monitoring, then test one device."
-msgstr "On proxy failure, block Internet traffic in both directions for selected devices where traffic actually passes through this router or proxy. LAN access remains available. Return traffic bypassing this device cannot be blocked. Disabled on first install; start with monitoring, then test one device."
 
 msgid "Only IPv6 was returned"
 msgstr "Only IPv6 was returned"
@@ -1501,9 +1642,6 @@ msgstr "Option \"%s\" contains an invalid input value."
 
 msgid "Optional check: send a DNS-format UDP request through local SOCKS5 UDP ASSOCIATE. Requires luci-lib-nixio and a proxy with UDP support; never falls back to a direct connection. Failure counts as a failed check round. The result covers only this target, not every UDP service."
 msgstr "Optional check: send a DNS-format UDP request through local SOCKS5 UDP ASSOCIATE. Requires luci-lib-nixio and a proxy with UDP support; never falls back to a direct connection. Failure counts as a failed check round. The result covers only this target, not every UDP service."
-
-msgid "Optional. When off, connectivity checks continue without requiring or comparing an expected exit address."
-msgstr "Optional. When off, connectivity checks continue without requiring or comparing an expected exit address."
 
 msgid "Packet capture failed"
 msgstr "Packet capture failed"
@@ -1598,6 +1736,9 @@ msgstr "Plugin self-check"
 msgid "Plugin self-check and recovery"
 msgstr "Plugin self-check and recovery"
 
+msgid "Plugin status updates are overdue. Check the plugin services."
+msgstr "Plugin status updates are overdue. Check the plugin services."
+
 msgid "Ports"
 msgstr "Ports"
 
@@ -1631,8 +1772,14 @@ msgstr "Process count"
 msgid "Protect IPv6 traffic"
 msgstr "Protect IPv6 traffic"
 
-msgid "Protect: block Internet traffic in both directions on failure"
-msgstr "Protect: block Internet traffic in both directions on failure"
+msgid "Protect Internet access"
+msgstr "Protect Internet access"
+
+msgid "Protect all IPv6 devices"
+msgstr "Protect all IPv6 devices"
+
+msgid "Protect and wait for the proxy"
+msgstr "Protect and wait for the proxy"
 
 msgid "Protected IPv4"
 msgstr "Protected IPv4"
@@ -1640,14 +1787,17 @@ msgstr "Protected IPv4"
 msgid "Protected IPv4 addresses"
 msgstr "Protected IPv4 addresses"
 
+msgid "Protected IPv4 addresses and networks"
+msgstr "Protected IPv4 addresses and networks"
+
 msgid "Protected IPv6"
 msgstr "Protected IPv6"
 
 msgid "Protected IPv6 addresses"
 msgstr "Protected IPv6 addresses"
 
-msgid "Protected devices can access the Internet"
-msgstr "Protected devices can access the Internet"
+msgid "Protected IPv6 addresses and networks"
+msgstr "Protected IPv6 addresses and networks"
 
 msgid "Protected source addresses are required"
 msgstr "Protected source addresses are required"
@@ -1661,20 +1811,11 @@ msgstr "Protection disabled; this plugin's blocking rules were removed"
 msgid "Protection enabled; waiting for the proxy. LAN access remains available."
 msgstr "Protection enabled; waiting for the proxy. LAN access remains available."
 
-msgid "Protection events stay here. Frequent website checks are listed separately below."
-msgstr "Protection events stay here. Frequent website checks are listed separately below."
-
 msgid "Protection is disabled"
 msgstr "Protection is disabled"
 
 msgid "Protection is disabled; no recovery is pending"
 msgstr "Protection is disabled; no recovery is pending"
-
-msgid "Protection is disabled; schedules will not run"
-msgstr "Protection is disabled; schedules will not run"
-
-msgid "Protection is off"
-msgstr "Protection is off"
 
 msgid "Protection is turned off"
 msgstr "Protection is turned off"
@@ -1718,6 +1859,27 @@ msgstr "Proxy Guard"
 msgid "Proxy Guard Radar"
 msgstr "Proxy Guard Radar"
 
+msgid "Proxy Guard allows access during enhanced monitoring. A confirmed failure blocks access again."
+msgstr "Proxy Guard allows access during enhanced monitoring. A confirmed failure blocks access again."
+
+msgid "Proxy Guard allows protected devices to access the Internet"
+msgstr "Proxy Guard allows protected devices to access the Internet"
+
+msgid "Proxy Guard blocks Internet access for protected devices"
+msgstr "Proxy Guard blocks Internet access for protected devices"
+
+msgid "Proxy Guard is off on first install. Start with Monitor only, then try protection mode on one device. Only Internet traffic passing through this router or its proxy can be blocked. Return traffic that bypasses the router cannot be blocked."
+msgstr "Proxy Guard is off on first install. Start with Monitor only, then try protection mode on one device. Only Internet traffic passing through this router or its proxy can be blocked. Return traffic that bypasses the router cannot be blocked."
+
+msgid "Proxy Guard is off. Scheduled Internet blocks will not run."
+msgstr "Proxy Guard is off. Scheduled Internet blocks will not run."
+
+msgid "Proxy Guard is still off. Review the pending settings before enabling it again."
+msgstr "Proxy Guard is still off. Review the pending settings before enabling it again."
+
+msgid "Proxy Guard runs in the selected mode. To remove its blocks, clear this checkbox and click Save & Apply. Stopping the service alone may leave blocking rules in place."
+msgstr "Proxy Guard runs in the selected mode. To remove its blocks, clear this checkbox and click Save & Apply. Stopping the service alone may leave blocking rules in place."
+
 msgid "Proxy check failed"
 msgstr "Proxy check failed"
 
@@ -1739,11 +1901,8 @@ msgstr "Proxy client runtime log"
 msgid "Proxy client services"
 msgstr "Proxy client services"
 
-msgid "Proxy connectivity failed"
-msgstr "Proxy connectivity failed"
-
-msgid "Proxy connectivity passed"
-msgstr "Proxy connectivity passed"
+msgid "Proxy client services or rules are changing. Waiting for recovery"
+msgstr "Proxy client services or rules are changing. Waiting for recovery"
 
 msgid "Proxy exit verification failed: unexpected exit or unreachable verification service"
 msgstr "Proxy exit verification failed: unexpected exit or unreachable verification service"
@@ -1783,6 +1942,9 @@ msgstr "Proxy verification passed. Enhanced monitoring has started."
 
 msgid "Proxy verification passed; access restored with enhanced monitoring"
 msgstr "Proxy verification passed; access restored with enhanced monitoring"
+
+msgid "Proxy verified. Enhanced monitoring started."
+msgstr "Proxy verified. Enhanced monitoring started."
 
 msgid "Public HTTPS heartbeat"
 msgstr "Public HTTPS heartbeat"
@@ -1829,14 +1991,14 @@ msgstr "Read only added log data, every 1–10 seconds. Local service checks con
 msgid "Read saved VPS connection"
 msgstr "Read saved VPS connection"
 
-msgid "Read the selected client lifecycle log using audited source-specific messages and timestamps. Log recovery still requires healthy configured services and a real proxy check. Initial recovery skips the extra delay; failures during enhanced monitoring retain the configured delay."
-msgstr "Read the selected client lifecycle log using audited source-specific messages and timestamps. Log recovery still requires healthy configured services and a real proxy check. Initial recovery skips the extra delay; failures during enhanced monitoring retain the configured delay."
-
 msgid "Read-only check: settings have not been saved or applied, and proxy Internet connectivity has not been tested."
 msgstr "Read-only check: settings have not been saved or applied, and proxy Internet connectivity has not been tested."
 
 msgid "Ready"
 msgstr "Ready"
+
+msgid "Reasons for blocking Internet access"
+msgstr "Reasons for blocking Internet access"
 
 msgid "Recent connectivity check details"
 msgstr "Recent connectivity check details"
@@ -1847,14 +2009,26 @@ msgstr "Recent security events"
 msgid "Rechecking a delayed heartbeat"
 msgstr "Rechecking a delayed heartbeat"
 
+msgid "Rechecking the proxy connection"
+msgstr "Rechecking the proxy connection"
+
 msgid "Recovery checks begin"
 msgstr "Recovery checks begin"
+
+msgid "Recovery checks start in %s seconds."
+msgstr "Recovery checks start in %s seconds."
 
 msgid "Recovery history"
 msgstr "Recovery history"
 
 msgid "Recovery threshold"
 msgstr "Recovery threshold"
+
+msgid "Redirected DNS ports"
+msgstr "Redirected DNS ports"
+
+msgid "Reload last confirmed settings"
+msgstr "Reload last confirmed settings"
 
 msgid "Reload this page before enabling protection."
 msgstr "Reload this page before enabling protection."
@@ -1867,6 +2041,9 @@ msgstr "Remote maintenance is in progress; Internet protection remains active."
 
 msgid "Remote service unavailable"
 msgstr "Remote service unavailable"
+
+msgid "Remove hb.pghb.app/f from routine checks. On the Proxy Guard overview, select “Test proxy settings in this form”, then “Run official HTTPS diagnostics”. Official diagnostics use the applied proxy settings."
+msgstr "Remove hb.pghb.app/f from routine checks. On the Proxy Guard overview, select “Test proxy settings in this form”, then “Run official HTTPS diagnostics”. Official diagnostics use the applied proxy settings."
 
 msgid "Repeat"
 msgstr "Repeat"
@@ -1886,14 +2063,17 @@ msgstr "Repeated plugin execution errors"
 msgid "Replace UUID"
 msgstr "Replace UUID"
 
-msgid "Replace the editor draft with the default template? Changes take effect after Save & Apply."
-msgstr "Replace the editor draft with the default template? Changes take effect after Save & Apply."
+msgid "Replace the current draft with the default template? Unsaved edits will be lost. Applying the unchanged template turns off Proxy Guard."
+msgstr "Replace the current draft with the default template? Unsaved edits will be lost. Applying the unchanged template turns off Proxy Guard."
+
+msgid "Replace the examples with your own addresses. For one device, remove any prefilled subnet and enter its address, such as 192.0.2.100/32. An entry like 192.0.2.0/24 covers the entire subnet."
+msgstr "Replace the examples with your own addresses. For one device, remove any prefilled subnet and enter its address, such as 192.0.2.100/32. An entry like 192.0.2.0/24 covers the entire subnet."
+
+msgid "Replace the form with the last confirmed settings? Unsaved edits will be lost. The running configuration will stay unchanged."
+msgstr "Replace the form with the last confirmed settings? Unsaved edits will be lost. The running configuration will stay unchanged."
 
 msgid "Replacing API UUID…"
 msgstr "Replacing API UUID…"
-
-msgid "Replacing the UUID immediately revokes the current one."
-msgstr "Replacing the UUID immediately revokes the current one."
 
 msgid "Replayed control request rejected"
 msgstr "Replayed control request rejected"
@@ -1931,14 +2111,14 @@ msgstr "Restarting"
 msgid "Restarting this plugin"
 msgstr "Restarting this plugin"
 
-msgid "Restore Internet access after proxy validation. Enhanced monitoring uses the configured shorter interval after each completed check. A confirmed failure blocks access and restarts the delay. When an official HTTPS timeout leaves the result uncertain, the current permit keeps its original expiry. Recovery still requires validation when enhanced monitoring is turned off."
-msgstr "Restore Internet access after proxy validation. Enhanced monitoring uses the configured shorter interval after each completed check. A confirmed failure blocks access and restarts the delay. When an official HTTPS timeout leaves the result uncertain, the current permit keeps its original expiry. Recovery still requires validation when enhanced monitoring is turned off."
-
 msgid "Restore defaults and set up again"
 msgstr "Restore defaults and set up again"
 
 msgid "Restore previous settings"
 msgstr "Restore previous settings"
+
+msgid "Restore previous settings now"
+msgstr "Restore previous settings now"
 
 msgid "Restoring the previous configuration…"
 msgstr "Restoring the previous configuration…"
@@ -1961,6 +2141,9 @@ msgstr "Review settings"
 msgid "Risk warning and disclaimer"
 msgstr "Risk warning and disclaimer"
 
+msgid "Routine checks resumed"
+msgstr "Routine checks resumed"
+
 msgid "Routine exit verification uses ipify by default. Accepts a plain-text IPv4 address or a compatible trace response. Requests always use the local SOCKS proxy. Keep Cloudflare trace out of recurring targets to avoid frequent Cloudflare requests."
 msgstr "Routine exit verification uses ipify by default. Accepts a plain-text IPv4 address or a compatible trace response. Requests always use the local SOCKS proxy. Keep Cloudflare trace out of recurring targets to avoid frequent Cloudflare requests."
 
@@ -1976,8 +2159,8 @@ msgstr "Rules changed during UDP check"
 msgid "Rules, configuration and runtime state are not yet verified as consistent"
 msgstr "Rules, configuration and runtime state are not yet verified as consistent"
 
-msgid "Run detailed diagnostics"
-msgstr "Run detailed diagnostics"
+msgid "Run official HTTPS diagnostics"
+msgstr "Run official HTTPS diagnostics"
 
 msgid "Run setup wizard"
 msgstr "Run setup wizard"
@@ -1997,6 +2180,9 @@ msgstr "Runtime state is missing; awaiting monitor verification"
 msgid "SOCKS port"
 msgstr "SOCKS port"
 
+msgid "SOCKS5 port for checks"
+msgstr "SOCKS5 port for checks"
+
 msgid "Sample plugin resources every five seconds. CPU usage is a percentage of the combined capacity of all online logical processors; 100% means all of them are fully used. Memory is the sum of process RSS and may include shared pages more than once. Sampling stores no history on flash. Heartbeat monitoring continues when resource sampling is off."
 msgstr "Sample plugin resources every five seconds. CPU usage is a percentage of the combined capacity of all online logical processors; 100% means all of them are fully used. Memory is the sum of process RSS and may include shared pages more than once. Sampling stores no history on flash. Heartbeat monitoring continues when resource sampling is off."
 
@@ -2011,6 +2197,12 @@ msgstr "Save"
 
 msgid "Save & Apply"
 msgstr "Save & Apply"
+
+msgid "Save & Apply will stop monitoring and remove Internet blocks imposed by Proxy Guard without further confirmation."
+msgstr "Save & Apply will stop monitoring and remove Internet blocks imposed by Proxy Guard without further confirmation."
+
+msgid "Save keeps changes pending. Save & Apply checks and applies them. Leave placeholders unchanged to keep saved secrets."
+msgstr "Save keeps changes pending. Save & Apply checks and applies them. Leave placeholders unchanged to keep saved secrets."
 
 msgid "Schedule"
 msgstr "Schedule"
@@ -2033,23 +2225,35 @@ msgstr "Schedule weekdays must not repeat"
 msgid "Schedule window ended; counting recovery successes again"
 msgstr "Schedule window ended; counting recovery successes again"
 
-msgid "Schedule:"
-msgstr "Schedule: "
+msgid "Scheduled Internet block ended"
+msgstr "Scheduled Internet block ended"
+
+msgid "Scheduled Internet block in effect"
+msgstr "Scheduled Internet block in effect"
+
+msgid "Scheduled Internet blocking"
+msgstr "Scheduled Internet blocking"
+
+msgid "Scheduled Internet blocking is off"
+msgstr "Scheduled Internet blocking is off"
+
+msgid "Scheduled block ended. Enhanced monitoring started."
+msgstr "Scheduled block ended. Enhanced monitoring started."
+
+msgid "Scheduled block ended. The proxy has been verified."
+msgstr "Scheduled block ended. The proxy has been verified."
+
+msgid "Scheduled end of block"
+msgstr "Scheduled end of block"
 
 msgid "Scheduled protection"
 msgstr "Scheduled protection"
-
-msgid "Scheduled protection active"
-msgstr "Scheduled protection active"
 
 msgid "Scheduled protection ended; access restored with enhanced monitoring and no failure delay"
 msgstr "Scheduled protection ended; access restored with enhanced monitoring and no failure delay"
 
 msgid "Scheduled protection ended; still waiting for this fault to recover"
 msgstr "Scheduled protection ended; still waiting for this fault to recover"
-
-msgid "Scheduled protection is off"
-msgstr "Scheduled protection is off"
 
 msgid "Scheduled protection window"
 msgstr "Scheduled protection window "
@@ -2063,20 +2267,17 @@ msgstr "Scheduled window ended. The verified proxy is under enhanced monitoring.
 msgid "Scheduled window ended. Waiting for a fresh successful check."
 msgstr "Scheduled window ended. Waiting for a fresh successful check."
 
-msgid "Scheduled window ended; observation begins"
-msgstr "Scheduled window ended; observation begins"
-
 msgid "Scheduled window started; checks resume after it ends"
 msgstr "Scheduled window started; checks resume after it ends"
 
 msgid "Scope and exceptions"
 msgstr "Scope and exceptions"
 
-msgid "Seconds remaining to confirm: %s"
-msgstr "Seconds remaining to confirm: %s"
-
 msgid "Select a bridge device, not a switch port:"
 msgstr "Select a bridge device, not a switch port: "
+
+msgid "Select a valid exit IPv4 lookup method."
+msgstr "Select a valid exit IPv4 lookup method."
 
 msgid "Select at least one LAN ingress device"
 msgstr "Select at least one LAN ingress device"
@@ -2087,14 +2288,17 @@ msgstr "Select at least one day"
 msgid "Select between one and eight ingress devices"
 msgstr "Select between one and eight ingress devices"
 
+msgid "Select standard heartbeat or detailed diagnostics."
+msgstr "Select standard heartbeat or detailed diagnostics."
+
+msgid "Select the LAN your devices use, usually br-lan on a home router. Leave the Internet-facing WAN interface unselected."
+msgstr "Select the LAN your devices use, usually br-lan on a home router. Leave the Internet-facing WAN interface unselected."
+
 msgid "Selected proxy client is not installed"
 msgstr "Selected proxy client is not installed"
 
 msgid "Self-check execution failed"
 msgstr "Self-check execution failed"
-
-msgid "Self-check heartbeat is delayed; check plugin services"
-msgstr "Self-check heartbeat is delayed; check plugin services"
 
 msgid "Self-check is waiting for its first update"
 msgstr "Self-check is waiting for its first update"
@@ -2102,23 +2306,17 @@ msgstr "Self-check is waiting for its first update"
 msgid "Self-check passed. Seconds remaining to confirm:"
 msgstr "Self-check passed. Seconds remaining to confirm: "
 
-msgid "Self-check validates configuration and real rule state. A proxy outage keeps protection blocked; it does not disable protection."
-msgstr "Self-check validates configuration and real rule state. A proxy outage keeps protection blocked; it does not disable protection."
-
 msgid "Self-hosted Cloudflare heartbeat"
 msgstr "Self-hosted Cloudflare heartbeat"
-
-msgid "Send this UUID in the Authorization header. It grants access to the local API."
-msgstr "Send this UUID in the Authorization header. It grants access to the local API."
 
 msgid "Sender attribution is unknown"
 msgstr "Sender attribution is unknown"
 
+msgid "Server certificate verification failed. Check the router clock and trusted certificates."
+msgstr "Server certificate verification failed. Check the router clock and trusted certificates."
+
 msgid "Service control state needs verification"
 msgstr "Service control state needs verification"
-
-msgid "Service failure trigger"
-msgstr "Service failure trigger"
 
 msgid "Service monitor heartbeat expired"
 msgstr "Service monitor heartbeat expired"
@@ -2171,11 +2369,11 @@ msgstr "Service unavailable"
 msgid "Services"
 msgstr "Services"
 
-msgid "Set the start time, end time and repeat pattern. Scheduled blocking applies when Internet protection is active. DNS, LAN and router administration remain available. Proxy Guard checks the proxy before the window ends. Access can resume at the scheduled end when a recent check has passed and all other block reasons have cleared."
-msgstr "Set the start time, end time and repeat pattern. Scheduled blocking applies when Internet protection is active. DNS, LAN and router administration remain available. Proxy Guard checks the proxy before the window ends. Access can resume at the scheduled end when a recent check has passed and all other block reasons have cleared."
+msgid "Set api_enabled and diagnostics_enabled to 0 or 1."
+msgstr "Set api_enabled and diagnostics_enabled to 0 or 1."
 
-msgid "Set up later"
-msgstr "Set up later"
+msgid "Settings or environment checks failed. On the Proxy Guard overview, select “Check current settings” and resolve any errors before trying again."
+msgstr "Settings or environment checks failed. On the Proxy Guard overview, select “Check current settings” and resolve any errors before trying again."
 
 msgid "Settings were restored:"
 msgstr "Settings were restored: "
@@ -2195,14 +2393,14 @@ msgstr "Some damaged log entries were skipped: "
 msgid "Some plugin logs could not be written or cleared."
 msgstr "Some plugin logs could not be written or cleared."
 
-msgid "Specify IPv6 addresses or prefixes"
-msgstr "Specify IPv6 addresses or prefixes"
+msgid "Specify IPv6 addresses or networks"
+msgstr "Specify IPv6 addresses or networks"
 
-msgid "Standard heartbeat (%s)"
-msgstr "Standard heartbeat (%s)"
+msgid "Standard heartbeat"
+msgstr "Standard heartbeat"
 
-msgid "Start time"
-msgstr "Start time"
+msgid "Start checks this many seconds after boot"
+msgstr "Start checks this many seconds after boot"
 
 msgid "Startup"
 msgstr "Startup"
@@ -2215,9 +2413,6 @@ msgstr "Startup and recovery verification source"
 
 msgid "Startup completed"
 msgstr "Startup completed"
-
-msgid "Startup grace deadline (seconds since boot)"
-msgstr "Startup grace deadline (seconds since boot)"
 
 msgid "Startup log and services indicate recovery"
 msgstr "Startup log and services indicate recovery"
@@ -2270,20 +2465,32 @@ msgstr "System time is invalid; the schedule cannot be verified. Internet access
 msgid "TCP, UDP and DNS are running; boot protection delay started"
 msgstr "TCP, UDP and DNS are running; boot protection delay started"
 
-msgid "Test current proxy"
-msgstr "Test current proxy"
+msgid "TLS handshake failed. Check the proxy connection and TLS compatibility."
+msgstr "TLS handshake failed. Check the proxy connection and TLS compatibility."
 
-msgid "Testing the proxy with the current settings..."
-msgstr "Testing the proxy with the current settings..."
+msgid "Technical details"
+msgstr "Technical details"
 
-msgid "Tests the current form through SOCKS. Apply the settings separately to change protection."
-msgstr "Tests the current form through SOCKS. Apply the settings separately to change protection."
+msgid "Test Internet access on a protected device before keeping the new settings."
+msgstr "Test Internet access on a protected device before keeping the new settings."
+
+msgid "Test proxy settings in this form"
+msgstr "Test proxy settings in this form"
+
+msgid "Testing HTTPS with the form settings…"
+msgstr "Testing HTTPS with the form settings…"
 
 msgid "The API is disabled"
 msgstr "The API is disabled"
 
+msgid "The HTTPS request timed out. Try again later."
+msgstr "The HTTPS request timed out. Try again later."
+
 msgid "The HTTPS response began before the request timed out."
 msgstr "The HTTPS response began before the request timed out."
+
+msgid "The UUID changed. Check the current UUID and try again."
+msgstr "The UUID changed. Check the current UUID and try again."
 
 msgid "The Worker did not confirm this update."
 msgstr "The Worker did not confirm this update."
@@ -2303,17 +2510,26 @@ msgstr "The confirmation period expired."
 msgid "The detailed diagnostic could not run"
 msgstr "The detailed diagnostic could not run"
 
-msgid "The diagnostics endpoint returns this heartbeat response in the same request."
-msgstr "The diagnostics endpoint returns this heartbeat response in the same request."
+msgid "The download includes unsaved edits and any secrets you typed. Hidden values stay hidden, so the file may be incomplete for recovery."
+msgstr "The download includes unsaved edits and any secrets you typed. Hidden values stay hidden, so the file may be incomplete for recovery."
 
 msgid "The effective timeout also allows for a complete check round and the access permit lifetime, so it may exceed this minimum."
 msgstr "The effective timeout also allows for a complete check round and the access permit lifetime, so it may exceed this minimum."
 
+msgid "The last confirmed settings are in the form. Review them and select Save & Apply to activate them."
+msgstr "The last confirmed settings are in the form. Review them and select Save & Apply to activate them."
+
 msgid "The listener list is limited; unlisted inbound traffic remains subject to the configured policy."
 msgstr "The listener list is limited; unlisted inbound traffic remains subject to the configured policy."
 
+msgid "The main section is missing or has the wrong type. Use config proxy_guard 'main'."
+msgstr "The main section is missing or has the wrong type. Use config proxy_guard 'main'."
+
 msgid "The official HTTPS request used TLS 1.2. TLS 1.3 is recommended."
 msgstr "The official HTTPS request used TLS 1.2. TLS 1.3 is recommended."
+
+msgid "The old UUID will stop working immediately. Update all apps that use it. Existing timed blocks will keep their original expiry times."
+msgstr "The old UUID will stop working immediately. Update all apps that use it. Existing timed blocks will keep their original expiry times."
 
 msgid "The original 06:00 maintenance window is prefilled. Blocking requires the main switch and protection mode. DNS, LAN and management remain available. After the window, consecutive successful checks are required again."
 msgstr "The original 06:00 maintenance window is prefilled. Blocking requires the main switch and protection mode. DNS, LAN and management remain available. After the window, consecutive successful checks are required again."
@@ -2324,29 +2540,47 @@ msgstr "The package operation was interrupted."
 msgid "The plugin service stopped before confirmation."
 msgstr "The plugin service stopped before confirmation."
 
-msgid "The previous settings are loaded into the form. Review them and use Save & Apply to activate them."
-msgstr "The previous settings are loaded into the form. Review them and use Save & Apply to activate them."
-
 msgid "The proxy has remained stable; restoring access and gradually reducing check frequency"
 msgstr "The proxy has remained stable; restoring access and gradually reducing check frequency"
 
 msgid "The proxy test could not run"
 msgstr "The proxy test could not run"
 
+msgid "The response headers are too large to display."
+msgstr "The response headers are too large to display."
+
 msgid "The router could not verify the applied settings in time."
 msgstr "The router could not verify the applied settings in time."
+
+msgid "The router is still checking the settings. Wait for the check to finish before confirming."
+msgstr "The router is still checking the settings. Wait for the check to finish before confirming."
 
 msgid "The router restarted before confirmation."
 msgstr "The router restarted before confirmation."
 
-msgid "The router restores the previous configuration if you do not confirm. Closing this page does not stop the rollback timer."
-msgstr "The router restores the previous configuration if you do not confirm. Closing this page does not stop the rollback timer."
+msgid "The scheduled block has ended. Waiting for a successful proxy check."
+msgstr "The scheduled block has ended. Waiting for a successful proxy check."
 
 msgid "The service monitor was interrupted; revalidating proxy stability"
 msgstr "The service monitor was interrupted; revalidating proxy stability"
 
+msgid "The settings operation did not finish. Reload the page, check the current status and try again."
+msgstr "The settings operation did not finish. Reload the page, check the current status and try again."
+
+msgid "The settings passed validation. Proxy Guard checks the router environment when you enable it."
+msgstr "The settings passed validation. Proxy Guard checks the router environment when you enable it."
+
 msgid "The test time limit was reached before all checks finished"
 msgstr "The test time limit was reached before all checks finished"
+
+msgid "The wait is over. Checking whether the proxy has recovered."
+msgstr "The wait is over. Checking whether the proxy has recovered."
+
+msgid "The wizard may fill in ports when it first detects a client or you switch clients. Check the ports in the next step."
+msgstr "The wizard may fill in ports when it first detects a client or you switch clients. Check the ports in the next step."
+
+msgid "There are no confirmed settings to load yet."
+msgstr "There are no confirmed settings to load yet."
 
 msgid "These legacy options are ignored:"
 msgstr "These legacy options are ignored: "
@@ -2363,23 +2597,38 @@ msgstr "Third-party HTTPS"
 msgid "Third-party HTTPS settings"
 msgstr "Third-party HTTPS settings"
 
-msgid "This configuration could not be read. A default template is shown for review."
-msgstr "This configuration could not be read. A default template is shown for review."
+msgid "This UUID grants API access. Send it as a Bearer token in the Authorization header. Hide it before sharing logs, API responses or screenshots."
+msgstr "This UUID grants API access. Send it as a Bearer token in the Authorization header. Hide it before sharing logs, API responses or screenshots."
+
+msgid "This choice is independent of the connection check method. Selecting Official HTTPS contacts the official service for the exit IPv4 even when connectivity checks use third-party sites."
+msgstr "This choice is independent of the connection check method. Selecting Official HTTPS contacts the official service for the exit IPv4 even when connectivity checks use third-party sites."
+
+msgid "This editor accepts up to 64 KiB. Shorten the configuration and try again."
+msgstr "This editor accepts up to 64 KiB. Shorten the configuration and try again."
+
+msgid "This local report shows status and measurements. It excludes IP addresses, URLs, settings and raw logs. No Internet test runs and nothing is uploaded. Review it before sharing."
+msgstr "This local report shows status and measurements. It excludes IP addresses, URLs, settings and raw logs. No Internet test runs and nothing is uploaded. Review it before sharing."
+
+msgid "This permanently clears plugin events, check details and recovery history from this page. Protection and copies in the system log are unaffected."
+msgstr "This permanently clears plugin events, check details and recovery history from this page. Protection and copies in the system log are unaffected."
 
 msgid "This prepares default plugin settings for review. Existing protection continues until you Save & Apply."
 msgstr "This prepares default plugin settings for review. Existing protection continues until you Save & Apply."
 
-msgid "This report contains only state names and measurements. It excludes IP addresses, URLs, configuration and raw logs. Review it before sharing. Nothing is uploaded."
-msgstr "This report contains only state names and measurements. It excludes IP addresses, URLs, configuration and raw logs. Review it before sharing. Nothing is uploaded."
-
 msgid "This request must bypass the proxy. The plugin does not change PassWall or routing settings. A detected proxy exit is rejected."
 msgstr "This request must bypass the proxy. The plugin does not change PassWall or routing settings. A detected proxy exit is rejected."
+
+msgid "This setting only controls the response to local service failures. Failed connection checks and restart events in the client log can still trigger protection independently."
+msgstr "This setting only controls the response to local service failures. Failed connection checks and restart events in the client log can still trigger protection independently."
 
 msgid "This settings operation has ended."
 msgstr "This settings operation has ended."
 
 msgid "This sing-box version has a confirmed TUN IPv6 UDP fault; use a verified forwarding mode or a fixed core"
 msgstr "This sing-box version has a confirmed TUN IPv6 UDP fault; use a verified forwarding mode or a fixed core"
+
+msgid "This test uses the form settings to check HTTPS through SOCKS and verify the exit IPv4 if enabled. It skips UDP and leaves protection unchanged. Check the overview for current access."
+msgstr "This test uses the form settings to check HTTPS through SOCKS and verify the exit IPv4 if enabled. It skips UDP and leaves protection unchanged. Check the overview for current access."
 
 msgid "Thursday"
 msgstr "Thursday"
@@ -2399,32 +2648,35 @@ msgstr "Timeout per HTTPS request (seconds)"
 msgid "Timeout per target (seconds)"
 msgstr "Timeout per target (seconds)"
 
+msgid "To create a schedule, set the times and repeat pattern under Scheduled Internet blocking."
+msgstr "To create a schedule, set the times and repeat pattern under Scheduled Internet blocking."
+
 msgid "Too many local proxy ports"
 msgstr "Too many local proxy ports"
 
 msgid "Traffic bypassing this router cannot be protected; validate the actual topology"
 msgstr "Traffic bypassing this router cannot be protected; validate the actual topology"
 
+msgid "Trigger on service stops or restarts"
+msgstr "Trigger on service stops or restarts"
+
 msgid "Tuesday"
 msgstr "Tuesday"
 
-msgid "UCI syntax checked. Activation parameters have not been verified."
-msgstr "UCI syntax checked. Activation parameters have not been verified."
+msgid "Turning off the API and applying the change invalidates the UUID immediately. Restoring the settings will not bring back the old UUID."
+msgstr "Turning off the API and applying the change invalidates the UUID immediately. Restoring the settings will not bring back the old UUID."
 
-msgid "UCI syntax is valid, but activation parameters are incomplete or invalid. Check required fields, numbers, sources and ports."
-msgstr "UCI syntax is valid, but activation parameters are incomplete or invalid. Check required fields, numbers, sources and ports."
+msgid "UCI syntax is valid. To enable Proxy Guard, check required fields, numbers, source addresses and ports."
+msgstr "UCI syntax is valid. To enable Proxy Guard, check required fields, numbers, source addresses and ports."
 
 msgid "UDP check port"
 msgstr "UDP check port"
 
-msgid "UDP check skipped because HTTPS did not pass"
-msgstr "UDP check skipped because HTTPS did not pass"
+msgid "UDP check skipped this round because the required checks did not pass"
+msgstr "UDP check skipped this round because the required checks did not pass"
 
 msgid "UDP check support library"
 msgstr "UDP check support library"
-
-msgid "UDP check target IPv4"
-msgstr "UDP check target IPv4"
 
 msgid "UDP check target port"
 msgstr "UDP check target port"
@@ -2495,14 +2747,14 @@ msgstr "Unsaved changes"
 msgid "Unsupported ingress device type:"
 msgstr "Unsupported ingress device type: "
 
+msgid "Unsupported plugin action"
+msgstr "Unsupported plugin action"
+
 msgid "Unsupported proxy client"
 msgstr "Unsupported proxy client"
 
 msgid "Up to %s seconds remaining"
 msgstr "Up to %s seconds remaining"
-
-msgid "Use 192.0.2.100/32 for a single-device trial, or 192.0.2.0/24 for the subnet."
-msgstr "Use 192.0.2.100/32 for a single-device trial, or 192.0.2.0/24 for the subnet."
 
 msgid "Use HH:MM:SS in the selected time zone. Overnight windows are supported. Keep the router clock accurate; start and end must differ."
 msgstr "Use HH:MM:SS in the selected time zone. Overnight windows are supported. Keep the router clock accurate; start and end must differ."
@@ -2513,17 +2765,20 @@ msgstr "Use a dedicated Worker protected by Cloudflare Access Service Auth. Conf
 msgid "Use credentials dedicated to this heartbeat. Configuration backups contain these secrets; share only redacted copies."
 msgstr "Use credentials dedicated to this heartbeat. Configuration backups contain these secrets; share only redacted copies."
 
-msgid "Use detected client listener ports"
-msgstr "Use detected client listener ports"
+msgid "Use detected IPv6 networks"
+msgstr "Use detected IPv6 networks"
 
 msgid "Use template"
 msgstr "Use template"
 
+msgid "Use the detected SOCKS5 port when available. Proxy and DNS ports are added to your manual lists. Turn this off to use only manual ports. Client, DNS, routing and NAT settings stay unchanged."
+msgstr "Use the detected SOCKS5 port when available. Proxy and DNS ports are added to your manual lists. Turn this off to use only manual ports. Client, DNS, routing and NAT settings stay unchanged."
+
 msgid "Use this address"
 msgstr "Use this address"
 
-msgid "Use verified SOCKS, proxy listener and DNS redirect exception ports for this plugin. Keep this off to use manual ports. Client, DNS, route and NAT settings are not changed."
-msgstr "Use verified SOCKS, proxy listener and DNS redirect exception ports for this plugin. Keep this off to use manual ports. Client, DNS, route and NAT settings are not changed."
+msgid "Use up to 64 English letters, digits, hyphens or underscores for each option name."
+msgstr "Use up to 64 English letters, digits, hyphens or underscores for each option name."
 
 msgid "Used when an authorized API request asks to refresh the heartbeat."
 msgstr "Used when an authorized API request asks to refresh the heartbeat."
@@ -2582,11 +2837,11 @@ msgstr "Verifying proxy services and reachability after a log gap"
 msgid "View sanitized diagnostic report"
 msgstr "View sanitized diagnostic report"
 
+msgid "Wait before checking for recovery"
+msgstr "Wait before checking for recovery"
+
 msgid "Wait before enhanced checks"
 msgstr "Wait before enhanced checks"
-
-msgid "Waiting before another restart"
-msgstr "Waiting before another restart"
 
 msgid "Waiting for LAN interface"
 msgstr "Waiting for LAN interface"
@@ -2633,6 +2888,9 @@ msgstr "Waiting for the API UUID after settings are confirmed"
 msgid "Waiting for the current PassWall2 nftables forwarding rules"
 msgstr "Waiting for the current PassWall2 nftables forwarding rules"
 
+msgid "Waiting for the exit IPv4 check"
+msgstr "Waiting for the exit IPv4 check"
+
 msgid "Waiting for the next probe"
 msgstr "Waiting for the next probe"
 
@@ -2660,6 +2918,9 @@ msgstr "Waiting for verified firewall rules"
 msgid "Waiting to verify after proxy recovery"
 msgstr "Waiting to verify after proxy recovery"
 
+msgid "Waiting until the next plugin restart is allowed"
+msgstr "Waiting until the next plugin restart is allowed"
+
 msgid "Watch PassWall runtime log"
 msgstr "Watch PassWall runtime log"
 
@@ -2680,6 +2941,12 @@ msgstr "Weekly (choose days)"
 
 msgid "Weekly schedules require between one and seven days"
 msgstr "Weekly schedules require between one and seven days"
+
+msgid "What is needed to restore access"
+msgstr "What is needed to restore access"
+
+msgid "When an app requests diagnostics, the API returns the response from this endpoint. This choice does not affect routine checks or manual diagnostics in LuCI."
+msgstr "When an app requests diagnostics, the API returns the response from this endpoint. This choice does not affect routine checks or manual diagnostics in LuCI."
 
 msgid "With third-party HTTPS checks, Proxy Guard regularly sends requests to third-party websites through the proxy. Frequent requests may trigger anti-abuse measures on these sites. They may rate-limit the proxy's exit IP address or block it temporarily or permanently. Choose the check interval carefully. You assume the associated risks."
 msgstr "With third-party HTTPS checks, Proxy Guard regularly sends requests to third-party websites through the proxy. Frequent requests may trigger anti-abuse measures on these sites. They may rate-limit the proxy's exit IP address or block it temporarily or permanently. Choose the check interval carefully. You assume the associated risks."

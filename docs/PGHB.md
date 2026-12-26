@@ -6,15 +6,22 @@
 
 | Endpoint | Use |
 | --- | --- |
-| Official PGHB `https://hb.pghb.app/` | Lightweight connectivity check through the local SOCKS proxy. Optional exit IPv4 verification can use the same response. |
-| Official PGHB `https://hb.pghb.app/f` | On-demand connection diagnostics. In LuCI, open **Test current proxy → Run detailed diagnostics**. The router’s **API refresh endpoint** setting also lets you select it for local API diagnostics. |
+| Official PGHB `https://hb.pghb.app/` | Lightweight connectivity check through the local SOCKS proxy. Optional exit IPv4 verification can use the same response. Default API endpoint (**Standard heartbeat**). |
+| Official PGHB `https://hb.pghb.app/f` | In LuCI, click **Test proxy settings in this form**, then **Run official HTTPS diagnostics**. Diagnostics use the applied proxy settings even if routine checks use third-party sites. To use `/f` for API requests, select **Detailed diagnostics** under **Official endpoint for API diagnostics**. |
 | Router `/cgi-bin/proxy-guard-api/*` | Authenticated LAN control. Read status, run diagnostics or request and cancel a timed block. Use the router’s HTTPS address and its API UUID. [Local API requests and responses](API.md) |
 
-A successful PGHB request confirms that request through SOCKS. Check the overview for the device’s actual access status. [Test current proxy](USER-GUIDE.md#test-current-proxy)
+[Test proxy settings in this form](USER-GUIDE.md#test-current-proxy) checks HTTPS through SOCKS using the form values, including unsaved edits. It also verifies the exit IPv4 address if enabled. It skips UDP and leaves protection unchanged. A successful PGHB request confirms only that this request passed through SOCKS. Check the overview for the device’s current access status.
 
 <a id="validation-in-proxy-guard-10"></a>
+<a id="validation-in-proxy-guard-200"></a>
 
-## Validation in Proxy Guard 2.0.0
+## Validation in Proxy Guard 2.0.1
+
+For official PGHB requests through the local SOCKS proxy, the built-in client requires TLS 1.3 with the hybrid post-quantum key exchange group `X25519MLKEM768`. This applies to the heartbeat at `/`, exit IPv4 checks that use its response and detailed diagnostics at `/f`. If negotiation fails, the request fails. The client cannot fall back to another group or TLS version.
+
+`X-PGHB-TLS` reports the service’s view of the connection. The client enforces the TLS requirements during the handshake, even if this header is missing.
+
+The requirement covers key exchange for these requests only. Certificate verification remains unchanged. The rule does not apply to the proxy transport, forwarded device traffic or incoming requests to the router’s API. Third-party HTTPS checks and third-party exit IP lookups still accept TLS 1.2 or later.
 
 - PGHB must return HTTP `200` and the exact body `ネットは広大だわ`. It is 24 bytes of UTF-8, with no newline or BOM.
 - For `/f`, Proxy Guard sends a fresh `X-PGHB-Nonce` and requires an identical echo for the diagnostic to pass. It sends its own diagnostic nonce. The router API UUID is used only on the router’s HTTPS API.

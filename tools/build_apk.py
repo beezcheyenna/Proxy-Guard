@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from build_ipk import (ARCHES, EPOCH, PACKAGE_VERSION, PACKAGE_RELEASE, SPECS,
+from build_ipk import (ARCHES, EPOCH, PACKAGE_VERSION, PACKAGE_RELEASE, PACKAGE_LICENSE, SPECS,
                        package_files, package_hooks, verify_translations)
 
 
@@ -51,7 +51,7 @@ def main():
     files = package_files(relative, args)
     manifest = {key[2:]: hashlib.sha256(data).hexdigest() for key, data, _ in files}
     metadata = dict(name=name, version=version, arch=args.arch, description=description,
-                    license='MIT', origin=name, maintainer='Proxy Guard contributors',
+                    license=PACKAGE_LICENSE, origin=name, maintainer='Proxy Guard contributors',
                     depends=depends.replace(',', ''))
     with tempfile.TemporaryDirectory(prefix='pg-apk-', dir=args.output) as temp:
         dest = Path(temp)

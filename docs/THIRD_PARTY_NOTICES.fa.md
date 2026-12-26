@@ -36,6 +36,13 @@ PassWall: Copyright (C) 2018-2020 L-WRT Team, Copyright (C) 2021-2025 xiaorouji,
 - https://github.com/nikkinikki-org/OpenWrt-nikki/tree/78e1a751d55ed0762811f054ee699049473da7b8
 - https://github.com/immortalwrt/homeproxy/tree/fadaa676104f59ff6ace480a780a258d846d0aec
 
+## کتابخانه‌های HTTPS همراه بسته
+
+در بسته‌های IPK و APK، ماژول `proxy_guard_native.so` به‌صورت ایستا به libcurl 8.23.0 (مجوز curl) و OpenSSL 3.5.10 (مجوز Apache-2.0) پیوند خورده است. متن هر دو مجوز در `/usr/share/proxy-guard/LICENSES/UPSTREAM/` نصب می‌شود.
+
+- [libcurl 8.23.0 · curl](../LICENSES/UPSTREAM/curl-COPYING.txt) — Copyright (c) 1996 - 2026, Daniel Stenberg, <daniel@haxx.se>, and many contributors.
+- [OpenSSL 3.5.10 · Apache-2.0](../LICENSES/UPSTREAM/OpenSSL-LICENSE.txt) — Copyright (c) 1998-2026 The OpenSSL Project Authors. Copyright (c) 1995-1998 Eric A. Young, Tim J. Hudson. All rights reserved.
+
 ## وابستگی‌های اجرای OpenWrt
 
 فریم‌ور و مخزن مقصد این مؤلفه‌ها را فراهم می‌کنند. شواهد مجوز به نسخه و فایل بررسی‌شده مربوط است.
@@ -52,7 +59,7 @@ PassWall: Copyright (C) 2018-2020 L-WRT Team, Copyright (C) 2021-2025 xiaorouji,
 | procd, netifd, BusyBox | نگهبان، رخداد رابط و ابزار پوسته | GPL-2.0 · دستور و اعلامیهٔ فایل |
 | firewall4 | بارگذاری و هماهنگی قانون | ISC · دستور بررسی‌شده |
 | nftables / Linux Netfilter | پالایش بسته و رهگیری اتصال | GPL · حفظ اعلامیه در توزیع |
-| curl / CA bundle | بررسی SOCKS/HTTPS | curl / CA · شرایط بسته‌های جدا |
+| `ca-bundle` | گواهی‌های مورد اعتماد برای بررسی HTTPS | شرایط تأمین‌کنندگان گواهی‌ها |
 | Ruby / YAML (OpenClash) | تجزیهٔ امن تنظیم موجود | نسخهٔ نصب و کتابخانه‌ها |
 
 فرادادهٔ LGPL بستهٔ UCI و سرآیند GPL v2 اتصال Lua جدا هستند. فرمان بیرونی با وارد کردن در فرایند فرق دارد. در توزیع ترکیب، نسخه، شیوهٔ اتصال و استثناهای قابل اعمال را بسنجید.
