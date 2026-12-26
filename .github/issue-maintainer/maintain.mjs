@@ -56,7 +56,43 @@ function scopedInstructions(subject) {
   ].join(" ");
 }
 
-async function githubRequest(path, { method = "GET", body, operation = "comments request" } = {}) {
+async function githubFailure(response, operation) {
+  const { status, headers } = response;
+  // Error bodies can contain submitted text. Only emit known categories and validated headers.
+  const error = await response.json().catch(() => null);
+  const message = typeof error?.message === "string" ? error.message : "";
+  const retryAfter = headers.get("retry-after") ?? "";
+  const hasDelay = /^\d{1,9}$/u.test(retryAfter);
+  const details = [`HTTP ${status}`];
+  const exhausted = headers.get("x-ratelimit-remaining") === "0";
+  if (status === 403 && /^Resource not accessible by (?:integration|personal access token)\b/iu.test(message)) {
+    details.push("token access denied");
+  } else if (status === 429 || (status === 403 && (hasDelay || exhausted || /rate limit/iu.test(message)))) {
+    details.push("rate limited");
+  } else if (status === 403) {
+    details.push("forbidden, cause unconfirmed");
+  }
+  if (exhausted) details.push("remaining quota 0");
+  if (hasDelay) details.push(`retry after ${retryAfter}s`);
+  const permissions = headers.get("x-accepted-github-permissions") ?? "";
+  if (permissions.length <= 200 && permissions.split(/[,;] */u).every(
+    item => /^(?:issues|pull_requests|contents)=(?:read|write)$/u.test(item)
+  )) {
+    details.push(`accepted permissions ${permissions}`);
+  }
+  const requestId = headers.get("x-github-request-id") ?? "";
+  if (/^[a-f0-9]{1,16}(?::[a-f0-9]{1,16}){1,7}$/iu.test(requestId)) {
+    details.push(`request ID ${requestId}`);
+  }
+  return new Error(`GitHub ${operation} failed (${details.join(" | ")}).`);
+}
+
+function requestFailure(operation, error) {
+  const reason = error?.name === "TimeoutError" ? "timeout" : "network error";
+  return new Error(`GitHub ${operation} failed (${reason}).`);
+}
+
+async function githubRequest(path, { method = "GET", body, operation = "list comments" } = {}) {
   const token = process.env.GH_TOKEN;
   if (!token) {
     throw new Error("The workflow is missing its GitHub token.");
@@ -72,11 +108,24 @@ async function githubRequest(path, { method = "GET", body, operation = "comments
     },
     body,
     signal: AbortSignal.timeout(20_000),
+  }).catch(error => {
+    throw requestFailure(operation, error);
   });
   if (!response.ok) {
-    throw new Error(`GitHub ${operation} failed (HTTP ${response.status}).`);
+    throw await githubFailure(response, operation);
   }
-  return response.json();
+  if (method === "POST") {
+    // A 201 confirms creation even if the comment body cannot be read back.
+    await response.body?.cancel().catch(() => {});
+    if (response.status !== 201) {
+      throw new Error(`GitHub ${operation} unconfirmed (HTTP ${response.status}).`);
+    }
+    return;
+  }
+  return response.json().catch(error => {
+    if (!(error instanceof SyntaxError)) throw requestFailure(operation, error);
+    throw new Error(`GitHub ${operation} returned invalid JSON.`);
+  });
 }
 
 async function hasBotReply(commentsPath, marker) {
@@ -92,8 +141,13 @@ async function hasBotReply(commentsPath, marker) {
   }
 }
 
-async function postComment(commentsPath, body) {
-  await githubRequest(commentsPath, { method: "POST", body: JSON.stringify({ body }) });
+async function postComment(commentsPath, body, target) {
+  await githubRequest(commentsPath, {
+    method: "POST",
+    operation: `post ${target} comment`,
+    body: JSON.stringify({ body }),
+  });
+  console.log(`Posted the ${target} comment.`);
 }
 
 function redactPullRequestText(text) {
@@ -324,7 +378,7 @@ async function run() {
       : `Diff at \`${commit}\`.`;
     reply = `${redactPullRequestText(analysis)}\n\n> ${coverage}`;
   }
-  await postComment(commentsPath, `${marker}\n\n${reply}`);
+  await postComment(commentsPath, `${marker}\n\n${reply}`, pullRequest ? "pull request" : "issue");
 }
 
 await run();
