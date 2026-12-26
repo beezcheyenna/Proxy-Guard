@@ -1,35 +1,132 @@
-name: Compatibility report / 兼容性反馈
-description: Share the result of testing a firmware and proxy combination.
+name: Share your setup
+description: Tell us how well Proxy Guard works with your firmware and proxy client.
 title: "[Compatibility] "
 body:
-  - type: dropdown
-    id: evidence
+  - type: markdown
     attributes:
-      label: Test environment / 测试环境
+      value: |
+        [Has someone tried the same setup?](https://github.com/beezcheyenna/Proxy-Guard/issues?q=is%3Aissue) You can add your experience there.
+        Keep passwords, subscription links, real IP addresses, and device IDs private. Leave out full configurations.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
       options:
-        - Isolated VM with a native kernel / 原生内核隔离虚拟机
-        - Authorized deployment / 已获授权的实际部署
-        - Mock or unit test / 模拟或单元测试
-    validations:
-      required: true
-  - type: textarea
-    id: versions
-    attributes:
-      label: Exact versions / 精确版本
-      description: Include the firmware, kernel, architecture, package format, Proxy Guard version, proxy client version, and running core.
-    validations:
-      required: true
+        - label: I looked for issues about my setup.
+          required: true
   - type: textarea
     id: traffic
     attributes:
-      label: Forwarding mode and traffic path / 转发模式与流量路径
-      description: Include the forwarding mode, address family, and protocol. Use documentation addresses in examples.
+      label: What did you try?
+      description: If you checked network traffic, include the forwarding mode and which connections you tested.
+      placeholder: I switched nodes while streaming a video over IPv6.
     validations:
       required: true
   - type: textarea
     id: result
     attributes:
-      label: Test date and result / 测试日期与结果
-      description: Describe what you tested, the expected result, and what passed or failed. If you reran a failed case, include the initial failure and the rerun result.
+      label: What worked and what didn't?
+      description: If you tried again, did anything change?
     validations:
       required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Test outcome
+      options:
+        - Passed
+        - Partially passed
+        - Failed
+        - Inconclusive
+    validations:
+      required: true
+  - type: dropdown
+    id: evidence
+    attributes:
+      label: Test environment
+      options:
+        - Physical router
+        - Virtual machine
+        - Mock or unit test
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Proxy Guard version
+      description: You can find the full version in LuCI or in the package filename.
+    validations:
+      required: true
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package format
+      options:
+        - IPK (opkg)
+        - APK (apk)
+        - Other or unknown
+    validations:
+      required: true
+  - type: dropdown
+    id: firmware
+    attributes:
+      label: Firmware
+      options:
+        - OpenWrt
+        - iStoreOS
+        - ImmortalWrt
+        - Other or unknown
+    validations:
+      required: true
+  - type: dropdown
+    id: architecture
+    attributes:
+      label: Package architecture
+      options:
+        - x86_64
+        - aarch64_generic
+        - aarch64_cortex-a53
+        - aarch64_cortex-a72
+        - aarch64_cortex-a76
+        - Other or unknown
+    validations:
+      required: true
+  - type: dropdown
+    id: client
+    attributes:
+      label: Proxy client
+      options:
+        - PassWall
+        - PassWall2
+        - OpenClash
+        - Nikki
+        - HomeProxy
+        - Other or unknown
+        - No proxy client
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Proxy Guard mode
+      options:
+        - Protect
+        - Monitor only
+        - Disabled
+        - Not sure or not installed
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Which firmware and proxy client versions did you try?
+      description: Add the kernel and proxy core versions if you know them. Mention any custom build options.
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: Human review
+      options:
+        - label: I reviewed this myself. If AI helped, the requester confirmed what they wanted, reviewed this version, and approved posting it.
+          required: true

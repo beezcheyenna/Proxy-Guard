@@ -317,6 +317,8 @@ def check_languages(root, groups=DOCUMENTS):
             errors.append(f"{alias}: link to the primary guide {canonical}")
     if groups is DOCUMENTS:
         known = locales.keys() | CHANGELOGS | PACKAGE_NOTICES | guide_aliases.keys()
+        # GitHub uses a single English PR form. Its links are still checked.
+        known.add(".github/PULL_REQUEST_TEMPLATE.md")
         for file in markdown_files(root):
             rel = file.relative_to(root).as_posix()
             if rel not in known:

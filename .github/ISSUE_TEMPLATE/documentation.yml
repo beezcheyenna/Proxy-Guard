@@ -1,24 +1,55 @@
-name: Documentation feedback / 文档反馈
-description: Report an incorrect instruction, broken link, or translation issue.
+name: Help improve the docs
+description: Point out a confusing step, broken link, outdated screenshot, or translation issue.
 title: "[Documentation] "
 labels: [documentation]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        [Check existing issues](https://github.com/beezcheyenna/Proxy-Guard/issues?q=is%3Aissue) for the same page. Remove private details from links and screenshots.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked for a similar issue.
+          required: true
   - type: input
     id: page
     attributes:
-      label: Page, section, and language / 页面、章节和语言
-      description: Provide the repository path or public URL, the section heading, and the language.
+      label: Which page and section?
+      placeholder: docs/USAGE.md (Download and verify)
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Documentation language
+      multiple: true
+      options:
+        - English
+        - Simplified Chinese
+        - Japanese
+        - Russian
+        - Persian
+        - Other or unknown
     validations:
       required: true
   - type: textarea
     id: problem
     attributes:
-      label: What needs correction / 需要更正的问题
-      description: Quote the relevant wording and describe the issue.
+      label: Which part is wrong or hard to follow?
+      description: You can quote a sentence or point to a link, step, or screenshot.
     validations:
       required: true
   - type: textarea
     id: suggestion
     attributes:
-      label: Suggested correction / 修改建议
-      description: Suggest replacement wording or the correct link if you have one.
+      label: What would you change?
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: Human review
+      options:
+        - label: I reviewed this myself. If AI helped, the requester confirmed what they wanted, reviewed this version, and approved posting it.
+          required: true

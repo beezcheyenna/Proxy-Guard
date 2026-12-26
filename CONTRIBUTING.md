@@ -4,6 +4,10 @@
 
 Proxy Guard welcomes reproducible bug reports, compatibility results, documentation fixes and focused pull requests.
 
+Before opening a pull request (PR), [search this repository’s issues](https://github.com/beezcheyenna/Proxy-Guard/issues?q=is%3Aissue). If an issue already covers your change, use it. Otherwise, open an issue first. The four issue forms and the PR template are in English. You can write your answers in your preferred language.
+
+Everyone, including the repository owner, must personally review each issue or PR they submit and check the confirmation box at the bottom. On issue forms, look for **Human review**. If AI helped draft the issue, PR description or code, the person who requested the work must first confirm what they need, review the final version and explicitly approve submission. AI cannot give that approval on their behalf.
+
 ## Report a problem
 
 - [Bug report](https://github.com/beezcheyenna/Proxy-Guard/issues/new?template=bug_report.yml)
@@ -31,7 +35,15 @@ Use a disposable VM for tests that modify services, routes or firewall rules. Ke
 
 ## Open a pull request
 
-Describe the change, how you tested it and any remaining limits. Exclude packages and private logs. Keep existing licenses and notices. [Licensing](docs/LICENSING.md)
+Use `Related issue: #123` as the first nonblank line of the PR description. Replace `123` with the number of an issue created in this repository before the PR. A PR number or `Fixes #123` alone does not qualify. Use the same format for development branches. Only the repository owner can open a PR without an issue.
+
+All authors, including the owner, must keep these three English headings and complete each section.
+
+- `## Summary` — Explain what changed and why.
+- `## Testing` — Describe how you tested the change, the results and any remaining limitations. If you skipped testing, explain why.
+- `## Confirmation` — After review and approval, change `[ ]` to `[x]` in the final checklist item.
+
+Exclude packages and private logs. Keep existing licenses and notices. [Licensing](docs/LICENSING.md)
 
 ## Documentation and translations
 

@@ -1,38 +1,123 @@
-name: Bug report / 问题报告
-description: Report a reproducible problem with Proxy Guard.
+name: Report a bug
+description: Something went wrong during installation, in LuCI, or on your network.
 title: "[Bug] "
 labels: [bug]
 body:
-  - type: input
-    id: version
+  - type: markdown
     attributes:
-      label: Proxy Guard version and package format / 插件版本与包格式
-      placeholder: 1.0.2-r1 (APK)
+      value: |
+        [Has someone reported this already?](https://github.com/beezcheyenna/Proxy-Guard/issues?q=is%3Aissue) If so, add a comment there.
+        Do not post details of unpatched vulnerabilities.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked for a similar issue.
+          required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened?
+      description: For connection problems, what did LuCI show? Could your devices still get online?
     validations:
       required: true
   - type: textarea
-    id: environment
+    id: expected
     attributes:
-      label: Router and proxy environment / 固件与代理环境
-      description: Include the firmware version, kernel, architecture, proxy client version, running core, and forwarding mode.
+      label: What did you expect?
     validations:
       required: true
   - type: textarea
     id: reproduction
     attributes:
-      label: Steps to reproduce / 复现步骤
-      description: Describe the trigger and the shortest sequence that reproduces the problem.
+      label: What did you do just before it happened?
+      description: If it only happens sometimes, tell us about the last time.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Proxy Guard version
+      description: You can find the full version in LuCI or in the package filename.
+    validations:
+      required: true
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package format
+      options:
+        - IPK (opkg)
+        - APK (apk)
+        - Other or unknown
+    validations:
+      required: true
+  - type: dropdown
+    id: firmware
+    attributes:
+      label: Firmware
+      options:
+        - OpenWrt
+        - iStoreOS
+        - ImmortalWrt
+        - Other or unknown
+    validations:
+      required: true
+  - type: dropdown
+    id: architecture
+    attributes:
+      label: Package architecture
+      options:
+        - x86_64
+        - aarch64_generic
+        - aarch64_cortex-a53
+        - aarch64_cortex-a72
+        - aarch64_cortex-a76
+        - Other or unknown
+    validations:
+      required: true
+  - type: dropdown
+    id: client
+    attributes:
+      label: Proxy client
+      options:
+        - PassWall
+        - PassWall2
+        - OpenClash
+        - Nikki
+        - HomeProxy
+        - Other or unknown
+        - No proxy client
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Proxy Guard mode
+      options:
+        - Protect
+        - Monitor only
+        - Disabled
+        - Not sure or not installed
     validations:
       required: true
   - type: textarea
-    id: result
+    id: environment
     attributes:
-      label: Expected and actual behavior / 预期与实际结果
+      label: Which firmware version are you using?
+      description: If you use a proxy, include the client and core versions, forwarding mode, and kernel version if known. For LuCI display issues, add your browser, language, and screen size.
     validations:
       required: true
   - type: textarea
     id: logs
     attributes:
-      label: Redacted logs / 脱敏日志
-      description: Share relevant excerpts with credentials and deployment addresses redacted.
+      label: Any error messages or logs?
+      description: A few relevant lines or recent probe results are enough. Keep passwords, subscription links, real IP addresses, and device IDs private. Leave out full configurations.
       render: text
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: Human review
+      options:
+        - label: I reviewed this myself. If AI helped, the requester confirmed what they wanted, reviewed this version, and approved posting it.
+          required: true

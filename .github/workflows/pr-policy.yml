@@ -1,0 +1,102 @@
+name: Pull request policy
+
+on:
+  # Read the policy from the trusted default branch. Never check out or run PR code.
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  pull-requests: read
+  issues: read
+
+concurrency:
+  group: pr-policy-${{ github.event.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: PR requirements
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify the issue, change summary, tests, and human confirmation
+        shell: python3 {0}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import json
+          import os
+          import re
+          from pathlib import Path
+          from urllib.error import HTTPError, URLError
+          from urllib.request import Request, urlopen
+
+          def fail(message):
+              print(f"::error::{message}")
+              raise SystemExit(1)
+
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+          repo = event["repository"]
+          api = f"{os.environ['GITHUB_API_URL']}/repos/{repo['full_name']}"
+
+          def read(resource):
+              request = Request(f"{api}/{resource}", headers={
+                  "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                  "Accept": "application/vnd.github+json",
+              })
+              try:
+                  with urlopen(request, timeout=15) as response:
+                      return json.load(response)
+              except HTTPError as error:
+                  if error.code == 404 and resource.startswith("issues/"):
+                      fail("The referenced issue was not found in this repository.")
+                  fail(f"GitHub could not verify the PR or issue (HTTP {error.code}). Retry the check.")
+              except (URLError, TimeoutError, ValueError):
+                  fail("GitHub could not verify the PR or issue. Retry the check.")
+
+          # A rerun must inspect the current description, not the original event body.
+          pr = read(f"pulls/{event['number']}")
+          if pr["head"]["sha"] != event["pull_request"]["head"]["sha"]:
+              fail("This run refers to an older commit. Check the latest run.")
+          body = pr["body"] or ""
+          owner = repo["owner"]
+          if owner["type"] != "User" or pr["user"]["id"] != owner["id"]:
+              first = next((line.rstrip() for line in body.splitlines() if line.strip()), "")
+              match = re.fullmatch(r"Related issue:[ \t]*#([1-9][0-9]{0,9})", first)
+              if not match:
+                  fail("Start the PR description with 'Related issue: #123'. Replace 123 with an existing issue number.")
+              number = int(match[1])
+              issue = read(f"issues/{number}")
+              if issue["repository_url"] != api or issue["number"] != number or "pull_request" in issue:
+                  fail("Reference an issue in this repository, not a PR or a transferred issue.")
+              if issue["created_at"] >= pr["created_at"]:
+                  fail("The issue must have been opened before this PR. Use an earlier issue or open a new PR.")
+
+          # Ignore template instructions and examples in fenced code blocks.
+          sections = {}
+          section = None
+          closing_fence = None
+          for line in re.sub(r"<!--.*?(?:-->|$)", "", body, flags=re.S).splitlines():
+              if closing_fence:
+                  if closing_fence.fullmatch(line):
+                      closing_fence = None
+                  continue
+              marker = re.match(r" {0,3}(`{3,}|~{3,})", line)
+              if marker:
+                  fence = marker[1]
+                  closing_fence = re.compile(r" {0,3}" + fence + fence[0] + r"*\s*")
+              elif line.startswith("## "):
+                  section = line[3:].strip().lower()
+                  sections[section] = []
+              elif section and line.strip():
+                  sections[section].append(line.rstrip())
+
+          if not sections.get("summary"):
+              fail("Fill in '## Summary' with what changed and why.")
+          if not sections.get("testing"):
+              fail("Fill in '## Testing' with results or explain why you could not test.")
+          confirmation = "I reviewed this myself. If AI helped, the requester confirmed what they wanted, reviewed this version, and approved posting it."
+          if not any(line in ("- [x] " + confirmation, "- [X] " + confirmation)
+                     for line in sections.get("confirmation", [])):
+              fail("Complete the human review and check the original box under '## Confirmation'.")
+          print("The pull request meets the submission requirements.")
