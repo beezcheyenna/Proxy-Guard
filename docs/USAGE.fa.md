@@ -26,13 +26,13 @@
 
 بسته و `SHA256SUMS` را از یک انتشار بگیرید. برای APK فایل `proxy-guard-local.pem` را نیز دریافت کنید.
 
-نمونه‌ها برای بسته‌های نسخهٔ 2.0.1 با معماری `x86_64` هستند. نام فایل دانلودشده را در `PG_PACKAGE` و فرمان نصب وارد کنید.
+نمونه‌ها برای بسته‌های نسخهٔ 2.0.2 با معماری `x86_64` هستند. نام فایل دانلودشده را در `PG_PACKAGE` و فرمان نصب وارد کنید.
 
 <div dir="ltr">
 
 ```sh
-PG_PACKAGE=luci-app-proxy-guard_2.0.1-2_x86_64.ipk
-# PG_PACKAGE=luci-app-proxy-guard-2.0.1-r2_x86_64.apk
+PG_PACKAGE=luci-app-proxy-guard_2.0.2-23_x86_64.ipk
+# PG_PACKAGE=luci-app-proxy-guard-2.0.2-r23_x86_64.apk
 awk -v f="$PG_PACKAGE" '$2 == f { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.selected &&
 sha256sum -c SHA256SUMS.selected
 ```
@@ -67,7 +67,7 @@ sha256sum -c SHA256SUMS.key
 <div dir="ltr">
 
 ```sh
-opkg install /tmp/luci-app-proxy-guard_2.0.1-2_x86_64.ipk
+opkg install /tmp/luci-app-proxy-guard_2.0.2-23_x86_64.ipk
 ```
 
 </div>
@@ -82,7 +82,7 @@ opkg install /tmp/luci-app-proxy-guard_2.0.1-2_x86_64.ipk
 mkdir -p /etc/apk/keys &&
 cp /tmp/proxy-guard-local.pem /etc/apk/keys/proxy-guard-local.pem &&
 chmod 0644 /etc/apk/keys/proxy-guard-local.pem &&
-apk add /tmp/luci-app-proxy-guard-2.0.1-r2_x86_64.apk
+apk add /tmp/luci-app-proxy-guard-2.0.2-r23_x86_64.apk
 ```
 
 </div>
@@ -97,7 +97,7 @@ apk add /tmp/luci-app-proxy-guard-2.0.1-r2_x86_64.apk
 
 پیش از فعال کردن مسدودسازی، با «آزمایش تنظیمات پراکسی در فرم» تنظیماتی را که در صفحه وارد کرده‌اید بررسی کنید. گزینهٔ «اجرای عیب‌یابی کامل با سرویس رسمی HTTPS» در پنجرهٔ آزمایش از تنظیماتی استفاده می‌کند که پیش‌تر روی مسیریاب اعمال شده‌اند. هیچ‌یک از این دو آزمایش مسدودی را رفع نمی‌کند.
 
-[تنظیم سریع](GUIDED-SETUP.fa.md) · [بررسی عملکرد محافظت](GUIDED-SETUP.fa.md#verify) · [شرایط حالت محافظت](COMPATIBILITY.fa.md#requirements)
+[تنظیم سریع](GUIDED-SETUP.fa.md) · [بررسی عملکرد محافظت](GUIDED-SETUP.fa.md#verify) · [شرایط حالت حفاظت](COMPATIBILITY.fa.md#requirements)
 
 **پس از توقف سرویس Proxy Guard ممکن است قواعد دیوار آتش همچنان دسترسی را مسدود کنند.** برای رفع مسدودی در «تنظیمات عمومی» علامت «فعال‌سازی Proxy Guard» را بردارید و «ذخیره و اعمال» را بزنید. اگر به LuCI دسترسی ندارید، [مراحل بازیابی](RECOVERY.fa.md) را انجام دهید.
 
@@ -109,7 +109,7 @@ apk add /tmp/luci-app-proxy-guard-2.0.1-r2_x86_64.apk
 
 بستهٔ سازگار با میان‌افزار را نصب کنید. سپس Proxy Guard را در LuCI باز کنید و تنظیمات ذخیره‌شده و محدودهٔ محافظت را بررسی کنید.
 
-اگر برای بررسی اتصال یا تأیید IPv4 خروجی از [PGHB](PGHB.fa.md) استفاده می‌کنید، پس از ارتقا در حالت «فقط پایش» [پراکسی را آزمایش کنید](USER-GUIDE.fa.md#test-current-proxy). پس از موفقیت ضربان قلب رسمی، «حالت حفاظت» را فعال کنید. بررسی PGHB در نسخهٔ 2.0.1 r2 به TLS 1.3 و `X25519MLKEM768` نیاز دارد. شکست‌های پیاپی ممکن است اینترنت را مسدود کنند.
+اگر برای بررسی اتصال یا تأیید IPv4 خروجی از [PGHB](PGHB.fa.md) استفاده می‌کنید، پس از ارتقا در حالت «فقط پایش» [پراکسی را آزمایش کنید](USER-GUIDE.fa.md#test-current-proxy). پس از موفقیت ضربان قلب رسمی، «حالت حفاظت» را فعال کنید. PGHB همچنان به TLS 1.3 نیاز دارد، اما کلاینت علاوه بر `X25519MLKEM768` گروه‌های دیگر تبادل کلید را هم می‌پذیرد.
 
 ## حذف
 

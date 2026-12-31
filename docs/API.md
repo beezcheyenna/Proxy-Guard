@@ -153,6 +153,10 @@ HTTP 200
         "value": "TLSv1.3"
       },
       {
+        "name": "x-pghb-kex",
+        "value": "X25519MLKEM768"
+      },
+      {
         "name": "x-pghb-nonce",
         "value": "0123456789abcdef0123456789abcdef"
       }
@@ -161,7 +165,9 @@ HTTP 200
 }
 ```
 
-`milliseconds` is the total diagnostic time. The values in `timings` are cumulative milliseconds from the start of the request to the TCP connection with the proxy (`proxy_tcp_ms`), completion of the TLS handshake (`tls_ready_ms`) and the first HTTP response byte (`first_http_byte_ms`). Do not add them together.
+`milliseconds` measures the entire diagnostic, including any ECH lookup and retries. The `timings` values measure elapsed milliseconds from the start of the final request attempt to the TCP connection with the proxy (`proxy_tcp_ms`), completion of the TLS handshake (`tls_ready_ms`) and the first byte of the HTTP response (`first_http_byte_ms`). Do not add them together.
+
+For `/f`, look for [`X-PGHB-KEX`](PGHB.md#pghb-kex) in `diagnostics.headers` to see the key exchange group negotiated with Cloudflare. Header names are case-insensitive. The field is optional.
 
 `diagnostics.headers` lists `X-PGHB-*` names and values in response order as strings. Repeated `X-PGHB-IP` or `X-PGHB-Nonce` headers fail validation. Other repeated headers can appear as separate entries. Non-UTF-8 values include `"encoding":"base64"`. `checked_at` is a Unix timestamp in seconds.
 

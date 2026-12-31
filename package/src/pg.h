@@ -40,5 +40,26 @@ struct pg_permit {
     bool continuous;
 };
 bool pg_permit_name(struct pg_permit *p, size_t i, const char *s, size_t len);
+__attribute__((visibility("hidden"))) bool pg_service_revoke(void);
+__attribute__((visibility("hidden"))) uint32_t pg_nft_generation(void);
+__attribute__((visibility("hidden"))) bool pg_service_revoke_at(uint32_t generation);
+// The owner must finish every submission, including failures. Only the
+// service writer needs to separate submission from confirmation/close.
+// One owner, at most one request in flight. An idle writer only keeps
+// a socket after all ACKs for the previous batch have been verified.
+struct pg_writer {
+    int fd;
+    uint32_t serial;
+};
+struct pg_pending {
+    struct pg_writer *writer;
+    int fd;
+    uint32_t base;
+    unsigned last;
+    int64_t until;
+    bool sent;
+};
+__attribute__((visibility("hidden"))) struct pg_pending pg_permit_submit(enum pg_set which, const struct pg_permit *p, struct pg_writer *writer);
+__attribute__((visibility("hidden"))) bool pg_permit_finish(struct pg_pending pending);
 bool pg_permit(enum pg_set which, const struct pg_permit *p);
 #endif

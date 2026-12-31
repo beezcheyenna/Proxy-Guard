@@ -20,11 +20,11 @@ opkg 使用 IPK，apk 使用 APK。架构名须与固件完整匹配，依赖从
 
 从同一发行页下载安装包和 `SHA256SUMS`。使用 APK 时还需下载 `proxy-guard-local.pem`。
 
-以下以 2.0.1 的 `x86_64` 安装包为例。请将 `PG_PACKAGE` 和安装命令中的文件名换成实际下载的文件名。
+以下以 2.0.2 的 `x86_64` 安装包为例。请将 `PG_PACKAGE` 和安装命令中的文件名换成实际下载的文件名。
 
 ```sh
-PG_PACKAGE=luci-app-proxy-guard_2.0.1-2_x86_64.ipk
-# PG_PACKAGE=luci-app-proxy-guard-2.0.1-r2_x86_64.apk
+PG_PACKAGE=luci-app-proxy-guard_2.0.2-23_x86_64.ipk
+# PG_PACKAGE=luci-app-proxy-guard-2.0.2-r23_x86_64.apk
 awk -v f="$PG_PACKAGE" '$2 == f { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.selected &&
 sha256sum -c SHA256SUMS.selected
 ```
@@ -51,7 +51,7 @@ sha256sum -c SHA256SUMS.key
 ### IPK (opkg)
 
 ```sh
-opkg install /tmp/luci-app-proxy-guard_2.0.1-2_x86_64.ipk
+opkg install /tmp/luci-app-proxy-guard_2.0.2-23_x86_64.ipk
 ```
 
 ### APK (apk)
@@ -62,7 +62,7 @@ opkg install /tmp/luci-app-proxy-guard_2.0.1-2_x86_64.ipk
 mkdir -p /etc/apk/keys &&
 cp /tmp/proxy-guard-local.pem /etc/apk/keys/proxy-guard-local.pem &&
 chmod 0644 /etc/apk/keys/proxy-guard-local.pem &&
-apk add /tmp/luci-app-proxy-guard-2.0.1-r2_x86_64.apk
+apk add /tmp/luci-app-proxy-guard-2.0.2-r23_x86_64.apk
 ```
 
 <a id="guide-setup"></a>
@@ -87,7 +87,7 @@ apk add /tmp/luci-app-proxy-guard-2.0.1-r2_x86_64.apk
 
 安装与固件匹配的新包后，回到 LuCI 核对已保存的设置和保护范围。
 
-如果使用 [PGHB](PGHB.zh-CN.md) 检测连通性或校验出口 IPv4，升级后请先在「仅监测」模式下[测试代理](USER-GUIDE.zh-CN.md#test-current-proxy)，确认官方心跳通过后再切换到「保护模式」。2.0.1 r2 的官方检测要求 TLS 1.3 和 `X25519MLKEM768`，连续检测失败可能触发断网。
+如果使用 [PGHB](PGHB.zh-CN.md) 检测连通性或校验出口 IPv4，升级后请先在「仅监测」模式下[测试代理](USER-GUIDE.zh-CN.md#test-current-proxy)，确认官方心跳通过后再切换到「保护模式」。PGHB 仍要求 TLS 1.3，客户端不再强制使用 `X25519MLKEM768`。
 
 ## 卸载
 

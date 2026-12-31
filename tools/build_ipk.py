@@ -14,14 +14,16 @@ if not re.search(r"^M\.VERSION = '"+re.escape(PACKAGE_VERSION)+r"'$",CORE,re.M) 
         r'^M\.PACKAGE_RELEASE = '+re.escape(PACKAGE_RELEASE)+r'$',CORE,re.M):
     raise ValueError('Runtime version and package Makefile disagree')
 VERSION=PACKAGE_VERSION+'-'+PACKAGE_RELEASE
-MAKE_VALUES={'PKG_VERSION':PACKAGE_VERSION,'PKG_RELEASE':PACKAGE_RELEASE}
+MAKE_VALUES={'PKG_VERSION':PACKAGE_VERSION,'PKG_RELEASE':PACKAGE_RELEASE,
+             'ProxyGuard/StopHelpers':re.search(r'^define ProxyGuard/StopHelpers\n(.*?)\nendef$',MAKEFILE,re.M|re.S).group(1)}
 EPOCH=1792108800
 ARCHES=('x86_64','aarch64_generic','aarch64_cortex-a53','aarch64_cortex-a72','aarch64_cortex-a76')
 BINARIES=('usr/libexec/proxy-guard-core','usr/lib/lua/proxy_guard_native.so','usr/lib/ucode/proxy_guard_observe.so')
 ABI={'liblua':'liblua5.1.5','libjson-c':'libjson-c5','libucode':'libucode20230711','libgcc':'libgcc1'}
 BASE_DEPENDS=', '.join(['libc']+[ABI.get(dep,dep) for dep in re.findall(r'\+([\w.-]+)',re.search(r'^  DEPENDS:=(.+)$',MAKEFILE,re.M).group(1))])
 TLS_NOTICES=('usr/share/proxy-guard/LICENSES/UPSTREAM/OpenSSL-LICENSE.txt',
-             'usr/share/proxy-guard/LICENSES/UPSTREAM/curl-COPYING.txt')
+             'usr/share/proxy-guard/LICENSES/UPSTREAM/curl-COPYING.txt',
+             'usr/share/proxy-guard/LICENSES/UPSTREAM/nghttp2-COPYING.txt')
 
 def check_private_tls(data):
     """Read DT_NEEDED directly, including on stripped OpenWrt ELF64 builds."""
@@ -62,7 +64,7 @@ def check_private_tls(data):
     if b'libc.so' not in names:
         raise ValueError('Native module must use OpenWrt libc')
     for name in names:
-        if re.search(rb'(^|/)lib(curl|ssl|crypto)\.so(\.|$)', name):
+        if re.search(rb'(^|/)lib(curl|ssl|crypto|nghttp2)\.so(\.|$)', name):
             raise ValueError(f'Rebuild proxy_guard_native.so with private TLS (needs {name!r})')
 
 def binary_files(directory,arch):

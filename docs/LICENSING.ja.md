@@ -10,7 +10,7 @@
 
 ## 同梱の HTTPS ライブラリ
 
-IPK と APK に含まれる `proxy_guard_native.so` には、libcurl 8.23.0（curl ライセンス）と OpenSSL 3.5.10（Apache-2.0）が静的にリンクされています。両方のライセンス原文は `/usr/share/proxy-guard/LICENSES/UPSTREAM/` にインストールされます。
+IPK と APK に含まれる `proxy_guard_native.so` には、nghttp2 1.72.0（MIT）、libcurl 8.23.0（curl ライセンス）と OpenSSL 4.1.1（Apache-2.0）が静的にリンクされています。3 件のライセンス原文は `/usr/share/proxy-guard/LICENSES/UPSTREAM/` にインストールされます。
 
 ## UCI とファームウェア依存関係
 

@@ -12,16 +12,28 @@
 
 「[フォームのプロキシ設定をテスト](USER-GUIDE.ja.md#test-current-proxy)」をクリックすると、未保存の変更を含むフォームの設定で SOCKS 経由の HTTPS 接続を検査します。出口 IPv4 アドレスの照合が有効な場合は、アドレスも確認します。UDP は検査せず、保護状態も変わりません。PGHB の応答で確認できるのは、そのリクエストが SOCKS を経由したことだけです。端末の通信が許可されているかは概要画面で確認してください。
 
-## Proxy Guard 2.0.1 の検証規則
+## Proxy Guard 2.0.2 の検証規則
 
-内蔵クライアントがローカル SOCKS プロキシ経由で公式 PGHB に接続するには、TLS 1.3 と耐量子ハイブリッド鍵交換グループ `X25519MLKEM768` が必要です。対象はハートビート `/`、その応答を使う出口 IPv4 の照合、詳細診断 `/f` です。ネゴシエーションに失敗するとリクエストは失敗し、ほかの鍵交換グループや TLS バージョンには切り替わりません。
+公式ハートビート（`/`）、その応答を使った出口 IPv4 の照合、詳細診断（`/f`）には **TLS 1.3** が必要です。同梱の OpenSSL 4.1.1 は `X25519MLKEM768` を優先しますが、双方が対応するほかの鍵交換グループも使用できます。サードパーティの HTTPS 接続確認と出口 IP アドレスの取得は TLS 1.2 以降に対応します。
 
-`X-PGHB-TLS` はサーバー側で確認した TLS バージョンです。このヘッダーがなくても、クライアントはハンドシェイク時に上記の要件を適用します。
+この TLS 設定は Proxy Guard の接続確認にのみ適用され、プロキシ自体の通信、端末の転送トラフィック、ルーター API への着信接続には影響しません。
 
-この要件は上記のリクエストの鍵交換だけに適用されます。証明書の検証方法に変更はありません。プロキシ自体の通信、端末の転送トラフィック、ルーターの API への着信リクエストは対象外です。サードパーティーの HTTPS 検査と出口 IP の問い合わせは引き続き TLS 1.2 以降に対応します。
+### ECH と HTTP/2
+
+これらのリクエストでは Encrypted Client Hello（ECH）を優先します。HTTP/2 と HTTP/1.1 の選択は ECH とは独立しています。ECH 設定を取得する際は、同じ SOCKS5h プロキシを経由して `cloudflare-dns.com` に接続先の HTTPS レコードを問い合わせます。問い合わせには診断用のノンスを含めません。接続先の名前解決はプロキシが行うため、プロキシには接続先のドメイン名が分かります。[Cloudflare DNS から見える情報](PRIVACY.ja.md#ech)
+
+ECH には TLS 1.3 と有効なサーバー設定が必要です。設定を取得できない場合や、サーバーからの ECH 拒否を検証できた場合は、ECH なしで接続することがあります。その場合、プロキシ出口から先の TLS ハンドシェイクで実際のサーバー名（SNI）が見えます。検証済みの新しい設定があれば、まずその設定で 1 回だけ再試行します。問い合わせと再試行は元のタイムアウトに含まれます。接続先で証明書エラー、タイムアウト、HTTP エラーが発生しても、ECH を外して再試行することはありません。
+
+<a id="pghb-kex"></a>
+
+### 診断ヘッダーの見方
+
+`X-PGHB-TLS` は TLS バージョンを示します。このヘッダーがなくても PGHB には TLS 1.3 が必要です。詳細診断 `/f` では Cloudflare が `set_expression` で [`cf.tls_client_key_exchange_group`](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/cf.tls_client_key_exchange_group/) の値を `X-PGHB-KEX` に設定します。Cloudflare との鍵交換で `X25519MLKEM768` はハイブリッド耐量子方式、`X25519` と `P-256` は従来方式を示します。このヘッダーは診断用であり、ECH の成否は判定できません。
+
+### 応答の検証
 
 - PGHB が HTTP `200` と、`ネットは広大だわ` に完全一致する本文を返す必要があります。UTF-8 で 24 バイト、改行と BOM は含みません。
-- `/f` では新しい `X-PGHB-Nonce` を送り、同じ値が応答に含まれることを診断の合格条件にします。診断用の乱数は別に生成し、API UUID はルーターの HTTPS API にのみ送ります。
+- `/f` ではリクエストごとに `X-PGHB-Nonce` を生成し、応答で同じ値が返ることを確認します。API UUID はルーターにのみ送信します。
 - ヘッダー名の大文字と小文字は区別しません。同じブロック内に `X-PGHB-IP` または `X-PGHB-Nonce` が重複すると検証に失敗します。他の診断ヘッダーの重複は別の項目として返せます。値が曖昧な任意の概要項目は省略します。
 - 読み取る HTTP 応答ヘッダーの上限は **32 KiB（32,768 バイト）** です。取得した診断ヘッダーの配列も JSON 化した状態で **32 KiB** 以内に収まる必要があります。どちらも書式を含めた全体の制限です。
 - PGHB で出口 IPv4 を照合するときは、`X-PGHB-IP` に期待値と一致する IPv4 が必要です。国や地域、ASN、ブラウザーのヘッダーなどは任意の診断情報で、欠落しても接続確認には影響しません。
@@ -38,7 +50,7 @@
 
 TCP と QUIC の RTT は Cloudflare までの接続に関する測定です。ルーター API の `milliseconds` はルーターからの検査にかかった時間です。Cloudflare の受信時刻は秒単位の `Timestamp` と秒未満の `Received-MS` を組み合わせます。`Edge-IP` は Cloudflare のエッジ側アドレス、`IP` は観測した送信元アドレスです。
 
-`/f` の設定一覧には **102 個のヘッダー** があります。実際に返る項目はリクエストによって少なくなります。動的な値が空または未定義の場合、Cloudflare がヘッダーを省略することがあります。一部の計測値は取得できない場合に `0` を返します。 [Cloudflare の応答ヘッダー規則](https://developers.cloudflare.com/rules/transform/response-header-modification/#important-remarks) · [フィールドの一覧](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/)
+`/f` の設定一覧には **103 個のヘッダー** があります。実際に返る項目はリクエストによって少なくなります。動的な値が空または未定義の場合、Cloudflare がヘッダーを省略することがあります。一部の計測値は取得できない場合に `0` を返します。 [Cloudflare の応答ヘッダー規則](https://developers.cloudflare.com/rules/transform/response-header-modification/#important-remarks) · [フィールドの一覧](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/)
 
 <a id="pghb-connection"></a>
 
@@ -72,6 +84,7 @@ TCP と QUIC の RTT は Cloudflare までの接続に関する測定です。�
 | `X-PGHB-Ray` | `cf.ray_id` | — | 通常は取得可能 | なし |
 | `X-PGHB-Zone` | `cf.zone.name` | — | エッジのデータを取得できない | なし |
 | `X-PGHB-TLS` | `cf.tls_version` | — | TLS ハンドシェイク情報を取得できない | なし |
+| `X-PGHB-KEX` | `cf.tls_client_key_exchange_group` | — | グループが不明な場合は `UNK`、名前付きグループの合意がない場合は `NONE`。TLS メタデータがない場合は省略されることがあります。 | なし |
 | `X-PGHB-Cipher` | `cf.tls_cipher` | — | TLS ハンドシェイク情報を取得できない | なし |
 | `X-PGHB-TLS-Hello` | `to_string(cf.tls_client_hello_length)` | バイト | TLS ハンドシェイク情報を取得できない | なし |
 | `X-PGHB-Ciphers-SHA1` | `cf.tls_client_ciphers_sha1` | — | TLS ハンドシェイク情報を取得できない | なし |

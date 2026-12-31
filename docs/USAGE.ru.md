@@ -20,11 +20,11 @@
 
 Скачайте пакет и `SHA256SUMS` из одного выпуска. Для APK также нужен `proxy-guard-local.pem`.
 
-В примерах используются пакеты 2.0.1 для `x86_64`. В `PG_PACKAGE` и команде установки укажите имя скачанного файла.
+В примерах используются пакеты 2.0.2 для `x86_64`. В `PG_PACKAGE` и команде установки укажите имя скачанного файла.
 
 ```sh
-PG_PACKAGE=luci-app-proxy-guard_2.0.1-2_x86_64.ipk
-# PG_PACKAGE=luci-app-proxy-guard-2.0.1-r2_x86_64.apk
+PG_PACKAGE=luci-app-proxy-guard_2.0.2-23_x86_64.ipk
+# PG_PACKAGE=luci-app-proxy-guard-2.0.2-r23_x86_64.apk
 awk -v f="$PG_PACKAGE" '$2 == f { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.selected &&
 sha256sum -c SHA256SUMS.selected
 ```
@@ -51,7 +51,7 @@ sha256sum -c SHA256SUMS.key
 ### IPK (opkg)
 
 ```sh
-opkg install /tmp/luci-app-proxy-guard_2.0.1-2_x86_64.ipk
+opkg install /tmp/luci-app-proxy-guard_2.0.2-23_x86_64.ipk
 ```
 
 ### APK (apk)
@@ -62,7 +62,7 @@ opkg install /tmp/luci-app-proxy-guard_2.0.1-2_x86_64.ipk
 mkdir -p /etc/apk/keys &&
 cp /tmp/proxy-guard-local.pem /etc/apk/keys/proxy-guard-local.pem &&
 chmod 0644 /etc/apk/keys/proxy-guard-local.pem &&
-apk add /tmp/luci-app-proxy-guard-2.0.1-r2_x86_64.apk
+apk add /tmp/luci-app-proxy-guard-2.0.2-r23_x86_64.apk
 ```
 
 <a id="guide-setup"></a>
@@ -87,7 +87,7 @@ apk add /tmp/luci-app-proxy-guard-2.0.1-r2_x86_64.apk
 
 Установите подходящий пакет. Откройте Proxy Guard в LuCI и проверьте сохранённые настройки и область защиты.
 
-Если для проверки связи или выходного IPv4 используется [PGHB](PGHB.ru.md), после обновления [проверьте прокси](USER-GUIDE.ru.md#test-current-proxy) в режиме «Только мониторинг». Включайте режим защиты после успешного контрольного запроса к PGHB. Для PGHB в 2.0.1 r2 требуются TLS 1.3 и `X25519MLKEM768`. Повторные ошибки могут привести к блокировке интернета.
+Если для проверки связи или сверки выходного IPv4 используется [PGHB](PGHB.ru.md), после обновления [проверьте прокси](USER-GUIDE.ru.md#test-current-proxy) в режиме «Только мониторинг». Включайте режим защиты после успешного контрольного запроса к PGHB. Для PGHB по-прежнему нужен TLS 1.3, но клиент теперь принимает и другие группы обмена ключами помимо `X25519MLKEM768`.
 
 ## Удаление
 

@@ -158,6 +158,9 @@ msgstr "Active timed API blocks apply to the updated protection scope until thei
 msgid "Active timed block requests: %s"
 msgstr "Active timed block requests: %s"
 
+msgid "Add entry"
+msgstr "Add entry"
+
 msgid "Advanced API diagnostics"
 msgstr "Advanced API diagnostics"
 
@@ -232,6 +235,9 @@ msgstr "Any service"
 
 msgid "Apply failed"
 msgstr "Apply failed"
+
+msgid "Apply unchecked"
+msgstr "Apply unchecked"
 
 msgid "Applying the settings was interrupted."
 msgstr "Applying the settings was interrupted."
@@ -322,9 +328,6 @@ msgstr "Bridge filtering"
 
 msgid "Bridged traffic enters the IP firewall and may affect switching; blocking is not enabled"
 msgstr "Bridged traffic enters the IP firewall and may affect switching; blocking is not enabled"
-
-msgid "By default, checks use the official heartbeat service at hb.pghb.app. No URL is needed. The official heartbeat, official exit checks and detailed diagnostics require TLS 1.3 with X25519MLKEM768. Incompatible connections fail these checks. Try Monitor only first."
-msgstr "By default, checks use the official heartbeat service at hb.pghb.app. No URL is needed. The official heartbeat, official exit checks and detailed diagnostics require TLS 1.3 with X25519MLKEM768. Incompatible connections fail these checks. Try Monitor only first."
 
 msgid "CPU (total)"
 msgstr "CPU (total)"
@@ -457,9 +460,6 @@ msgstr "Check Proxy Guard processes every 5 seconds. Restart the plugin if they 
 
 msgid "Check current settings"
 msgstr "Check current settings"
-
-msgid "Check details are listed below. Hide any API UUIDs before sharing the event log."
-msgstr "Check details are listed below. Hide any API UUIDs before sharing the event log."
 
 msgid "Check interval"
 msgstr "Check interval"
@@ -2041,6 +2041,9 @@ msgstr "Remote maintenance is in progress; Internet protection remains active."
 
 msgid "Remote service unavailable"
 msgstr "Remote service unavailable"
+
+msgid "Remove entry"
+msgstr "Remove entry"
 
 msgid "Remove hb.pghb.app/f from routine checks. On the Proxy Guard overview, select “Test proxy settings in this form”, then “Run official HTTPS diagnostics”. Official diagnostics use the applied proxy settings."
 msgstr "Remove hb.pghb.app/f from routine checks. On the Proxy Guard overview, select “Test proxy settings in this form”, then “Run official HTTPS diagnostics”. Official diagnostics use the applied proxy settings."

@@ -2,6 +2,20 @@
 
 [English](TEST-MATRIX.md) · [简体中文](TEST-MATRIX.zh-CN.md) · [日本語](TEST-MATRIX.ja.md) · [Русский](TEST-MATRIX.ru.md) · [فارسی](TEST-MATRIX.fa.md)
 
+<a id="r23"></a>
+
+## Firmware and proxy clients · 2.0.2
+
+The combinations below were tested on `x86_64` virtual machines with IPK `2.0.2-23`. Coverage included clean installation, upgrading from `2.0.2 r22` to `r23`, blocking Internet access after a proxy process exited and restoring access. APK packages, other architectures and physical routers were not tested for this version.
+
+| Client | OpenWrt 24.10.8 | iStoreOS 24.10.8 (2026073111) |
+| --- | --- | --- |
+| PassWall | Xray · sing-box · Hysteria · NaiveProxy | Xray · sslocal |
+| PassWall2 | Xray · sing-box | Xray |
+| HomeProxy | sing-box | sing-box |
+| Nikki | Mihomo | Mihomo |
+| OpenClash | Clash Meta | Clash Meta |
+
 <a id="tested-environments"></a>
 <a id="router-systems"></a>
 
@@ -15,9 +29,11 @@ Clean installation and LuCI layout were checked on the six `x86_64` virtual mach
 - **HTTPS** — Tests with local servers covered PGHB heartbeats, detailed diagnostics, certificate checks and timeouts. They did not use the public PGHB service.
 - **ARM64** — Tests of the generic, Cortex-A53, A72 and A76 packages covered TLS negotiation in the native module only.
 
-## Clients, cores, and forwarding modes
+<a id="clients-cores-and-forwarding-modes"></a>
 
-The configurations below passed blocking and recovery tests on `x86_64` with Proxy Guard 2.0.0 r7. Tests on 2.0.0 r10 covered selected failures and recovery with all five clients. The full client matrix has not been rerun on 2.0.1.
+## Clients, cores, and forwarding modes · 2.0.0
+
+The configurations below passed blocking and recovery tests on `x86_64` with Proxy Guard 2.0.0 r7. Tests on 2.0.0 r10 covered selected failures and recovery with all five clients.
 
 | Client version | Core | Mode |
 | --- | --- | --- |

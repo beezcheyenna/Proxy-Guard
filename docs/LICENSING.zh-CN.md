@@ -12,7 +12,7 @@
 
 ## 随包提供的 HTTPS 库
 
-IPK 和 APK 中的 `proxy_guard_native.so` 静态链接了 libcurl 8.23.0（curl 许可）和 OpenSSL 3.5.10（Apache-2.0）。两份许可原文随包安装到 `/usr/share/proxy-guard/LICENSES/UPSTREAM/`。
+IPK 和 APK 中的 `proxy_guard_native.so` 静态链接了 nghttp2 1.72.0（MIT）、libcurl 8.23.0（curl 许可）和 OpenSSL 4.1.1（Apache-2.0）。三份许可原文随包安装到 `/usr/share/proxy-guard/LICENSES/UPSTREAM/`。
 
 ## UCI 与系统依赖
 

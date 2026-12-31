@@ -10,7 +10,7 @@ Original project code and documentation use the [MIT license](../LICENSE). Third
 
 ## Bundled HTTPS libraries
 
-The IPK and APK include libcurl 8.23.0 (curl license) and OpenSSL 3.5.10 (Apache-2.0), statically linked into `proxy_guard_native.so`. Both license texts are installed in `/usr/share/proxy-guard/LICENSES/UPSTREAM/`.
+The IPK and APK include nghttp2 1.72.0 (MIT), libcurl 8.23.0 (curl license) and OpenSSL 4.1.1 (Apache-2.0), statically linked into `proxy_guard_native.so`. All three license texts are installed in `/usr/share/proxy-guard/LICENSES/UPSTREAM/`.
 
 ## UCI and firmware dependencies
 

@@ -16,9 +16,9 @@ Proxy Guard 是适用于 OpenWrt、ImmortalWrt 和 iStoreOS 的 LuCI 代理断�
 
 <a id="guide-editions"></a>
 
-## 2.0.1 版本
+## 2.0.2 版本
 
-opkg 固件使用 IPK（`2.0.1-2`），apk 固件使用 APK（`2.0.1-r2`）。
+opkg 固件使用 IPK（`2.0.2-23`），apk 固件使用 APK（`2.0.2-r23`）。
 
 [GitHub 发行页](https://github.com/beezcheyenna/Proxy-Guard/releases) · [更新日志](CHANGELOG.zh-CN.md) · [升级说明](USAGE.zh-CN.md#upgrade)
 

@@ -58,11 +58,32 @@ return view.extend({
    E('p',{},[_('Replace the current draft with the default template? Unsaved edits will be lost. Applying the unchanged template turns off Proxy Guard.')]),
    E('div',{class:'pg-dialog-actions'},[E('button',{type:'button',class:'cbi-button',click:ui.hideModal},[_('Cancel')]),E('button',{type:'button',class:'cbi-button cbi-button-action',click:()=>{this.editor.value=this.info.template;this.showValidation(null);this.updateDraftIndicator();ui.hideModal();}},[_('Use template')])])]);
   const download=()=>{const url=URL.createObjectURL(new Blob([this.editor.value],{type:'text/plain;charset=utf-8'}));const link=E('a',{href:url,download:name+'.uci'});document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-  const root=E('div',{class:'pg-guard'},[
-   E('style',{},[pgSetup.pageStyles]),
+  const root=E('div',{class:'pg-guard pg-raw'},[
+   E('style',{},[pgSetup.pageStyles,`
+    .pg-raw > p, .pg-raw > [role="status"] > p {
+      line-height:1.5; margin-block:.5rem; overflow-wrap:anywhere;
+    }
+    .pg-raw .pg-raw-back {
+      display:inline-flex; align-items:center; gap:.45em; min-height:2.25rem;
+      padding-inline:.25rem; border-radius:6px; text-decoration:underline; text-underline-offset:.2em;
+    }
+    .pg-raw .pg-raw-back::before {
+      content:""; width:.45em; height:.45em; border:solid currentColor;
+      border-width:0 0 2px 2px; transform:rotate(45deg);
+    }
+    .pg-raw[dir="rtl"] .pg-raw-back::before { transform:rotate(-135deg) }
+    .pg-raw #pg-raw-editor {
+      display:block; min-width:0; max-width:100%; margin-block:.75rem; padding:.75rem;
+      border:1px solid rgba(123,145,175,.44); border-radius:6px; box-shadow:none;
+      line-height:1.4; white-space:pre; overflow:auto; overflow-wrap:normal; word-break:normal;
+    }
+    .pg-raw #pg-raw-editor:focus, .pg-raw .pg-raw-back:focus-visible {
+      outline:2px solid #5269e1; outline-offset:-2px;
+    }
+   `]),
    E('h2',{},[_('Proxy Guard')+' · '+_('Raw UCI configuration')]),
    E('p',{},[_('Save keeps changes pending. Save & Apply checks and applies them. Leave placeholders unchanged to keep saved secrets.')]),
-   E('p',{},[E('a',{href:'proxy-guard'},[_('Proxy Guard')])]),
+   E('p',{},[E('a',{class:'pg-raw-back',href:'proxy-guard'},[_('Proxy Guard')])]),
    this.templateWarning,this.editor,this.validationFeedback,
    E('p',{class:'cbi-value-description'},[_('The download includes unsaved edits and any secrets you typed. Hidden values stay hidden, so the file may be incomplete for recovery.')]),
    E('div',{class:'cbi-page-actions'},[

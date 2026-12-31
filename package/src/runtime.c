@@ -154,7 +154,7 @@ static bool important(enum role r, const char *n)
     if (!strcmp(n,"native-loss") || !strcmp(n,"clock-epoch") || !strcmp(n,"recovery-hold.json") ||
         !strcmp(n,"update-guard.active") || !strcmp(n,"fast-poll") ||
         !strcmp(n,"schedule-poll")) return true;
-    if (r == BEAT) return !strcmp(n,"firewall.json");
+    if (r == BEAT) return !strcmp(n,"firewall.json") || !strcmp(n,"pw-heartbeat-wake");
     return !strcmp(n,"heartbeat.json") || !strcmp(n,"pw-set-change") || !strcmp(n,"pw-decision.json") ||
            !strcmp(n,"api-requests.json") || !strcmp(n,"pw-scope-change");
 }

@@ -36,10 +36,11 @@ PassWall: Copyright (C) 2018-2020 L-WRT Team, Copyright (C) 2021-2025 xiaorouji,
 
 ## 随包提供的 HTTPS 库
 
-IPK 和 APK 中的 `proxy_guard_native.so` 静态链接了 libcurl 8.23.0（curl 许可）和 OpenSSL 3.5.10（Apache-2.0）。两份许可原文随包安装到 `/usr/share/proxy-guard/LICENSES/UPSTREAM/`。
+IPK 和 APK 中的 `proxy_guard_native.so` 静态链接了 nghttp2 1.72.0（MIT）、libcurl 8.23.0（curl 许可）和 OpenSSL 4.1.1（Apache-2.0）。三份许可原文随包安装到 `/usr/share/proxy-guard/LICENSES/UPSTREAM/`。
 
+- [nghttp2 1.72.0 · MIT](../LICENSES/UPSTREAM/nghttp2-COPYING.txt) — Copyright (c) 2012, 2014, 2015, 2016 Tatsuhiro Tsujikawa and nghttp2 contributors.
 - [libcurl 8.23.0 · curl](../LICENSES/UPSTREAM/curl-COPYING.txt) — Copyright (c) 1996 - 2026, Daniel Stenberg, <daniel@haxx.se>, and many contributors.
-- [OpenSSL 3.5.10 · Apache-2.0](../LICENSES/UPSTREAM/OpenSSL-LICENSE.txt) — Copyright (c) 1998-2026 The OpenSSL Project Authors. Copyright (c) 1995-1998 Eric A. Young, Tim J. Hudson. All rights reserved.
+- [OpenSSL 4.1.1 · Apache-2.0](../LICENSES/UPSTREAM/OpenSSL-LICENSE.txt) — Copyright (c) 1998-2026 The OpenSSL Project Authors. Copyright (c) 1995-1998 Eric A. Young, Tim J. Hudson. All rights reserved.
 
 ## OpenWrt 运行依赖
 

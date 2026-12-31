@@ -106,6 +106,24 @@ local function lock_idle(fs,json,client)
     return locks~=nil and not locks:find('FLOCK%s+ADVISORY%s+WRITE%s+%S+%s+'..s.key..'%s')
 end
 
+local function watch_request(epoch,family)
+    return epoch..(family:sub(1,4)=='pw2-' and '\npasswall2\n' or '\n')
+end
+
+-- Status only. A reload can change the scope marker before the main worker
+-- has withdrawn its lease. Never queue an audit or grant a permit here.
+function M.scope_current(family,epoch,control)
+    if not epoch or not control then return false end
+    local fs=require 'nixio.fs'
+    local json=require 'luci.jsonc'
+    local ready=watch_request(epoch,family)
+    local ok,d=pcall(json.parse,fs.readfile(run..'pw-decision.json') or '')
+    return ok and type(d)=='table' and not d.closed and d.epoch==epoch and
+        d.family==family and d.control==control and
+        fs.readfile(run..'pw-watch-ready')==ready and
+        d.scope_change==(fs.readfile(run..'pw-scope-change') or '')
+end
+
 function M.sync(c,p,up,command,write,since,read_clock)
     local fs=require 'nixio.fs'
     local json=require 'luci.jsonc'
@@ -114,7 +132,7 @@ function M.sync(c,p,up,command,write,since,read_clock)
     -- A new listener invalidates the previous event sequence before signaling readiness.
     local second=c.passwall_path:sub(1,4)=='pw2-'
     local client=second and 'passwall2' or 'passwall'
-    local request=p.epoch..(second and '\npasswall2\n' or '\n')
+    local request=watch_request(p.epoch,c.passwall_path)
     if fs.readfile(run..'pw-watch-request')~=request then write(run..'pw-watch-request',request) end
     if fs.readfile(run..'pw-watch-ready')~=request then
         if fs.readfile(run..'pw-watch-unverified')==request then

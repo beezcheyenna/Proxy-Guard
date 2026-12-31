@@ -153,6 +153,10 @@ HTTP 200
         "value": "TLSv1.3"
       },
       {
+        "name": "x-pghb-kex",
+        "value": "X25519MLKEM768"
+      },
+      {
         "name": "x-pghb-nonce",
         "value": "0123456789abcdef0123456789abcdef"
       }
@@ -161,7 +165,9 @@ HTTP 200
 }
 ```
 
-`milliseconds` は診断全体の所要時間です。`timings` の各値はリクエスト開始から、プロキシへの TCP 接続完了（`proxy_tcp_ms`）、TLS ハンドシェイク完了（`tls_ready_ms`）、HTTP 応答の先頭バイト受信（`first_http_byte_ms`）までの累積ミリ秒です。合算する必要はありません。
+`milliseconds` は ECH 設定の取得や再試行を含む診断全体の所要時間です。`timings` は最後のリクエスト試行の開始からプロキシへの TCP 接続完了（`proxy_tcp_ms`）、TLS ハンドシェイク完了（`tls_ready_ms`）、HTTP 応答の先頭バイト受信（`first_http_byte_ms`）までの経過時間をミリ秒で示します。合算する必要はありません。
+
+`/f` では `diagnostics.headers` の [`X-PGHB-KEX`](PGHB.ja.md#pghb-kex) で Cloudflare と合意した鍵交換グループを確認できます。ヘッダー名の大文字と小文字は区別されません。この項目がなくても検証結果には影響しません。
 
 `diagnostics.headers` は `X-PGHB-*` の名前と値を応答の順序で返します。値は文字列です。`X-PGHB-IP` または `X-PGHB-Nonce` が重複すると検証に失敗します。その他の重複ヘッダーは別の項目として返せます。UTF-8 以外の値には `"encoding":"base64"` が付きます。`checked_at` は Unix 時刻（秒）です。
 

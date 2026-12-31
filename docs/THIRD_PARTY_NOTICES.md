@@ -35,10 +35,11 @@ Upstreams:
 
 ## Bundled HTTPS libraries
 
-The IPK and APK include libcurl 8.23.0 (curl license) and OpenSSL 3.5.10 (Apache-2.0), statically linked into `proxy_guard_native.so`. Both license texts are installed in `/usr/share/proxy-guard/LICENSES/UPSTREAM/`.
+The IPK and APK include nghttp2 1.72.0 (MIT), libcurl 8.23.0 (curl license) and OpenSSL 4.1.1 (Apache-2.0), statically linked into `proxy_guard_native.so`. All three license texts are installed in `/usr/share/proxy-guard/LICENSES/UPSTREAM/`.
 
+- [nghttp2 1.72.0 · MIT](../LICENSES/UPSTREAM/nghttp2-COPYING.txt) — Copyright (c) 2012, 2014, 2015, 2016 Tatsuhiro Tsujikawa and nghttp2 contributors.
 - [libcurl 8.23.0 · curl](../LICENSES/UPSTREAM/curl-COPYING.txt) — Copyright (c) 1996 - 2026, Daniel Stenberg, <daniel@haxx.se>, and many contributors.
-- [OpenSSL 3.5.10 · Apache-2.0](../LICENSES/UPSTREAM/OpenSSL-LICENSE.txt) — Copyright (c) 1998-2026 The OpenSSL Project Authors. Copyright (c) 1995-1998 Eric A. Young, Tim J. Hudson. All rights reserved.
+- [OpenSSL 4.1.1 · Apache-2.0](../LICENSES/UPSTREAM/OpenSSL-LICENSE.txt) — Copyright (c) 1998-2026 The OpenSSL Project Authors. Copyright (c) 1995-1998 Eric A. Young, Tim J. Hudson. All rights reserved.
 
 <a id="openwrt-runtime-components--openwrt-运行依赖"></a>
 

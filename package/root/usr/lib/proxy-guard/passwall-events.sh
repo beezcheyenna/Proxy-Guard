@@ -122,12 +122,14 @@ previous=
 retry_at=0
 retry_delay=1
 scope_pending=
+scope_sent=
 last=
 while kill -0 "$owner" 2>/dev/null && kill -0 "$child" 2>/dev/null && kill -0 "$reader" 2>/dev/null &&
     same_request && [ ! -e "$run/stopped" ] && [ ! -e "$run/removing" ]; do
     matches "$ready" || break
     if IFS= read -r -t 1 line <&8; then
         case "$line" in
+            batch) scope_sent=; continue ;;
             'flush ruleset'|'add table inet proxy_guard_path'|'delete table inet proxy_guard_path'|'flush table inet proxy_guard_path')
                 scope_pending=1 ;;
             *' inet proxy_guard_path '*)
@@ -167,16 +169,20 @@ while kill -0 "$owner" 2>/dev/null && kill -0 "$child" 2>/dev/null && kill -0 "$
                 ;;
         esac
     fi
-    [ -n "$pending$scope_pending" ] || continue
+    # Rules, hooks and scope changes invalidate the old proof immediately.
+    # Only membership updates use the one-second writer throttle below.
+    if [ -n "$scope_pending" ]; then
+        if [ -z "$scope_sent" ]; then
+            invalidate pw-scope-change
+            scope_sent=1
+        fi
+        scope_pending=
+    fi
+    [ -n "$pending" ] || continue
     read -r up other </proc/uptime
     tick=${up%.*}
     [ "$last" != "$tick" ] || continue
     last=$tick
-    if [ -n "$scope_pending" ]; then
-        invalidate pw-scope-change
-        scope_pending=
-    fi
-    [ -n "$pending" ] || continue
     # No incremental baseline exists during the first bulk import.
     if [ ! -s "$run/pw-decision.json" ]; then
         invalidate

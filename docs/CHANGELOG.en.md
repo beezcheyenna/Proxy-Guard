@@ -4,6 +4,38 @@
 
 [Home](../README.md) · [User guide](USER-GUIDE.md)
 
+## 2.0.2
+
+### r23
+
+#### Protection and recovery
+
+- With **Monitor proxy client services** enabled, protection mode detects proxy core exits sooner and blocks Internet access according to the [selected trigger](USER-GUIDE.md#process-exits).
+- If the client’s supervisor exits, both trigger settings block Internet access even if the proxy core is still running.
+- Fixed a gap in process monitoring when Proxy Guard renewed Internet access.
+- Proxy Guard keeps monitoring a running PassWall core when an update replaces its executable on disk.
+- After a firewall reload, Proxy Guard rechecks the PassWall or PassWall2 forwarding rules. Once they pass, it can send the next PGHB heartbeat early to restore access sooner.
+
+#### Connection checks
+
+- Updated the bundled OpenSSL library to 4.1.1.
+- Official PGHB checks still require TLS 1.3. The client now uses OpenSSL’s default key exchange groups and no longer requires `X25519MLKEM768`.
+- Official and third-party HTTPS checks and exit IP lookups prefer ECH and HTTP/2. ECH lookups and retries share the original timeout.
+- [Detailed PGHB diagnostics](PGHB.md#pghb-kex) now include `X-PGHB-KEX` when available. It shows the key exchange group negotiated with Cloudflare.
+- Fixed a case where a late UDP reply could hide a SOCKS5 refusal or an incomplete reply on the control connection.
+
+#### LuCI
+
+- The overview, setup wizard and event log are easier to read on narrow screens.
+- In the setup wizard, add or remove individual addresses, networks and ports, or paste several at once.
+- **Review settings** now shows whether the local control API will be enabled after you apply the settings.
+- Improved checkbox alignment and wrapping of translated labels and buttons in the Argon and Bootstrap themes.
+- LuCI shows a message as soon as you start restoring the previous settings. The copy button is disabled when the API UUID is empty.
+
+#### Installation and upgrades
+
+- Fixed a misleading `Not found` message when an upgrade, forced reinstall or uninstall tried to remove an already unregistered service.
+
 ## 2.0.1
 
 ### r2

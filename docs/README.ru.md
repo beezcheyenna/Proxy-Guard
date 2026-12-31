@@ -16,9 +16,9 @@ Proxy Guard — плагин LuCI с функцией Kill Switch для OpenWrt
 
 <a id="guide-editions"></a>
 
-## Версия 2.0.1
+## Версия 2.0.2
 
-Для opkg выберите IPK (`2.0.1-2`), для apk — APK (`2.0.1-r2`).
+Для opkg выберите IPK (`2.0.2-23`), для apk — APK (`2.0.2-r23`).
 
 [Выпуски GitHub](https://github.com/beezcheyenna/Proxy-Guard/releases) · [Список изменений](CHANGELOG.ru.md) · [Обновление](USAGE.ru.md#upgrade)
 

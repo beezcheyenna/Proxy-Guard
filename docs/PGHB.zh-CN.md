@@ -12,16 +12,28 @@
 
 点击「[测试表单中的代理设置](USER-GUIDE.zh-CN.md#test-current-proxy)」会立即用表单中的设置（包括尚未保存的修改）通过 SOCKS 测试 HTTPS。如果启用了出口 IPv4 校验，还会核对出口地址。测试不检查 UDP，也不改变保护状态。PGHB 请求成功只说明本次请求已通过 SOCKS。设备当前是否放行，请查看概览。
 
-## Proxy Guard 2.0.1 的校验规则
+## Proxy Guard 2.0.2 的校验规则
 
-内置客户端经本机 SOCKS 代理访问官方 PGHB 时，必须使用 TLS 1.3 和混合后量子密钥交换组 `X25519MLKEM768`。这项要求适用于心跳 `/`、使用心跳响应的出口 IPv4 校验和详细诊断 `/f`。协商失败时请求失败，不会回退到其他密钥交换组或 TLS 版本。
+官方心跳（`/`）、使用心跳响应的出口 IPv4 校验和详细诊断（`/f`）均要求 **TLS 1.3**。内置 OpenSSL 4.1.1 优先使用 `X25519MLKEM768`，也可协商双方支持的其他密钥交换组。第三方 HTTPS 检测和第三方出口 IP 查询支持 TLS 1.2 及以上版本。
 
-`X-PGHB-TLS` 只反映服务端看到的 TLS 版本。即使没有这个标头，客户端也会在握手时执行上述要求。
+这些 TLS 设置只用于插件发起的检测，不影响代理自身的传输连接、设备转发流量或路由器 API 的入站连接。
 
-这项要求仅针对上述请求的密钥交换。证书校验方式保持不变。代理自身的传输连接、设备转发流量和路由器 API 的入站请求不受此规则约束。第三方 HTTPS 检测和第三方出口 IP 查询仍支持 TLS 1.2 及以上版本。
+### ECH 与 HTTP/2
+
+上述请求优先使用加密客户端问候（ECH），并独立协商 HTTP/2 或 HTTP/1.1。插件可通过同一个 SOCKS5h 代理向 `cloudflare-dns.com` 查询目标域名的 HTTPS 记录，获取 ECH 配置。查询不含诊断随机数。目标域名仍由代理解析，代理知道该域名。[Cloudflare DNS 能看到哪些信息](PRIVACY.zh-CN.md#ech)
+
+ECH 需要 TLS 1.3 和可用的服务端配置。若未取得可用配置，或已验证服务端明确拒绝 ECH，插件可以不使用 ECH 建立连接。此时，代理出口之后的 TLS 握手会暴露真实服务器名称（SNI）。若服务端提供了通过验证的新配置，插件会先用它重试一次。查询和重试均计入原超时时间。遇到目标站证书错误、超时或 HTTP 错误时，插件不会关闭 ECH 重试。
+
+<a id="pghb-kex"></a>
+
+### 诊断响应头
+
+`X-PGHB-TLS` 显示 TLS 版本。即使缺少该字段，客户端仍要求 PGHB 使用 TLS 1.3。详细诊断 `/f` 中，Cloudflare 通过 `set_expression` 将 [`cf.tls_client_key_exchange_group`](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/cf.tls_client_key_exchange_group/) 写入 `X-PGHB-KEX`，显示本次与 Cloudflare 协商的密钥交换组。`X25519MLKEM768` 表示混合后量子密钥交换，`X25519` 和 `P-256` 表示传统密钥交换。该字段仅供诊断，不能据此判断 ECH 是否生效。
+
+### 响应校验
 
 - PGHB 必须返回 HTTP `200`，正文逐字节匹配 `ネットは広大だわ`。正文是 24 字节的 UTF-8，无换行或 BOM。
-- 请求 `/f` 时，Proxy Guard 发送新生成的 `X-PGHB-Nonce`，服务端原样回显后诊断才会通过。诊断随机数和 API UUID 分别使用，API UUID 只发给路由器。
+- 请求 `/f` 时，插件会生成新的 `X-PGHB-Nonce`，响应必须原样回显该值。API UUID 只发给路由器。
 - 标头名不区分大小写。同一个标头块内重复的 `X-PGHB-IP` 或 `X-PGHB-Nonce` 会使校验失败。其他诊断标头的重复项可分别返回，有歧义的可选摘要字段会省略。
 - 插件读取的 HTTP 响应头上限为 **32 KiB（32,768 字节）**。捕获诊断标头时，标头数组序列化后的 JSON 也须在 **32 KiB** 以内。两处都是总量限制，计入格式开销。
 - 启用出口 IPv4 校验并选择 PGHB 时，`X-PGHB-IP` 必须提供匹配预期的 IPv4。国家或地区、ASN、浏览器标头等可选字段用于诊断，缺失时不会因此判定连接故障。
@@ -38,7 +50,7 @@
 
 TCP 和 QUIC RTT 反映到 Cloudflare 的连接，路由器 API 的 `milliseconds` 是路由器自身的探测耗时。Cloudflare 收到请求的时间由 `Timestamp` 的秒数和 `Received-MS` 的秒内毫秒数组成。`Edge-IP` 是 Cloudflare 边缘地址，`IP` 是观测到的请求来源地址。
 
-所列 `/f` 配置清单有 **102 项标头**。单次响应可能少于这个数量。动态值为空或未定义时，Cloudflare 可能省略对应标头。部分数值不可用时会返回 `0`。 [Cloudflare 响应头规则](https://developers.cloudflare.com/rules/transform/response-header-modification/#important-remarks) · [字段参考](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/)
+所列 `/f` 配置清单有 **103 项标头**。单次响应可能少于这个数量。动态值为空或未定义时，Cloudflare 可能省略对应标头。部分数值不可用时会返回 `0`。 [Cloudflare 响应头规则](https://developers.cloudflare.com/rules/transform/response-header-modification/#important-remarks) · [字段参考](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/)
 
 <a id="pghb-connection"></a>
 
@@ -72,6 +84,7 @@ TCP 和 QUIC RTT 反映到 Cloudflare 的连接，路由器 API 的 `millisecond
 | `X-PGHB-Ray` | `cf.ray_id` | — | 通常有值 | 否 |
 | `X-PGHB-Zone` | `cf.zone.name` | — | 边缘数据不可用 | 否 |
 | `X-PGHB-TLS` | `cf.tls_version` | — | 无可用 TLS 握手数据 | 否 |
+| `X-PGHB-KEX` | `cf.tls_client_key_exchange_group` | — | `UNK` 表示组未知，`NONE` 表示未协商命名组。缺少 TLS 元数据时可能省略该标头。 | 否 |
 | `X-PGHB-Cipher` | `cf.tls_cipher` | — | 无可用 TLS 握手数据 | 否 |
 | `X-PGHB-TLS-Hello` | `to_string(cf.tls_client_hello_length)` | 字节 | 无可用 TLS 握手数据 | 否 |
 | `X-PGHB-Ciphers-SHA1` | `cf.tls_client_ciphers_sha1` | — | 无可用 TLS 握手数据 | 否 |

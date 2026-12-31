@@ -30,7 +30,7 @@ Selecting a device by IPv4 does not include its IPv6 traffic. If you choose **Le
 
 Keep **Enable Proxy Guard** checked. The **Monitor only** preset logs failures without blocking Internet access. Check the selected client and the proxy and DNS ports, especially if you switched clients.
 
-1. On the **Review settings** screen, select **Save & Apply**. The router checks the new settings for up to 120 seconds.
+1. On the **Review settings** screen, check whether the local control API will be enabled after you apply the settings. Then select **Save & Apply**. The router checks the new settings for up to 120 seconds.
 2. Once the checks pass, you have 30 seconds to select **Keep new settings**. In protection mode, test access from a protected device first. If access is blocked unexpectedly, select **Restore previous settings now**.
 
 If the router needs to verify the rules again, the button to keep the settings is temporarily unavailable. The countdown continues even if you close LuCI. If the checks fail or you miss the deadline, the router restores the previous settings.

@@ -5,6 +5,7 @@
 const messages = {
     "保存": "Save",
     "保存并应用": "Save & Apply",
+    "强制应用": "Apply unchecked",
     "重置": "Reset",
     "保存失败": "Failed to save",
     "保存表单时发生错误：": "An error occurred while saving the form:",
@@ -864,7 +865,6 @@ const messages = {
     "API 诊断高级设置": "Advanced API diagnostics",
     "两次 API 诊断请求的最短间隔（秒）": "Minimum interval between API diagnostic requests (seconds)",
     "API 诊断结果多久后标记为过期（秒）": "Mark API diagnostic results as outdated after (seconds)",
-    "检测详情单独列在下方。分享事件日志前，请遮盖其中的 API UUID。": "Check details are listed below. Hide any API UUIDs before sharing the event log.",
     "定时断网": "Scheduled Internet blocking",
     "启用 Proxy Guard": "Enable Proxy Guard",
     "开启后按所选模式运行。要解除本插件的阻断，请取消勾选并点击“保存并应用”。仅停止服务可能仍会保留阻断规则。": "Proxy Guard runs in the selected mode. To remove its blocks, clear this checkbox and click Save & Apply. Stopping the service alone may leave blocking rules in place.",
@@ -895,7 +895,6 @@ const messages = {
     "DNS 重定向后的端口": "Redirected DNS ports",
     "默认 53。仅当现有 DNS 重定向使用其他端口时修改。只有重定向到本机或允许的局域网 DNS 的请求和回包可免于阻断。端口不得与本机代理端口重复。不会修改 DNS 设置。": "Default 53. Change this only if DNS is already redirected to a different port. The exemption covers requests and replies redirected to DNS on this router or an allowed LAN network. Use ports separate from the proxy ports. DNS settings stay unchanged.",
     "两种检测都通过本机 SOCKS5 代理进行。点击“保存并应用”后生效。": "Both methods use the local SOCKS5 proxy. Changes take effect after Save & Apply.",
-    "默认访问官方心跳服务 hb.pghb.app，无需配置网址。官方心跳、官方出口校验和详细诊断要求 TLS 1.3 和 X25519MLKEM768。线路不兼容会导致检测失败，请先用仅监测模式验证。": "By default, checks use the official heartbeat service at hb.pghb.app. No URL is needed. The official heartbeat, official exit checks and detailed diagnostics require TLS 1.3 with X25519MLKEM768. Incompatible connections fail these checks. Try Monitor only first.",
     "常规检测连续失败多少次判定为故障": "Consecutive failures to confirm an outage during routine checks",
     "加强监测期间的检测间隔（秒）": "Check interval during enhanced monitoring (seconds)",
     "填写 2 至 4 个网站，每项格式为 https://域名/路径|预期状态码。插件通过代理访问网站，核对返回的 HTTP 状态码是否符合预期（200 至 299）。": "Enter 2–4 websites as https://domain/path|expected_status. Proxy Guard visits them through the proxy and checks for the expected HTTP status code (200–299).",
@@ -1001,7 +1000,9 @@ const messages = {
     "请从日常检测地址中移除 hb.pghb.app/f。在 Proxy Guard 概览页点击“测试表单中的代理设置”，再在弹窗中点击“运行官方 HTTPS 详细诊断”。官方诊断使用已生效的代理设置。": "Remove hb.pghb.app/f from routine checks. On the Proxy Guard overview, select “Test proxy settings in this form”, then “Run official HTTPS diagnostics”. Official diagnostics use the applied proxy settings.",
     "请将 api_enabled 和 diagnostics_enabled 设为 0 或 1。": "Set api_enabled and diagnostics_enabled to 0 or 1.",
     "Proxy Guard 仍处于关闭状态。请核对暂存的配置后再启用。": "Proxy Guard is still off. Review the pending settings before enabling it again.",
-    "定时断网已结束，等待代理检测通过": "The scheduled block has ended. Waiting for a successful proxy check."
+    "定时断网已结束，等待代理检测通过": "The scheduled block has ended. Waiting for a successful proxy check.",
+    "添加条目": "Add entry",
+    "移除条目": "Remove entry"
 };
 const pattern = new RegExp(Object.keys(messages).sort((a, b) => b.length - a.length).map(value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
 

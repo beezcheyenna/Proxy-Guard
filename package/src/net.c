@@ -9,10 +9,6 @@
 #include <time.h>
 #include <unistd.h>
 
-#ifndef PG_NET_RUNTIME
-#define PG_NET_RUNTIME "/var/run/proxy-guard"
-#endif
-
 void pg_net_register(lua_State *L)
 {
     lua_pushcfunction(L, pg_net_https);

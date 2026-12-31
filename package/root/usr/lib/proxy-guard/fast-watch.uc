@@ -339,6 +339,29 @@ function watch_native(c,snapshot,control) {
     }
     firewall_lock.lock('u');
 }
+// A pidfd is a wakeup and a failure signal only. No event may grant access.
+// Consume a wake before slower listener, log or forwarding-rule checks.
+let pending_exit=0, watch_key, watch_error=0;
+function exit_trip(bits,c) {
+    // A separate client supervisor is independent of the service threshold.
+    // In "all" mode a core exit wakes the existing all-services check.
+    return !!((bits & 2) || ((bits & 1) && (c.trigger_any || (state && state.phase!='normal'))));
+}
+function revoke_exit(c,snapshot,control,epoch) {
+    if (c.mode!='guard' || snapshot.control_generation!=control || !firewall_lock.lock('sn')) return false;
+    let done=false;
+    try {
+        let policy=read_json(run+'/firewall.json');
+        if (policy && policy.stamp==c.stamp && policy.epoch==c.policy_epoch &&
+            policy.instance==c.policy_instance && control==trim(readfile(run+'/control-generation') || 'initial') &&
+            readfile(run+'/stopped')==null && readfile(run+'/removing')==null &&
+            readfile(run+'/update-guard.active')==null)
+            done=native.service_revoke();
+    } catch (e) {}
+    firewall_lock.lock('u');
+    if (done) { gate_until=0;cleared_stamp=epoch; }
+    return done;
+}
 if (!native.activate()) die('Cannot signal observer readiness');
 while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
     if (!lock.lock('xn')) { sleep(100); continue; }
@@ -365,14 +388,28 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
     watch_native(c,snapshot,control);
     watch_clock(c,snapshot,up,control,resumed,wall);
     if (!c || !c.enabled || !snapshot.enabled) {
+        if (watch_key) native.pid_bind(null,null,null);
+        pending_exit=0;watch_key=null;watch_error=0;
         state=null;cleared_stamp=null;gate_until=0;gate_epoch=null;pw_config=null;pw_lock=null;last_binding=null;
         log_cursor=null;ready_since=0;log_context=null;log_readiness=null;
         unlink(run + '/fast.json'); unlink(run + '/fast-poll');
     }
     else {
         c.stamp = snapshot.config_stamp;
+        let config_client=c.client_profile && c.client_profile.client || 'passwall';
+        let epoch=join(':',[c.stamp,c.policy_epoch || '',c.policy_instance,control]);
+        let key=c.services_watch!=false ? join(':',[control,c.mode,config_client]) : null;
+        let exits=pending_exit | native.pid_wait(0);
+        pending_exit=0;
+        if (!key || watch_key!=key) { native.pid_bind(null,null,null);exits=0; }
+        watch_key=key;
+        let early=exit_trip(exits,c) && revoke_exit(c,snapshot,control,epoch);
         let observed = c.services_watch == false ? {tcp:true,udp:true,dns:true,identities:{}} : services(c.dns_mode,c.client_profile);
         observed=confirm_listeners(state,observed,c,services,native.socket_owner,monotonic_ms);
+        let ids=observed.identities || {};
+        let watch=native.pid_bind(key ? config_client : null,ids.tcp,ids.udp);
+        exits |= watch.exits;
+        if (!early && exit_trip(exits,c)) early=revoke_exit(c,snapshot,control,epoch);
         if (c.log_watch) {
             let client=c.client_profile && c.client_profile.client || 'passwall';
             let path=c.client_profile && c.client_profile.log_path || '/tmp/log/passwall.log';
@@ -453,9 +490,16 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
         observed.same_binding=binding && last_binding && binding.settings==last_binding.settings &&
             binding.control==last_binding.control && binding.path==last_binding.path;
         last_binding=binding;
-        let epoch=join(':',[c.stamp,c.policy_epoch || '',c.policy_instance,control]);
-        observed.service_gate_until=verify_service_gap(c,snapshot,control,epoch,observed);
+        exits |= native.pid_wait(0);
+        observed.process_exit=exit_trip(exits,c);
+        observed.service_gate_until=observed.process_exit ? null : verify_service_gap(c,snapshot,control,epoch,observed);
         state=step(c,state,observed);
+        state.pid_watch=watch;
+        if (exits) state.last_process_exit={uptime_ms:uptime_ms(),core:!!(exits & 1),manager:!!(exits & 2)};
+        if (early) {
+            state.gate_ok=true;state.gate_busy=false;
+            state.lease_write={checked_at:time(),result:'revoked',revocation:true,source:'pidfd'};
+        }
         state.passwall_lock=pw_lock;
         state.stable_since_uptime=state.phase=='sensitive' && !state.holding ? state.stable_since : null;
         if (state.episode && state.episode.completed_uptime==null && state.episode.started_boottime==null)
@@ -477,7 +521,8 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
         // result qualifies the verified rules, without inventing a service fault.
         let allow = !state.holding && !snapshot.passwall_path_pending && snapshot.passwall_probe_after==null;
         if (epoch!=gate_epoch) {
-            gate_epoch=epoch;gate_until=0;state.gate_ok=null;state.lease_write=null;
+            gate_epoch=epoch;gate_until=0;
+            if (!early) { state.gate_ok=null;state.lease_write=null; }
         }
         state.gate_pending=null;
         let lease_seconds=c.service_lease_seconds || 4;
@@ -522,6 +567,13 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
                         allow = false;
                         state.holding = true;
                     }
+                    // A process can exit while fw4 holds the lock. Never
+                    // renew from the observation that preceded that exit.
+                    if (allow) pending_exit |= native.pid_wait(0);
+                    if (allow && exit_trip(pending_exit,c)) {
+                        hold_service_gap(state,uptime_seconds(),observed.probe);
+                        allow=false;
+                    }
                     let continuous=allow && observed.service_gate_until!=null;
                     if (continuous && checked>=observed.service_gate_until*1000) {
                         hold_service_gap(state,int(checked/1000),observed.probe);
@@ -531,7 +583,9 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
                     // continuous grant. A missing key aborts the whole update.
                     let at=uptime_ms();
                     if (allow) {
-                        state.gate_ok=native.service_permit(c.interfaces,lease_seconds,!!continuous);
+                        state.gate_ok=native.service_permit(c.interfaces,lease_seconds,!!continuous,!!c.trigger_any,policy.instance);
+                    } else if (native.service_revoke()) {
+                        state.gate_ok=true;
                     } else {
                         write(run+'/fast-transaction.nft','flush set inet proxy_guard service_ifaces\n');
                         state.gate_ok=system(['nft','-f',run+'/fast-transaction.nft'])==0;
@@ -561,6 +615,9 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
             cleared_stamp=!allow && state.gate_ok ? epoch : null;
         }
         else if (c.mode != 'guard' || c.services_watch == false) cleared_stamp = null;
+        if (watch.error && watch.error!=watch_error)
+            system(['logger','-t','proxy-guard','-p','daemon.warning','pidfd unavailable (errno '+watch.error+'), keeping periodic service checks']);
+        watch_error=watch.error;
         try { event(state,c); }
         catch (e) {
             try {
@@ -574,5 +631,8 @@ while (readfile(run+'/removing') == null && readfile(run+'/stopped') == null) {
         else unlink(run + '/fast-poll');
     }
     lock.lock('u');
-    sleep(retry ? 180 : max(100, started + 1000 - monotonic_ms()));
+    let delay=retry ? 180 : max(100, started + 1000 - monotonic_ms());
+    if (pending_exit) continue;
+    if (watch_key) pending_exit=native.pid_wait(delay);
+    else sleep(delay);
 }

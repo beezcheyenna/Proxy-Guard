@@ -20,11 +20,11 @@ Use IPK for opkg or APK for apk. Match the full architecture name to your firmwa
 
 Download the package and `SHA256SUMS` from the same release. For APK, also download `proxy-guard-local.pem`.
 
-These examples use the `x86_64` packages for 2.0.1. Use the filename you downloaded in both `PG_PACKAGE` and the install command.
+These examples use the `x86_64` packages for 2.0.2. Use the filename you downloaded in both `PG_PACKAGE` and the install command.
 
 ```sh
-PG_PACKAGE=luci-app-proxy-guard_2.0.1-2_x86_64.ipk
-# PG_PACKAGE=luci-app-proxy-guard-2.0.1-r2_x86_64.apk
+PG_PACKAGE=luci-app-proxy-guard_2.0.2-23_x86_64.ipk
+# PG_PACKAGE=luci-app-proxy-guard-2.0.2-r23_x86_64.apk
 awk -v f="$PG_PACKAGE" '$2 == f { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.selected &&
 sha256sum -c SHA256SUMS.selected
 ```
@@ -51,7 +51,7 @@ Place the verified files in `/tmp` on the router. Run the command for your packa
 ### IPK (opkg)
 
 ```sh
-opkg install /tmp/luci-app-proxy-guard_2.0.1-2_x86_64.ipk
+opkg install /tmp/luci-app-proxy-guard_2.0.2-23_x86_64.ipk
 ```
 
 ### APK (apk)
@@ -62,7 +62,7 @@ Install the key first. For offline installation with all dependencies available 
 mkdir -p /etc/apk/keys &&
 cp /tmp/proxy-guard-local.pem /etc/apk/keys/proxy-guard-local.pem &&
 chmod 0644 /etc/apk/keys/proxy-guard-local.pem &&
-apk add /tmp/luci-app-proxy-guard-2.0.1-r2_x86_64.apk
+apk add /tmp/luci-app-proxy-guard-2.0.2-r23_x86_64.apk
 ```
 
 <a id="guide-setup"></a>
@@ -85,7 +85,7 @@ Before upgrading, finish any pending confirmation or rollback and back up the ro
 
 Install the matching package. Reopen Proxy Guard in LuCI and check your saved settings and protection scope.
 
-If you use [PGHB](PGHB.md) for connectivity or exit IPv4 checks, verify the heartbeat through your proxy in **Monitor only** before switching to **Protect Internet access**. PGHB checks in 2.0.1 r2 require TLS 1.3 with `X25519MLKEM768`. Repeated failures can block Internet access. [Test the proxy](USER-GUIDE.md#test-current-proxy).
+If you use [PGHB](PGHB.md) for connectivity or exit IPv4 checks, [test the proxy](USER-GUIDE.md#test-current-proxy) in **Monitor only** after upgrading. Confirm that the heartbeat succeeds before enabling **Protect Internet access**. PGHB requires TLS 1.3. The client now accepts other key exchange groups in addition to `X25519MLKEM768`.
 
 ## Uninstall
 

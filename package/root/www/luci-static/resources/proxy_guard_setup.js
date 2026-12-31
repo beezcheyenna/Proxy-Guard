@@ -88,8 +88,73 @@ const presetOf=d=>d.mode==='guard'&&d.passwall_watch==='1'&&d.boot_guard==='1'?'
 const hasSchedule=d=>!!(d.schedule_start&&d.schedule_end&&d.schedule_start!==d.schedule_end&&
  (!d.schedule_repeat||d.schedule_repeat==='daily'||d.schedule_repeat==='weekdays'&&list(d.schedule_weekdays).length));
 const assertResult=r=>{if(!r||r.ok!==true)throw new Error(r&&r.error||_('Invalid setup response'));return r;};
-function field(label,input) {
- return E('div',{class:'pg-setup-field'},[E('label',{for:input.id},[label]),input]);
+function field(label,input,id=input.id) {
+ return E('div',{class:'pg-setup-field'},[E('label',{for:id},[label]),input]);
+}
+// The last row accepts a new entry. Include its text even when the user
+// goes straight to Next, Back or a pending confirmation interrupts setup.
+function scopeList(key,label,values,changed) {
+ const id='pg-setup-'+key;
+ const node=E('div',{class:'pg-scope-list',role:'group','aria-label':label,dir:'ltr'});
+ const ports=key==='proxy_ports'||key==='dns_ports';
+ let inputs=[],locked=false;
+ const read=()=>lines(inputs.map(input=>input.value).join('\n'));
+ function render(items) {
+  inputs=[];
+  const rows=locked&&items.length ? items : [...items,''];
+  node.replaceChildren(...rows.map((value,index)=>{
+   const add=index===items.length;
+   const input=E('input',{id:index?id+'-'+index:id,type:'text',class:'cbi-input-text',dir:'ltr',
+    autocomplete:'off',spellcheck:'false',inputmode:ports?'numeric':null,
+    'aria-label':label+' '+(index+1),value});
+   input.readOnly=locked;
+   inputs.push(input);
+   const row=E('div',{class:'pg-scope-row'},[input]);
+   if(locked)return row;
+   function commit(){
+    const entries=read();
+    render(entries);
+    inputs[entries.length].focus();
+    changed();
+   }
+   function remove(){
+    const entries=inputs.map(el=>el.value);
+    entries.splice(index,1);
+    // Keep the unconfirmed editor separate, including if another row is removed.
+    const pending=entries.pop();
+    render(entries);
+    inputs[entries.length].value=pending;
+    inputs[index].focus();
+    changed();
+   }
+   input.addEventListener('input',changed);
+   input.addEventListener('keydown',event=>{
+    if(event.key!=='Enter'||event.isComposing)return;
+    event.preventDefault();
+    commit();
+   });
+   // A single-line input would silently concatenate pasted lines.
+   input.addEventListener('paste',event=>{
+    const text=event.clipboardData?.getData('text/plain');
+    if(!text||!/[\s,]/.test(text))return;
+    event.preventDefault();
+    input.value=input.value.slice(0,input.selectionStart)+text.replace(/[\r\n]/g,' ')+input.value.slice(input.selectionEnd);
+    commit();
+   });
+   const action=add?_('Add entry'):_('Remove entry');
+   row.appendChild(E('button',{type:'button',class:add?'pg-scope-add':'pg-scope-remove',
+    title:action,'aria-label':action+' · '+label+' '+(index+1),click:add?commit:remove},[add?'+':'×']));
+   return row;
+  }));
+ }
+ render(lines(list(values).join('\n')));
+ return {
+  id,node,
+  get value(){return read().join('\n');},
+  set value(value){render(lines(value));},
+  get readOnly(){return locked;},
+  set readOnly(value){if(locked!==value){locked=value;render(read());}}
+ };
 }
 function toggle(label,input,description) {
  return E('div',{class:'pg-setup-toggle'},[
@@ -119,34 +184,168 @@ function scheduleSummary(d) {
  if(d.mode!=='guard'||d.enabled!=='1')parts.push(_('After you apply these settings, the schedule will be kept but will not block Internet access.'));
  return parts.join(' · ');
 }
-const wizardStyles = [
- '.pg-setup-wizard{min-width:0;overflow-wrap:anywhere}',
- '.pg-setup-wizard .pg-setup-field{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);align-items:center;gap:.35em 1em;margin:.65em 0}',
- '.pg-setup-wizard .pg-setup-field[hidden]{display:none}',
- '.pg-setup-wizard .pg-setup-field>label{margin:0;text-align:start}',
- '.pg-setup-wizard .pg-setup-field>input,.pg-setup-wizard .pg-setup-field>select,.pg-setup-wizard .pg-setup-field>textarea{width:100%;min-width:0;max-width:100%;box-sizing:border-box;margin:0}',
- '.pg-setup-wizard textarea{resize:vertical}',
- '.pg-setup-wizard .pg-setup-toggle{margin:.65em 0}',
- '.pg-setup-wizard .pg-setup-toggle>label{display:flex;align-items:center;gap:.55em;margin:0}',
- '.pg-setup-wizard .pg-setup-toggle input{flex:none}',
- '.pg-setup-wizard .pg-setup-footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5em;margin-block-start:1em}',
- '.pg-setup-wizard .pg-setup-footer>button{margin:0;max-width:100%;white-space:normal}',
- '.pg-setup-wizard .pg-setup-review{width:100%;border-collapse:collapse;margin:.8em 0}',
- '.pg-setup-wizard .pg-setup-review th,.pg-setup-wizard .pg-setup-review td{padding:.28em .55em;text-align:start;vertical-align:top;overflow-wrap:anywhere}',
- '.pg-setup-wizard .pg-setup-review th{width:53%;font-weight:600}',
- '.pg-setup-wizard .pg-setup-review tr+tr{border-block-start:1px solid rgba(127,127,127,.25)}',
- '@media(max-width:560px){.pg-setup-wizard .pg-setup-field{grid-template-columns:minmax(0,1fr)}}'
-].join('');
+const wizardStyles = `
+#modal_overlay .modal:has(.pg-setup-wizard) > h4 {
+ word-break:keep-all; overflow-wrap:anywhere; text-wrap:balance;
+}
+.pg-setup-wizard { min-width:0; overflow-wrap:anywhere; line-height:1.5 }
+.pg-setup-wizard > p { margin-block:0 .625rem; line-height:inherit }
+.pg-setup-wizard .cbi-value-description {
+ display:block; margin:0 0 .625rem; padding:0; color:inherit; opacity:1; line-height:1.5;
+}
+.pg-setup-wizard .cbi-value-description::before { display:none }
+/* Start each visible option with a rule. Notes stay with the control above them. */
+.pg-setup-wizard :is(.pg-setup-field,.pg-setup-toggle) {
+ margin:0; padding-block:.625rem; border-block-start:1px solid var(--pg-rule);
+}
+.pg-setup-wizard .pg-setup-field {
+ display:grid; grid-template-columns:minmax(0,38%) minmax(0,1fr);
+ align-items:center; gap:.375rem 1em;
+}
+.pg-setup-wizard .pg-setup-field[hidden] { display:none }
+.pg-setup-wizard .pg-setup-field > label { margin:0; padding:0; text-align:start; line-height:1.5 }
+.pg-setup-wizard .pg-setup-field > :not(label) {
+ width:100%; min-width:0; max-width:var(--pg-field-width); box-sizing:border-box; margin:0;
+}
+.pg-setup-wizard .pg-setup-field:has(.pg-scope-list) > label {
+ align-self:start; display:flex; align-items:center; min-height:var(--pg-field-height);
+}
+.pg-setup-wizard .pg-scope-row { display:flex; min-width:0 }
+.pg-setup-wizard .pg-scope-row > input { flex:1 1 0 }
+.pg-setup-wizard .pg-scope-row > input:read-only { background-color:rgba(128,145,170,.13) }
+/* Argon uses table-cell for desktop descriptions. Use the same two columns at every width. */
+.pg-setup-wizard .pg-setup-toggle {
+ display:grid; grid-template-columns:1rem minmax(0,1fr); gap:.25rem .5rem;
+}
+.pg-setup-wizard .pg-setup-toggle > label.cbi-checkbox {
+ display:grid; grid-column:1/-1; grid-template-columns:1rem minmax(0,1fr); align-items:center;
+ column-gap:inherit; margin:0; padding:0; line-height:1.5; white-space:normal;
+}
+.pg-setup-wizard .pg-setup-toggle > label.cbi-checkbox > input[type="checkbox"] {
+ justify-self:center; inset:auto; margin:0;
+}
+.pg-guard .pg-setup-wizard .pg-setup-toggle > .cbi-value-description {
+ display:block; grid-column:2; margin:0; min-width:0;
+}
+.pg-setup-wizard > .pg-setup-toggle + p:not([role="alert"]) {
+ border-block-start:1px solid var(--pg-rule); padding-block-start:.625rem;
+}
+.pg-setup-wizard .pg-setup-toggle input[type="checkbox"]:not(:checked) { border-color:#77859b }
+.pg-setup-wizard .pg-setup-toggle input[type="checkbox"]:disabled { cursor:not-allowed; opacity:1; filter:grayscale(1) }
+.pg-setup-wizard .pg-setup-toggle input[type="checkbox"]:disabled:not(:checked) { border-style:dashed; background-color:#cbd2dc }
+.pg-setup-wizard .pg-setup-toggle input:disabled + span { cursor:not-allowed; color:inherit; opacity:.85 }
+.pg-setup-wizard .pg-setup-footer {
+ display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.5rem;
+ border-block-start:1px solid var(--pg-rule); padding-block-start:.75rem;
+}
+.pg-setup-wizard .pg-setup-review { width:100%; border-collapse:collapse; margin:.625rem 0 }
+.pg-setup-wizard .pg-setup-review :is(th,td) {
+ padding:.5rem .375rem; border-block-start:1px solid var(--pg-rule);
+ text-align:start; vertical-align:middle; line-height:1.5; overflow-wrap:anywhere;
+}
+.pg-setup-wizard .pg-setup-review th { width:53%; font-weight:600 }
+.pg-setup-wizard .alert-message.warning { margin-block:0 .625rem; padding:.5rem .75rem; line-height:1.5 }
+.pg-setup-wizard > [role="alert"]:empty { margin:0; padding:0 }
+@media (max-width:560px) {
+ .pg-setup-wizard .pg-setup-field { grid-template-columns:minmax(0,1fr) }
+ .pg-setup-wizard .pg-setup-field:has(.pg-scope-list) > label { min-height:0 }
+ .pg-setup-wizard .pg-setup-footer { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+ .pg-setup-wizard .pg-setup-footer > button:first-child:nth-last-child(3) { grid-column:1/-1 }
+}
+`;
 return baseclass.extend({
  errorMessage,
  // Shared by the overview and raw editor. LuCI appends its footer outside the view content.
  pageStyles: `
+ .pg-guard, #view > .pg-guard ~ .cbi-page-actions {
+   --pg-rule:rgba(123,145,175,.38);
+ }
+ /* Only flatten Proxy Guard views, their dialogs and LuCI's adjacent page actions. */
+ .pg-guard :is(h2,h3,h4,.cbi-section,.cbi-section-node,[data-tab-title],.cbi-tabmenu,.cbi-tabmenu li,.cbi-tabmenu a,
+                .alert-message,.cbi-checkbox input,pre,.cbi-page-actions),
+ #modal_overlay .modal:has(> .pg-guard), #view > .pg-guard ~ .cbi-page-actions {
+   box-shadow:none !important; text-shadow:none !important;
+ }
+ /* Bootstrap draws raised controls with gradients. Retain the theme's tab colors and check marks. */
+ .pg-guard .cbi-tabmenu { background-image:none }
+ .pg-guard .cbi-tabmenu > .cbi-tab-disabled {
+   background-color:var(--tab-inactive-background-color,#dce3e9); background-image:none;
+ }
+ .pg-guard .cbi-tabmenu > .cbi-tab-disabled:hover {
+   background-color:var(--tab-inactive-hover-background-color,#dce1fe); background-image:none;
+ }
+ .pg-guard input[type="checkbox"]::before { background-image:none }
+ .pg-guard .cbi-checkbox input[type="checkbox"]:focus-visible {
+   outline:2px solid #5269e1; outline-offset:2px;
+ }
+ .pg-guard .cbi-dropdown:not(.cbi-button),
+ :is(.pg-guard,#view > .pg-guard ~ .cbi-page-actions) .cbi-dropdown[open] > ul.dropdown {
+   background-image:none !important; box-shadow:none !important; text-shadow:none !important;
+ }
+ #view > .pg-guard ~ .cbi-page-actions .cbi-button-apply[open] > ul.dropdown {
+   outline:1px solid var(--pg-rule); outline-offset:-1px;
+ }
+ /* LuCI positions touch menus below the control. At the end of the page there may be no room. */
+ @media (pointer:coarse), (max-width:600px) {
+   #view > .pg-guard ~ .cbi-page-actions .cbi-button-apply[open] > ul.dropdown {
+     top:auto !important; bottom:calc(100% + 2px) !important;
+   }
+ }
+ #view > .pg-guard ~ .cbi-page-actions .cbi-button-apply[open] > ul.dropdown > li {
+   background-image:none !important; box-shadow:none !important; text-shadow:none !important;
+ }
+ /* Bootstrap paints the focused selection with a gradient over a transparent background. */
+ :root:has(link[href*="/bootstrap/"]) #view > .pg-guard ~ .cbi-page-actions .cbi-button-apply[open] > ul.dropdown > li[selected]:is(:hover,.focus) {
+   background-color:var(--primary-color-medium,#1564c0);
+ }
+ .pg-guard .cbi-dropdown[open] > ul.dropdown > li[selected]:is(:hover,.focus) {
+   background-image:none; background-color:var(--primary-color-low,#dce1fe);
+ }
+ .pg-guard .cbi-dropdown > .more, .pg-guard .cbi-dropdown > ul > li[placeholder] { text-shadow:none }
+ /* Let LuCI color alerts and actions. Bootstrap paints gradients over transparent backgrounds,
+    so use the first color of each gradient there to keep the controls flat. */
+ :root:has(link[href*="/bootstrap/"]) .pg-guard .alert-message.notice { background:#f5f5f5; color:#404040 }
+ :root:has(link[href*="/bootstrap/"]) .pg-guard .alert-message.warning { background:#f2d24f; color:#000 }
+ :root:has(link[href*="/bootstrap/"]) .pg-guard .alert-message.danger { background:#d00000; color:#fff }
+ .pg-guard :is(.pg-setup-toggle,.pg-setup-field) input[type="checkbox"]:disabled { border-width:1px }
  .pg-guard .pg-dialog-actions {
    display:flex; flex-wrap:wrap; align-items:stretch; justify-content:flex-end; gap:.5rem;
+   margin-block-start:.75rem;
  }
- .pg-guard .pg-dialog-actions > button {
-   margin:0; box-sizing:border-box; max-width:100%; min-width:0; height:auto;
-   white-space:normal; overflow-wrap:anywhere;
+ /* Keep list controls and the progress indicator intact. */
+ :is(.pg-guard,#view > .pg-guard ~ .cbi-page-actions) button.cbi-button:not(.cbi-button-add) {
+   box-shadow:none !important; text-shadow:none !important; vertical-align:middle;
+ }
+ :is(.pg-guard,#view > .pg-guard ~ .cbi-page-actions) button.cbi-button:not(.cbi-button-add,.spinning) {
+   background-image:none !important;
+ }
+ :is(.pg-guard .pg-setup-footer,.pg-guard .pg-dialog-actions,.pg-guard .pg-credentials,
+     .pg-guard .pg-log-actions,.pg-guard .cbi-page-actions,#view > .pg-guard ~ .cbi-page-actions) > button.cbi-button {
+   display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box;
+   min-width:0; max-width:100%; min-height:2.5rem; height:auto; padding:.45rem .85rem;
+   white-space:normal; overflow-wrap:anywhere; text-align:center; line-height:1.4;
+ }
+ .pg-guard :is(.pg-setup-footer,.pg-dialog-actions) > button.cbi-button {
+   margin:0; font-size:inherit; font-weight:500; border-radius:4px;
+   word-break:normal; overflow-wrap:break-word; text-wrap:balance;
+ }
+ .pg-guard :is(.pg-setup-footer,.pg-dialog-actions) > button.cbi-button:not(.cbi-button-action,.cbi-button-negative) {
+   border:1px solid var(--pg-rule); background-color:#f1f4f8; color:#26364c;
+ }
+ #view > .pg-guard ~ .cbi-page-actions .cbi-button-apply {
+   display:inline-flex; align-items:stretch; box-sizing:border-box; vertical-align:middle;
+   min-height:2.5rem; padding-block:0;
+ }
+ #view > .pg-guard ~ .cbi-page-actions .cbi-button-apply:not(.spinning) {
+   background-image:none; box-shadow:none; text-shadow:none;
+ }
+ :root:has(link[href*="/bootstrap/"]) .pg-guard .pg-dialog-actions > .cbi-button-action.important,
+ :root:has(link[href*="/bootstrap/"]) #view > .pg-guard ~ .cbi-page-actions .cbi-button-apply:not(.spinning) {
+   background-color:#1564c0; color:white;
+ }
+ .pg-guard :is(.pg-setup-footer,.pg-dialog-actions) > button:enabled:hover { filter:brightness(.93) }
+ .pg-guard button:focus-visible, #view > .pg-guard ~ .cbi-page-actions button:focus-visible {
+   outline:2px solid #5269e1; outline-offset:2px;
  }
  #indicators > :is([data-indicator="proxy-guard-draft"],[data-indicator="pg-raw-draft"]) {
    box-sizing:border-box; max-width:100%; white-space:normal; overflow-wrap:anywhere; text-transform:none;
@@ -331,9 +530,10 @@ return baseclass.extend({
   if((cancel?this.cancelButton:this.confirmButton).disabled)return;
   this.finishing=true;
   const epoch=this.epoch=(this.epoch||0)+1;
-  this.confirmButton.disabled=true;this.cancelButton.disabled=true;
   const t=this.active;
   if(cancel)this.cancelTarget=t.id;
+  // Render the pending action now. A fast reply can close the dialog before the next tick.
+  this.renderTransaction();
   return (cancel?cancelCall:confirmCall)(t.id,t.token).then(response=>{
    // A read can observe the durable outcome before the mutation's RPC reply.
    // Ignore late responses once the UI follows a newer transaction or result.
@@ -393,7 +593,7 @@ return baseclass.extend({
     this.fill(r.draft,true);
     pgI18n.modal(ui,_('Review restored settings'),[
      E('p',{},[_('The last confirmed settings are in the form. Review them and select Save & Apply to activate them.')]),
-     E('button',{type:'button',class:'cbi-button',click:ui.hideModal},[_('Close')])]);
+     E('div',{class:'pg-dialog-actions'},[E('button',{type:'button',class:'cbi-button',click:ui.hideModal},[_('Close')])])]);
    }).catch(e=>{
     if(this.active||this.epoch!==epoch)return;
     ui.hideModal();this.view.showActionError(e);
@@ -471,6 +671,12 @@ return baseclass.extend({
    }
   }else if(this.step===2){
    for(const key of ['sources4','sources6','local4','local6','proxy_ports','dns_ports'])this.draft[key]=lines(this.inputs[key].value);
+   if(validate!==false){
+    for(const [key,label] of [['proxy_ports',_('Local proxy ports to block')],['dns_ports',_('Redirected DNS ports')]]){
+     if(this.draft[key].some(port=>!/^\d+$/.test(port)||Number(port)<1||Number(port)>65535))
+      throw new Error(label+_(' is outside the allowed range')+' (1–65535)');
+    }
+   }
    const choice=this.ipv6Mode.value;
    if(validate!==false&&!choice)throw new Error(_('Choose an IPv6 protection scope explicitly.'));
    if(validate!==false&&!this.ipv6Acknowledge.checked)throw new Error(_('Confirm the IPv6 scope independently of IPv4.'));
@@ -492,8 +698,8 @@ return baseclass.extend({
   this.inputs=Object.create(null);const body=[];
   const names=[_('Networks to protect'),_('Protection preset'),_('Scope and exceptions'),_('Review settings')];
   // Keep the step number and total in order inside right-to-left titles.
-  const progress='\u2066'+(this.step+1)+' / '+names.length+'\u2069';
-  const title=_('Protection setup wizard')+' · '+progress+' · '+names[this.step];
+  const progress='\u2066'+(this.step+1)+'\u00a0/\u00a0'+names.length+'\u2069';
+  const title=_('Protection setup wizard')+' · '+progress+'\u00a0· '+names[this.step];
   body.push(E('p',{},[_('Only traffic passing through this router can be protected. Settings take effect only after Save & Apply.')]));
   if(this.step===0){
    body.push(E('p',{},[_('Select the LAN your devices use, usually br-lan on a home router. Leave the Internet-facing WAN interface unselected.')]));
@@ -520,7 +726,7 @@ return baseclass.extend({
    this.mode=select('pg-setup-mode',presets(),this.initialMode);
    this.enable=E('input',{id:'pg-setup-enabled',type:'checkbox',checked:this.draft.enabled==='1'?true:null});
    this.client=select('pg-setup-client',['auto','passwall','passwall2','openclash','nikki','homeproxy'].map(v=>[v,v==='auto'?_('Automatic detection'):v]),this.draft.proxy_client||'auto');
-   this.socks=E('input',{id:'pg-setup-socks',type:'number',min:1,max:65535,value:this.draft.socks_port||'1070'});
+   this.socks=E('input',{id:'pg-setup-socks',class:'cbi-input-text',type:'number',dir:'ltr',inputmode:'numeric',min:1,max:65535,value:this.draft.socks_port||'1070'});
    this.watch=E('input',{id:'pg-setup-watch',type:'checkbox',checked:this.draft.passwall_watch==='1'?true:null});
    this.logWatch=E('input',{id:'pg-setup-log',type:'checkbox',checked:this.draft.passwall_log_watch==='1'?true:null});
    this.autoPorts=E('input',{id:'pg-setup-auto',type:'checkbox',checked:this.draft.client_auto_ports==='1'?true:null});
@@ -561,9 +767,11 @@ return baseclass.extend({
    ];
    const rows={};
    for (const [key,label] of scopeFields) {
-    const input=E('textarea',{id:'pg-setup-'+key,rows:2,dir:'ltr'},[list(this.draft[key]).join('\n')]);
+    const input=scopeList(key,label,this.draft[key],()=>{
+     if(key==='sources6')this.ipv6Acknowledge.checked=false;
+    });
     this.inputs[key]=input;
-    rows[key]=field(label,input);
+    rows[key]=field(label,input.node,input.id);
    }
    const existing=this.existing;
    const prefixes=list(this.draft.sources6);
@@ -590,7 +798,6 @@ return baseclass.extend({
     updateScope(this.ipv6Mode.value);
     this.ipv6Acknowledge.checked=false;
    });
-   ipv6Input.addEventListener('input',()=>{this.ipv6Acknowledge.checked=false;});
    updateScope(scope,true);
    body.push(rows.sources4,
     E('p',{class:'alert-message warning'},[_('An entire IPv4 network may be prefilled. To protect one device, replace the network with that device’s actual IPv4 address.')]),
@@ -603,7 +810,7 @@ return baseclass.extend({
     _('Check the proxy and DNS ports below. The wizard has filled them in from the selected client.')]));
    body.push(rows.proxy_ports,rows.dns_ports);
    this.exitCheck=E('input',{id:'pg-setup-exit-check',type:'checkbox',checked:this.draft.exit_check==='1'?true:null});
-   this.expected=E('input',{id:'pg-setup-expected',type:'text',dir:'ltr',value:this.draft.expected_exit4||''});
+   this.expected=E('input',{id:'pg-setup-expected',class:'cbi-input-text',type:'text',dir:'ltr',value:this.draft.expected_exit4||''});
    const provider=this.draft.exit_provider==='text'?_('Third-party HTTPS'):_('Official HTTPS');
    const exitFields=E('div',{},[
     field(_('Expected proxy exit IPv4'),this.expected),
@@ -638,6 +845,7 @@ return baseclass.extend({
     [_('Monitor proxy client services'),yes(this.draft.passwall_watch)],
     [_('Watch proxy client runtime log'),yes(watching&&this.draft.passwall_log_watch)],
     [_('Scheduled Internet blocking'),scheduleSummary(this.draft)],
+    [_('Enable local control API'),yes(this.draft.api_enabled)],
     [_('Verify proxy exit IPv4'),yes(this.draft.exit_check)+(this.draft.exit_check==='1'?
       ' · '+(this.draft.exit_provider==='text'?_('Third-party HTTPS'):_('Official HTTPS'))+' · '+(this.draft.expected_exit4||'—'):'')]
    ];

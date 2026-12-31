@@ -16,9 +16,9 @@ Access resumes automatically when recovery checks pass and all other blocks clea
 
 <a id="guide-editions"></a>
 
-## Version 2.0.1
+## Version 2.0.2
 
-Use IPK (`2.0.1-2`) with opkg or APK (`2.0.1-r2`) with apk.
+Use IPK (`2.0.2-23`) with opkg or APK (`2.0.2-r23`) with apk.
 
 [GitHub Releases](https://github.com/beezcheyenna/Proxy-Guard/releases) · [Changelog](docs/CHANGELOG.md) · [Upgrading](docs/USAGE.md#upgrade)
 

@@ -40,6 +40,15 @@ Under **Scheduled Internet blocking**, select **Enable scheduled Internet blocki
 
 Service and log monitoring can trigger recovery checks when the client restarts. The watchdog monitors Proxy Guard itself.
 
+<a id="process-exits"></a>
+
+In **Protect Internet access** mode, enable **Monitor proxy client services** and choose when a service stop or restart should block Internet access.
+
+- **Any service** (default) triggers if any monitored service stops or restarts.
+- **All configured services** triggers if all required services are down or the same check detects that all of them have restarted.
+
+With either setting, Proxy Guard blocks access if it detects that the client’s supervisor has exited, even if the proxy core is still running.
+
 <a id="ports"></a>
 
 ## Port settings
@@ -77,7 +86,9 @@ To share a report, choose **View sanitized diagnostic report** and review it bef
 | Verify proxy exit IPv4 | Off by default. **Exit IPv4 lookup method** defaults to official PGHB even with third-party HTTPS checks. A third-party lookup uses its backup only when the primary times out. |
 | Official endpoint for API diagnostics | The API defaults to **Standard heartbeat** (`/`). Choose **Detailed diagnostics** for `/f`. Manual diagnostics in LuCI always use `/f`. |
 
-If you use PGHB, **test the official heartbeat through the selected proxy in Monitor only mode before switching to protection mode**. It requires TLS 1.3 with `X25519MLKEM768`, even when you use PGHB only to verify the exit IPv4. A failed negotiation during monitoring counts as a failed check. In protection mode, reaching the failure threshold can block Internet access.
+If you use PGHB, test the official heartbeat through the selected proxy in **Monitor only** before enabling **Protect Internet access**. PGHB requires TLS 1.3 even when used only to verify the exit IPv4 address. Repeated failures can trigger a block.
+
+HTTPS checks and exit IP lookups prefer ECH and HTTP/2. Third-party services can also use TLS 1.2. [Connection details](PGHB.md) · [DNS queries](PRIVACY.md#ech)
 
 <a id="https-targets"></a>
 
@@ -124,7 +135,7 @@ Changing only the check interval updates the running monitor. Existing access pe
 
 The default third-party targets are gstatic and Ubuntu. If an official HTTPS request times out while an access permit is valid, the router can retry once through the same SOCKS proxy. Two timeouts in that round count as one failure. The retry does not extend the permit.
 
-When both third-party text-IP lookups time out, the lookup alone does not trigger blocking if connectivity checks pass and no IP mismatch remains unresolved. The default primary `https://api.ipify.org/` falls back to `https://4.ident.me/` on timeout. If a custom primary has no backup, a timeout counts as verification unavailable and follows the configured mode and failure threshold. A previously observed mismatch still needs a matching IPv4 to recover.
+If both third-party text-IP lookups time out while connectivity checks pass and no exit IPv4 mismatch is pending, protection mode lets an existing Internet access permit run until its original expiry. The timeouts neither renew the permit nor confirm recovery. When the permit expires, Internet access is blocked until the required checks pass again. The default primary `https://api.ipify.org/` falls back to `https://4.ident.me/` on timeout. If a custom primary has no backup, a timeout counts as verification unavailable and follows the configured mode and failure threshold. A previously observed mismatch still needs a matching IPv4 to recover.
 
 </details>
 

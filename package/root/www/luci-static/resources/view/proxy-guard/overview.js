@@ -8,6 +8,241 @@
 'require proxy_guard_i18n as pgI18n';
 'require proxy_guard_setup as pgSetup';
 
+/* Keep these overrides within the plugin. LuCI mounts dialogs outside the view. */
+const overviewStyles = `
+.pg-guard {
+    --pg-field-width:21.25rem; --pg-field-height:2.625rem; --pg-action-width:2.5rem;
+    --pg-stroke:rgba(123,145,175,.44);
+}
+.pg-guard [data-tab-title]:not([data-tab-active="true"]) { visibility:hidden }
+/* Leave tab sizing, spacing and narrow-screen navigation to the LuCI theme. */
+.pg-guard .cbi-tabmenu > li { box-sizing:border-box; height:auto; min-height:25px; max-width:100% }
+.pg-guard .cbi-tabmenu > li > a {
+    box-sizing:border-box; line-height:1.3; white-space:normal; overflow-wrap:anywhere;
+}
+.pg-guard .cbi-map .cbi-tabmenu > li[data-errors] { position:relative }
+.pg-guard .cbi-map .cbi-tabmenu > li[data-errors] > a { padding-inline-end:1.75rem }
+.pg-guard .cbi-map .cbi-tabmenu > li.cbi-tab-disabled[data-errors]::after {
+    content:attr(data-errors); position:absolute; top:50%; transform:translateY(-50%);
+    inset-inline-end:.25rem; padding:.1rem .2rem; margin:0; box-sizing:border-box;
+    height:auto; min-width:1.15rem; border-radius:1rem; pointer-events:none;
+    background:#a5203c; color:#fff; font-size:.75rem; text-align:center; line-height:1.25;
+}
+
+/* Don't let Argon's table layout or floating labels size fields to their help text. */
+.pg-guard .cbi-map .cbi-value:not(.hidden) {
+    display:grid; grid-template-columns:minmax(10rem,22%) minmax(0,1fr); gap:.375rem 1rem;
+    align-items:start; width:100%; max-width:100%; box-sizing:border-box; padding-block:.8rem;
+}
+.pg-guard .cbi-map .cbi-value > .cbi-value-title {
+    display:block; float:none; box-sizing:border-box; width:auto; max-width:100%;
+    height:auto; min-height:0; margin:0; padding:.625rem 0 0; line-height:1.5;
+    text-align:end; white-space:normal; overflow-wrap:anywhere; text-wrap:balance;
+}
+.pg-guard .cbi-map .cbi-value > .cbi-value-field {
+    display:flow-root; float:none; min-width:0; width:auto; max-width:100%; padding:0; margin:0;
+    box-sizing:border-box; grid-column:2;
+}
+.pg-guard .cbi-map .cbi-value > .cbi-value-field > br { display:none }
+.pg-guard .cbi-map .cbi-value-description {
+    display:block; line-height:1.55; margin-block:.4rem 0; overflow-wrap:anywhere;
+    color:inherit; opacity:.91;
+}
+.pg-guard[dir=rtl] .cbi-value-description { margin-left:0; margin-right:1.25em }
+.pg-guard[dir=rtl] .cbi-value-description:not(:empty)::before { left:auto; right:-1.25em; margin:0 }
+.pg-guard[dir=rtl] .cbi-map :is(input[type=text],input[type=number],input[type=url],textarea,.cbi-dynlist .item span) {
+    direction:ltr; text-align:left;
+}
+@media (min-width:761px) {
+    .pg-guard .cbi-map .cbi-value:not(.pg-flag) > .cbi-value-title {
+        display:flex; align-items:center; justify-content:flex-end;
+        min-height:var(--pg-field-height); padding-top:0;
+    }
+}
+/* Keep a wrapped title and its checkbox in one row. Help belongs in the row below. */
+.pg-guard .cbi-map .pg-flag > .cbi-value-title { align-self:center; padding-top:0 }
+.pg-guard .cbi-map .pg-flag > .cbi-value-field { display:contents !important }
+.pg-guard .cbi-map .pg-flag .cbi-checkbox { grid-column:2; grid-row:1; align-self:center; justify-self:start }
+.pg-guard .cbi-map .pg-flag .cbi-value-description { grid-column:2; margin-block:0 }
+.pg-guard .pg-flag .cbi-checkbox { display:flex; align-items:center; height:auto; min-height:1.5em; margin:0 }
+.pg-guard .pg-flag .cbi-checkbox input[type=checkbox] { margin:0; inset:auto }
+.pg-guard .cbi-map .cbi-value[data-widget="CBI.DummyValue"]:not([data-name="_api_uuid"]):not(.hidden) {
+    /* LuCI renders untitled headings, notices and details directly, without a field wrapper. */
+    display:block;
+}
+.pg-guard .cbi-map [data-name="_api_advanced"] { padding:0 }
+.pg-guard #pg-api-advanced { padding:0; margin:0 }
+.pg-guard #pg-api-advanced summary { padding:.75rem 0; font-weight:600 }
+.pg-guard .pg-credentials {
+    display:flex; align-items:center; gap:.5rem; flex-wrap:wrap;
+    width:100%; max-width:var(--pg-field-width);
+}
+.pg-guard .pg-credentials > .cbi-button {
+    min-width:0; max-width:100%; flex:1 1 auto; margin:0; height:auto;
+    white-space:normal; overflow-wrap:anywhere; text-transform:none; min-height:2.4rem;
+}
+.pg-guard #pg-api-uuid-status { flex-basis:100%; margin:0; line-height:1.5 }
+.pg-guard #pg-api-uuid-status:empty, .pg-guard #pg-api-uuid-status::before { display:none }
+#cbi-proxy_guard-main-diagnostics_enabled .cbi-value-description { white-space:pre-line; overflow-wrap:anywhere }
+.pg-guard .pg-detection-heading {
+    background:rgba(127,127,127,.12); border-radius:.35em; padding:.55em .8em;
+    margin:0; font-size:1em;
+}
+.pg-guard .pg-https-notice { line-height:1.55; overflow-wrap:anywhere; color:#8b0000 }
+
+/* Use one set of dimensions for scalar fields, dynamic lists and wizard inputs. */
+.pg-guard .cbi-map .cbi-value-field :is(input.cbi-input-text,select.cbi-input-select,.cbi-dropdown),
+.pg-guard .cbi-map .cbi-dynlist > .item > span,
+.pg-guard .pg-setup-wizard .pg-setup-field :is(input,select) {
+    box-sizing:border-box; width:100%; min-width:0; max-width:var(--pg-field-width); margin:0;
+    height:var(--pg-field-height); padding:0 .75rem; border-radius:6px;
+    font:inherit; line-height:1.4; box-shadow:none;
+}
+.pg-guard .cbi-map .cbi-value-field :is(input.cbi-input-text,select.cbi-input-select,.cbi-dropdown):not(.cbi-input-invalid),
+.pg-guard .cbi-map .cbi-dynlist > .item > span,
+.pg-guard .pg-setup-wizard .pg-setup-field :is(input,select) {
+    color:inherit; border:1px solid var(--pg-stroke);
+}
+.pg-guard .cbi-map .cbi-value-field :is(input,select,.cbi-dropdown).cbi-input-invalid {
+    border:1px solid #cf2648;
+}
+.pg-guard .cbi-map .cbi-value-field select.cbi-input-select,
+.pg-guard .pg-setup-wizard .pg-setup-field > select { padding-inline-end:2rem }
+.pg-guard .cbi-map .cbi-value-field .cbi-dropdown[multiple] {
+    height:auto; min-height:var(--pg-field-height); padding:0; line-height:normal; align-items:center;
+}
+.pg-guard .cbi-map .cbi-dropdown > ul:not(.dropdown) { box-sizing:border-box; padding-block:.3rem; min-width:0; flex-wrap:wrap }
+.pg-guard .cbi-map .cbi-dropdown:not([empty]) > ul:not(.dropdown) > li[display] {
+    flex-shrink:0; padding-inline:.05em;
+}
+.pg-guard .cbi-map .cbi-dropdown[multiple] > ul:not(.dropdown) > li[display] > label {
+    margin:0; padding:0; justify-content:center;
+}
+.pg-guard .cbi-map .cbi-dropdown[empty] > ul:not(.dropdown) { max-width:1px; flex-wrap:nowrap }
+.pg-guard .cbi-map .cbi-dropdown[open] > ul.dropdown {
+    box-sizing:border-box; min-width:100%; max-width:100%; left:0 !important; right:auto !important;
+}
+.pg-guard .pg-week-error { display:none; color:#b1203e; font-size:.94em; font-weight:500 }
+.pg-guard [data-name="schedule_weekdays"]:has(.cbi-input-invalid) .pg-week-error { display:block }
+body:has(.pg-guard .cbi-map) > .cbi-tooltip.error {
+    max-width:calc(100vw - .5rem); box-sizing:border-box; white-space:pre-wrap; overflow-wrap:anywhere;
+}
+/* LuCI's floating duplicate covers the first weekday. The inline error stays visible. */
+body:has(.pg-guard [data-name="schedule_weekdays"] .cbi-dropdown.cbi-input-invalid[open]:is(:hover,:focus-within)) > .cbi-tooltip.error {
+    visibility:hidden;
+}
+.pg-guard .cbi-map .cbi-dynlist, .pg-guard .pg-setup-wizard .pg-scope-list {
+    display:flex; flex-direction:column; gap:.375rem; max-width:var(--pg-field-width);
+    width:100%; min-width:0; box-sizing:border-box;
+}
+/* LuCI tests the physical right edge for deletion even in right-to-left locales. */
+.pg-guard .cbi-map .cbi-dynlist > :is(.item,.add-item) {
+    display:flex; box-sizing:border-box; width:100%; min-width:0; max-width:100%; gap:0;
+    margin:0; padding:0; border:0; background:none; color:inherit; box-shadow:none;
+    min-height:var(--pg-field-height); direction:ltr;
+}
+.pg-guard .cbi-map .cbi-dynlist > .item > span,
+.pg-guard .pg-setup-wizard .pg-scope-row > input:has(+ .pg-scope-remove) {
+    background-color:rgba(128,145,170,.08);
+}
+.pg-guard .cbi-map .cbi-dynlist > .item > span {
+    display:flex; align-items:center; min-height:var(--pg-field-height); height:auto;
+    padding-block:.4rem; padding-right:calc(var(--pg-action-width) + .75rem);
+    text-align:left; white-space:normal; word-break:normal; overflow-wrap:anywhere;
+}
+.pg-guard .cbi-map [data-name="targets"] .item > span { font-size:.95em }
+.pg-guard .pg-target-value { min-width:0; text-wrap:balance }
+.pg-guard .pg-target-status { display:inline-block; white-space:nowrap }
+.pg-guard .cbi-map .cbi-value-field .cbi-dynlist > .add-item > input.cbi-input-text {
+    flex:1 1 0; border-radius:6px 0 0 6px; border-right:0; margin:0;
+}
+.pg-guard .pg-setup-wizard .pg-scope-row > input:not(:read-only) {
+    border-radius:6px 0 0 6px; border-right:0;
+}
+.pg-guard .cbi-map .cbi-dynlist > .item::after,
+.pg-guard .cbi-map .cbi-dynlist > .add-item > .cbi-button-add,
+.pg-guard .pg-setup-wizard .pg-scope-row > button {
+    display:flex; align-items:center; justify-content:center; box-sizing:border-box;
+    width:var(--pg-action-width); min-width:var(--pg-action-width); max-width:var(--pg-action-width);
+    flex:0 0 var(--pg-action-width); height:var(--pg-field-height);
+    margin:0; padding:0; border:0; border-radius:0 6px 6px 0; box-shadow:none;
+    cursor:pointer; color:white; font:500 1.25rem/1 sans-serif; text-shadow:none;
+    background:#5063d8;
+}
+.pg-guard .cbi-map .cbi-dynlist > .item::after,
+.pg-guard .pg-setup-wizard .pg-scope-row > .pg-scope-remove { background:#d43854 }
+.pg-guard .cbi-map .cbi-dynlist > .item::after { top:0; right:0; height:100% }
+.pg-guard .cbi-map .cbi-dynlist > .add-item > .cbi-button-add:hover,
+.pg-guard .pg-setup-wizard .pg-scope-row > button:hover { filter:brightness(.9) }
+.pg-guard .cbi-map :is(input,select,.cbi-dropdown,.cbi-dynlist .item,.cbi-button):focus-visible,
+.pg-guard .pg-setup-wizard .pg-setup-field :is(input,select,button):focus-visible {
+    outline:2px solid #5269e1; outline-offset:-2px;
+}
+
+.pg-guard #proxy-guard-status {
+    border:1px solid transparent; font-weight:400; line-height:1.5;
+    overflow-wrap:anywhere; padding:.5rem 1rem;
+}
+.pg-guard #proxy-guard-status :is(strong,span,small) { color:inherit; line-height:inherit }
+/* Argon adds an extra margin between direct children of alerts. */
+.pg-guard #proxy-guard-status > * { margin-block:0 !important }
+.pg-guard #pg-access-state { display:block; font-size:1.1em; padding-bottom:.25rem; font-weight:700 }
+.pg-guard .pg-status-row {
+    display:grid; grid-template-columns:minmax(13rem,26%) minmax(0,1fr); gap:0 .9rem;
+    border-top:1px solid var(--pg-rule); padding:.2rem 0;
+    border-top-color:color-mix(in srgb, currentColor 26%, transparent);
+}
+.pg-guard .pg-status-row strong { font-weight:600 }
+.pg-guard .pg-status-row span { unicode-bidi:plaintext; font-weight:400 }
+.pg-guard[dir=rtl] .pg-status-row span { text-align:right }
+.pg-guard .pg-tools-row {
+    display:flex; flex-wrap:wrap; align-items:stretch; gap:.45em;
+    box-sizing:border-box; max-width:100%; padding:.2em .1em .4em;
+}
+.pg-guard .pg-tools-row .cbi-button {
+    flex:1 0 8em; min-width:min-content; max-width:100%; box-sizing:border-box; display:inline-flex;
+    align-items:center; justify-content:center; margin:0; padding:.3em .55em;
+    white-space:normal; word-break:normal; overflow-wrap:break-word; text-align:center; line-height:1.3;
+    text-wrap:balance;
+    color:#1f1f1f; background:#f0f0f0; border:1px solid transparent;
+    border-radius:6px; box-shadow:none; text-shadow:none;
+}
+.pg-guard .pg-tools-row .cbi-button:not([disabled]):hover {
+    color:#1f1f1f; background:#e4e4e4; text-decoration:none;
+}
+.pg-guard .pg-tools-row .cbi-button:focus-visible { outline:2px solid #125ab1; outline-offset:-3px }
+.pg-guard summary { cursor:pointer; line-height:1.55; overflow-wrap:anywhere }
+.pg-guard > pre, .pg-guard > details > pre {
+    box-sizing:border-box; padding:.75rem; margin:.6rem 0; line-height:1.55;
+    border:1px solid var(--pg-stroke); border-radius:6px; overflow-wrap:anywhere;
+    background-color:rgba(128,145,170,.075); color:inherit;
+}
+.pg-guard > details { padding:.55rem .75rem; border-bottom:1px solid var(--pg-stroke) }
+.pg-guard .pg-log-actions { padding:1rem .75rem; line-height:1.55 }
+.pg-guard .pg-log-actions p { margin:.45rem 0 0 }
+.pg-guard .pg-log-actions button {
+    display:block; box-sizing:border-box; max-width:100%; min-width:0; height:auto;
+    min-height:2.5rem; white-space:normal; overflow-wrap:anywhere; line-height:1.4;
+}
+.pg-guard:lang(ru) .pg-log-actions button {
+    word-break:normal; overflow-wrap:break-word; text-wrap:balance; hyphens:none;
+}
+@media(max-width:760px) {
+    .pg-guard .pg-status-row { grid-template-columns:minmax(0,1fr) }
+    .pg-guard .cbi-map .cbi-value:not(.hidden) { grid-template-columns:minmax(0,1fr) }
+    .pg-guard .cbi-map .cbi-value > .cbi-value-title { text-align:start; padding-top:0 }
+    .pg-guard .cbi-map .cbi-value > .cbi-value-field { grid-column:1/-1 }
+    .pg-guard .cbi-map .pg-flag.cbi-value:not(.hidden) {
+        grid-template-columns:minmax(0,1fr) auto; align-items:center;
+    }
+    .pg-guard .cbi-map .pg-flag .cbi-value-description { grid-column:1/-1 }
+}
+@media(max-width:600px) {
+    .pg-guard { --pg-field-width:100% }
+}
+`;
+
+
 // Keep status separate from logs in LuCI's HTTP batcher as well as the UI.
 const statusCall = rpc.declare({ object: 'proxy_guard', method: 'status', params: ['overview'], expect: { '': {} }, reject: true, nobatch: true });
 const apiCredentialsCall = rpc.declare({ object: 'proxy_guard', method: 'api_credentials', expect: { '': {} }, reject: true, nobatch: true });
@@ -349,9 +584,9 @@ return view.extend({
                 setText(existing.value, value);
                 return existing.node;
             }
-            const valueNode = E('span', {style:'flex:1 1 16em;min-width:0;'}, [value]);
-            const node = E('div', {class:'pg-status-row', style:'display:flex;flex-wrap:wrap;gap:.3em 1em;margin:.5em 0;overflow-wrap:anywhere;'},
-                [E('strong', {style:'flex:0 0 15em;max-width:100%;'}, [label]), valueNode]);
+            const valueNode = E('span', {}, [value]);
+            const node = E('div', {class:'pg-status-row'},
+                [E('strong', {}, [label]), valueNode]);
             this.statusRows.set(key, {node, value:valueNode});
             return node;
         };
@@ -434,6 +669,7 @@ return view.extend({
     updateApiCredentials: function(uuid, message) {
         const field = this.apiUuidField;
         if (field.value !== uuid) field.value = uuid;
+        this.apiUuidCopy.disabled = !uuid;
         this.apiUuidReplace.disabled = !uuid;
         setText(this.apiUuidHint, message);
     },
@@ -444,8 +680,9 @@ return view.extend({
             if (this.apiCredentialsRequest !== request) return;
             if (!result.ok) throw new Error();
             const uuid = apiUuidPattern.test(result.uuid || '') ? result.uuid : '';
-            this.updateApiCredentials(uuid, uuid ? '' : result.enabled ?
-                _("Waiting for the API UUID after settings are confirmed") : _("The API is disabled"));
+            const pending = _("Waiting for the API UUID after settings are confirmed");
+            const hint = result.enabled ? pending : _("The API is disabled") + ' · ' + pending;
+            this.updateApiCredentials(uuid, uuid ? '' : hint);
         }).catch(() => {
             if (this.apiCredentialsRequest === request)
                 this.updateApiCredentials('', _("Cannot read the current API UUID"));
@@ -851,6 +1088,7 @@ return view.extend({
                 const frame = renderFrame.apply(this, args);
                 const label = frame.querySelector('label.cbi-value-title');
                 const input = frame.querySelector('input[type="checkbox"]');
+                frame.classList.add('pg-flag');
                 if (label && input) {
                     if (!label.id) label.id = 'pg-label-' + name;
                     input.setAttribute('aria-labelledby', label.id);
@@ -937,6 +1175,16 @@ return view.extend({
         o = s.taboption('schedule', form.MultiValue, 'schedule_weekdays', _("Days of the week"),
             _("Choose any combination of days. An overnight window belongs to its start day: Monday 23:00–01:00 continues into Tuesday morning.")
                 .replace("23:00–01:00", isolateLtr("23:00–01:00")));
+        // The native menu opens over LuCI's floating validation hint. Keep the
+        // localized error in the label so it never covers a selectable day.
+        const renderDays = o.renderFrame;
+        o.renderFrame = function(...args) {
+            const frame = renderDays.apply(this, args);
+            const label = frame.querySelector('label.cbi-value-title');
+            if (label) label.appendChild(E('span', {class:'pg-week-error', role:'alert'},
+                [_("Select at least one day")]));
+            return frame;
+        };
         o.display_size = 7; o.dropdown_size = 7; o.rmempty = false;
         o.retain = true;
         weekdays.forEach((label, index) => o.value(String(index + 1), label));
@@ -1004,9 +1252,8 @@ return view.extend({
             E('div', {}, [_("With third-party HTTPS checks, Proxy Guard regularly sends requests to third-party websites through the proxy. Frequent requests may trigger anti-abuse measures on these sites. They may rate-limit the proxy's exit IP address or block it temporarily or permanently. Choose the check interval carefully. You assume the associated risks.")])
         ]);
 
-        const heading = (name, title, method, help) => {
+        const heading = (name, title, method) => {
             const option = s.taboption('connection', form.DummyValue, name);
-            if (help) option.description = help;
             option.renderWidget = () => E('h4', {class:'pg-detection-heading'}, [title]);
             option.parse = () => Promise.resolve();
             if (method) option.depends('check_mode',method);
@@ -1022,8 +1269,7 @@ return view.extend({
             }
         };
 
-        heading('_official_https', _("Official HTTPS settings"), 'public',
-            _("By default, checks use the official heartbeat service at hb.pghb.app. No URL is needed. The official heartbeat, official exit checks and detailed diagnostics require TLS 1.3 with X25519MLKEM768. Incompatible connections fail these checks. Try Monitor only first."));
+        heading('_official_https', _("Official HTTPS settings"), 'public');
         numbers('connection', [
             ['public_hb_interval', _("Interval after each HTTPS check (seconds)"), '3', 1, 300],
             ['public_hb_timeout', _("Timeout per HTTPS request (seconds)"), '2', 1, 15],
@@ -1038,6 +1284,25 @@ return view.extend({
             _("Enter 2–4 websites as https://domain/path|expected_status. Proxy Guard visits them through the proxy and checks for the expected HTTP status code (200–299)."));
         o.default=['https://www.gstatic.com/generate_204|204','https://connectivity-check.ubuntu.com/|204'];
         o.rmempty=false; o.retain=true; o.depends('check_mode','web');
+        // Keep the status suffix together without editing LuCI's hidden value or copied text.
+        const renderTargets = o.renderFrame;
+        o.renderFrame = function(...args) {
+            const frame = renderTargets.apply(this, args);
+            const formatTargets = () => {
+                for (const label of frame.querySelectorAll('.cbi-dynlist > .item > span')) {
+                    if (label.childElementCount) continue;
+                    const value = label.textContent;
+                    const suffix = value.match(/[|][0-9]{3}$/);
+                    if (!suffix) continue;
+                    label.replaceChildren(E('span', {class:'pg-target-value'}, [
+                        value.slice(0, suffix.index), E('span', {class:'pg-target-status'}, [suffix[0]])
+                    ]));
+                }
+            };
+            formatTargets();
+            frame.addEventListener('cbi-dynlist-change', formatTargets);
+            return frame;
+        };
         numbers('connection', [
             ['interval', _("Interval after each check round (seconds)"), '10', 5, 300],
             ['timeout', _("Timeout per target (seconds)"), '4', 1, 15],
@@ -1100,20 +1365,20 @@ return view.extend({
         o.renderWidget = () => {
             const field = E('input', {id:'pg-api-uuid', type:'text', class:'cbi-input-text',
                 readonly:'readonly', dir:'ltr', autocomplete:'off',
-                'aria-label':_("API UUID"), style:'width:100%;max-width:26em;'});
+                'aria-label':_("API UUID")});
             const hint = E('span', {id:'pg-api-uuid-status', role:'status', class:'cbi-value-description'});
             this.apiUuidField = field;
             this.apiUuidHint = hint;
-            const copy = E('button', {type:'button', class:'cbi-button cbi-button-neutral',
-                click:ui.createHandlerFn(this, async () => {
-                    if (!field.value) return;
+            this.apiUuidCopy = E('button', {type:'button', class:'cbi-button cbi-button-neutral',
+                disabled:'disabled', click:ui.createHandlerFn(this, async () => {
+                    if (!apiUuidPattern.test(field.value)) return;
                     if (navigator.clipboard) await navigator.clipboard.writeText(field.value);
                     else { field.focus(); field.select(); document.execCommand('copy'); }
                 })}, [_("Copy UUID")]);
             this.apiUuidReplace = E('button', {id:'pg-api-uuid-replace', type:'button',
                 class:'cbi-button cbi-button-neutral', disabled:'disabled',
                 'aria-haspopup':'dialog', click:() => this.confirmApiUuidReplacement()}, [_("Replace UUID")]);
-            return E('div', {}, [field, ' ', copy, ' ', this.apiUuidReplace, hint]);
+            return E('div', {class:'pg-credentials'}, [field, this.apiUuidCopy, this.apiUuidReplace, hint]);
         };
         o.parse = () => Promise.resolve();
         numbers('api', [
@@ -1214,6 +1479,14 @@ return view.extend({
                 }
                 this.refreshStatus(true);
             });
+            // LuCI anchors errors to the left edge of the tab even at the viewport boundary.
+            document.addEventListener('tooltip-open', event => {
+                const tip = event.target;
+                if (!node.contains(event.detail?.target) || !tip.matches('.cbi-tooltip.error')) return;
+                const box = tip.getBoundingClientRect();
+                const overflow = box.right - document.documentElement.clientWidth + 4;
+                if (overflow > 0) tip.style.left = Math.max(0, box.left - overflow) + window.scrollX + 'px';
+            });
             this.savedFormSnapshot = this.formSnapshot();
             this.updateDraftIndicator();
             setTimeout(()=>pgSetup.attach(this),0);
@@ -1222,50 +1495,7 @@ return view.extend({
             return pgI18n.decorate(E('div', {}, [
                 E('style', {}, [
                     pgSetup.pageStyles,
-                    // LuCI collapses inactive panes without removing their controls from the tab order.
-                    // The initial render can omit data-tab-active on unselected panes.
-                    `
-                    .pg-guard [data-tab-title]:not([data-tab-active="true"]) { visibility:hidden }
-                    .pg-guard .cbi-tabmenu > li { box-sizing:border-box; height:auto; min-height:25px; max-width:100% }
-                    .pg-guard .cbi-tabmenu > li > a { box-sizing:border-box; line-height:1.3 }
-                    .pg-guard .cbi-map .cbi-dynlist { width:100%; min-width:0; max-width:25rem; box-sizing:border-box }
-                    .pg-guard .cbi-dynlist > .add-item { display:flex; min-width:0; max-width:100%; box-sizing:border-box }
-                    .pg-guard .cbi-dynlist > .add-item > input { flex:1 1 0; min-width:0; box-sizing:border-box }
-                    .pg-guard .cbi-dynlist > .add-item > .cbi-button-add {
-                        flex:0 0 2.25rem; box-sizing:border-box; padding-inline:0; text-overflow:clip;
-                        display:inline-flex; align-items:center; justify-content:center;
-                    }
-                    /* LuCI tests the physical right edge for deletion, including in RTL. */
-                    .pg-guard .cbi-dynlist > .item { box-sizing:border-box; min-width:0; padding-right:0 }
-                    .pg-guard .cbi-dynlist > .item > span {
-                        display:block; min-width:0; padding-right:2.75rem; white-space:normal;
-                        word-break:normal; overflow-wrap:anywhere; box-sizing:border-box;
-                    }
-                    #cbi-proxy_guard-main-diagnostics_enabled .cbi-value-description { white-space:pre-line; overflow-wrap:anywhere }
-                    .pg-guard .pg-log-actions > button { display:block; margin-bottom:.5rem }
-                    `,
-                    '.pg-guard[dir=rtl] .cbi-value{display:flex;flex-wrap:wrap;gap:.4em}' +
-                    '.pg-guard[dir=rtl] .cbi-value.hidden{display:none}' +
-                    '.pg-guard[dir=rtl] .cbi-value-title{float:none;text-align:start;flex:0 0 12em}' +
-                    '.pg-guard[dir=rtl] .cbi-value-field{margin:0;flex:1;min-width:min(14em,100%)}' +
-                    '.pg-guard[dir=rtl] .cbi-value-description{margin-left:0;margin-right:1.25em}' +
-                    '.pg-guard[dir=rtl] .cbi-value-description:not(:empty)::before{left:auto;right:-1.25em;margin-left:.25em;margin-right:0}' +
-                    '.pg-guard[dir=rtl] .cbi-map :is(input[type=text],input[type=number],input[type=url],textarea,.cbi-dynlist .item span){direction:ltr;text-align:left}' +
-                    '.pg-guard .pg-status-row span{unicode-bidi:plaintext}' +
-                    '.pg-guard[dir=rtl] .pg-status-row span{text-align:right}' +
-                    '.pg-guard .cbi-map .cbi-value-field select{width:auto;min-width:min(15em,100%);max-width:100%}' +
-                    '.pg-guard .pg-detection-heading{background:rgba(127,127,127,.12);border-radius:.35em;padding:.55em .8em;margin:.75em 0 .15em;font-size:1em}' +
-                    '.pg-guard .pg-https-notice{color:#8b0000;line-height:1.55;overflow-wrap:anywhere}' +
-                    '.pg-guard .pg-tools-row{display:flex;flex-wrap:wrap;align-items:stretch;gap:.45em;box-sizing:border-box;max-width:100%;padding:.2em .1em .4em}' +
-                    '.pg-guard .pg-tools-row .cbi-button{flex:1 0 8em;min-width:0;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;margin:0;padding:.3em .55em;white-space:normal;word-break:normal;overflow-wrap:anywhere;text-align:center;line-height:1.3}' +
-                    '.pg-guard .pg-tools-row .cbi-button{color:#1f1f1f;background:#f0f0f0;border:1px solid transparent;border-radius:6px;box-shadow:none;text-shadow:none}' +
-                    '.pg-guard .pg-tools-row .cbi-button:not([disabled]):hover{color:#1f1f1f;background:#e4e4e4;text-decoration:none}' +
-                    '.pg-guard .pg-tools-row .cbi-button:focus-visible{outline:2px solid #125ab1;outline-offset:-3px}' +
-                    '.pg-guard summary{cursor:pointer}' +
-                    '.pg-guard .pg-log-actions{margin-block:.9em}' +
-                    '@media(max-width:600px){.pg-guard[dir=rtl] .cbi-value-title{flex-basis:100%}' +
-                    '.pg-guard .cbi-tabmenu>li>a{white-space:normal;overflow-wrap:anywhere}' +
-                    '.pg-guard .pg-log-actions button{box-sizing:border-box;max-width:100%;min-width:0;height:auto;white-space:normal;overflow-wrap:anywhere}}'
+                    overviewStyles
                 ]),
                 E('h2', {}, [_("Proxy Guard")]), this.statusBox,
                 E('div', { class: 'cbi-map-descr' }, [
@@ -1294,7 +1524,6 @@ return view.extend({
                     ])
                 ]),
                 E('h3', {}, [_("Event log")]),
-                E('p', {}, [_("Check details are listed below. Hide any API UUIDs before sharing the event log.")]),
                 this.logWarning, this.logBox,
                 E('details', {id:'pg-check-details'}, [E('summary', {}, [_("Recent connectivity check details")]), this.checkLogBox]),
                 E('details', {id:'pg-recovery-history'}, [E('summary', {}, [_("Recovery history")]), this.incidentBox]),

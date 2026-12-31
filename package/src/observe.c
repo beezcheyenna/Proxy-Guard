@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "pg.h"
 #include "proc-socket.h"
+#include "pidwatch.h"
 #include <ucode/module.h>
 #include <dirent.h>
 #include <errno.h>
@@ -12,6 +13,8 @@
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <unistd.h>
+
+#include "lease-watch.h"
 
 // Short ucode strings may be stored inline in the value pointer itself.
 #define string_arg(value) checked_string(&(uc_value_t *){ (value) })
@@ -45,6 +48,8 @@ static uc_value_t *processes(uc_vm_t *vm, size_t nargs)
     const char *name = string_arg(uc_fn_arg(0));
     uc_value_t *rows = ucv_array_new(vm);
     if (!name) return rows;
+    const char *script=pw_script(name);
+    pw_manager=(struct pw_id){0};
     DIR *d = opendir("/proc");
     if (!d) return rows;
     struct dirent *ent;
@@ -55,7 +60,9 @@ static uc_value_t *processes(uc_vm_t *vm, size_t nargs)
         if (*end || pid <= 1 || pid > INT_MAX) continue;
         snprintf(path,sizeof(path),"/proc/%ld/cmdline",pid);
         ssize_t n = pg_read(path,text,sizeof(text));
-        if (n <= 0 || !candidate(name,text)) continue;
+        if (n<=0) continue;
+        if (script) pw_script_pid(script,pid,text,(size_t)n);
+        if (!candidate(name,text)) continue;
         struct pg_proc p;
         if (!pg_process(pid,&p)) continue;
         snprintf(path,sizeof(path),"/proc/%ld/exe",pid);
@@ -261,13 +268,56 @@ static uc_value_t *service_permit(uc_vm_t *vm, size_t nargs)
             !pg_permit_name(&p,i,ucv_string_get(s),ucv_string_length(s)))
             return ucv_boolean_new(false);
     }
-    return ucv_boolean_new(pg_permit(PG_SERVICE,&p));
+    if (nargs<4) {
+        lease_stop();
+        lease_disconnect();
+        return ucv_boolean_new(pg_permit(PG_SERVICE,&p));
+    }
+    uc_value_t *handle=uc_fn_arg(4);
+    uint64_t instance=ucv_type(handle)==UC_INTEGER ? ucv_uint64_get(handle) : 0;
+    return ucv_boolean_new(lease_grant(&p,ucv_boolean_get(uc_fn_arg(3)),instance));
+}
+
+static uc_value_t *pid_bind(uc_vm_t *vm, size_t nargs)
+{
+    const char *name=string_arg(uc_fn_arg(0));
+    if (!name) { lease_stop(); lease_disconnect(); }
+    int previous_error=pw_error;
+    unsigned exits=pw_sync(name,string_arg(uc_fn_arg(1)),string_arg(uc_fn_arg(2)));
+    int cores=0, managers=0;
+    for (size_t i=0;i<pw_count;i++) if (pw_slots[i].fd>=0) {
+        if (pw_slots[i].role==PW_CORE) cores++;
+        else managers++;
+    }
+    uc_value_t *result=ucv_object_new(vm);
+    ucv_object_add(result,"exits",ucv_int64_new(exits));
+    ucv_object_add(result,"cores",ucv_int64_new(cores));
+    ucv_object_add(result,"managers",ucv_int64_new(managers));
+    ucv_object_add(result,"error",ucv_int64_new(pw_error ? pw_error : previous_error));
+    return result;
+}
+
+static uc_value_t *pid_wait(uc_vm_t *vm, size_t nargs)
+{
+    (void)vm;
+    int64_t ms=ucv_int64_get(uc_fn_arg(0));
+    return ucv_int64_new(pw_poll(ms>=0 && ms<=1000 ? (int)ms : 0));
+}
+
+static uc_value_t *service_revoke(uc_vm_t *vm, size_t nargs)
+{
+    (void)vm; (void)nargs;
+    lease_stop();
+    bool ok=pg_service_revoke();
+    lease_disconnect();
+    return ucv_boolean_new(ok);
 }
 
 void uc_module_init(uc_vm_t *vm, uc_value_t *scope)
 {
     (void)vm;
     static const uc_function_list_t fns[] = {
+        { "pid_bind", pid_bind }, { "pid_wait", pid_wait }, { "service_revoke", service_revoke },
         { "processes", processes }, { "sockets", sockets }, { "socket_owner", socket_owner },
         { "log_chunk", log_chunk }, { "session", session }, { "uptime_ms", uptime },
         { "append", append }, { "service_permit", service_permit }, { "activate", activate }

@@ -12,7 +12,7 @@
 
 ## کتابخانه‌های HTTPS همراه بسته
 
-در بسته‌های IPK و APK، ماژول `proxy_guard_native.so` به‌صورت ایستا به libcurl 8.23.0 (مجوز curl) و OpenSSL 3.5.10 (مجوز Apache-2.0) پیوند خورده است. متن هر دو مجوز در `/usr/share/proxy-guard/LICENSES/UPSTREAM/` نصب می‌شود.
+در بسته‌های IPK و APK، ماژول `proxy_guard_native.so` به‌صورت ایستا به nghttp2 1.72.0 (MIT)، libcurl 8.23.0 (مجوز curl) و OpenSSL 4.1.1 (مجوز Apache-2.0) پیوند خورده است. متن هر سه مجوز در `/usr/share/proxy-guard/LICENSES/UPSTREAM/` نصب می‌شود.
 
 ## UCI و وابستگی فریم‌ور
 

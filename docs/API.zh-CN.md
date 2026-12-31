@@ -153,6 +153,10 @@ HTTP 200
         "value": "TLSv1.3"
       },
       {
+        "name": "x-pghb-kex",
+        "value": "X25519MLKEM768"
+      },
+      {
         "name": "x-pghb-nonce",
         "value": "0123456789abcdef0123456789abcdef"
       }
@@ -161,7 +165,9 @@ HTTP 200
 }
 ```
 
-`milliseconds` 是本次诊断的总耗时。`timings` 中各项都从请求开始计时，单位为毫秒。`proxy_tcp_ms` 表示连上本机代理，`tls_ready_ms` 表示完成 TLS 握手，`first_http_byte_ms` 表示收到 HTTP 响应的首字节。各项无需相加。
+`milliseconds` 是诊断总耗时，包含获取 ECH 配置和重试所用的时间。`timings` 各项从最后一次请求尝试开始计时，单位为毫秒。`proxy_tcp_ms` 表示连上本机代理，`tls_ready_ms` 表示完成 TLS 握手，`first_http_byte_ms` 表示收到 HTTP 响应的首字节。各项无需相加。
+
+使用 `/f` 时，可在 `diagnostics.headers` 中查找 [`X-PGHB-KEX`](PGHB.zh-CN.md#pghb-kex)，查看与 Cloudflare 协商的密钥交换组。标头名不区分大小写，缺少该字段不影响校验。
 
 `diagnostics.headers` 按响应顺序列出 `X-PGHB-*` 的名称和值。值以字符串返回。重复的 `X-PGHB-IP` 或 `X-PGHB-Nonce` 会使校验失败，其他同名标头可以分项返回。非 UTF-8 值带有 `"encoding":"base64"`。`checked_at` 是 Unix 秒级时间戳。
 

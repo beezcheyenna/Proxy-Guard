@@ -2,6 +2,20 @@
 
 [English](TEST-MATRIX.md) · [简体中文](TEST-MATRIX.zh-CN.md) · [日本語](TEST-MATRIX.ja.md) · [Русский](TEST-MATRIX.ru.md) · [فارسی](TEST-MATRIX.fa.md)
 
+<a id="r23"></a>
+
+## 固件与代理客户端 · 2.0.2
+
+下表列出使用 IPK `2.0.2-23` 在 `x86_64` 虚拟机上验证的组合。测试覆盖全新安装、从 `2.0.2 r22` 升级到 `r23`、代理进程退出后的外网阻断和联网恢复。此版本未验证 APK、其他架构或实体路由器。
+
+| 客户端 | OpenWrt 24.10.8 | iStoreOS 24.10.8 (2026073111) |
+| --- | --- | --- |
+| PassWall | Xray · sing-box · Hysteria · NaiveProxy | Xray · sslocal |
+| PassWall2 | Xray · sing-box | Xray |
+| HomeProxy | sing-box | sing-box |
+| Nikki | Mihomo | Mihomo |
+| OpenClash | Clash Meta | Clash Meta |
+
 <a id="已验证环境"></a>
 
 ## 固件与架构 · 2.0.1
@@ -14,9 +28,11 @@
 - **HTTPS** — 使用本地模拟服务验证了 PGHB 心跳、详细诊断、证书校验和超时处理，未连接公网 PGHB 服务。
 - **ARM64** — 通用版及 Cortex-A53、A72、A76 安装包仅验证了原生模块的 TLS 协商。
 
-## 客户端、内核与转发模式
+<a id="客户端内核与转发模式"></a>
 
-下列组合在 Proxy Guard 2.0.0 r7（`x86_64`）上通过了故障阻断和恢复测试。2.0.0 r10 覆盖了五款客户端的部分故障和恢复场景。2.0.1 尚未重测全部组合。
+## 客户端、内核与转发模式 · 2.0.0
+
+下列组合在 Proxy Guard 2.0.0 r7（`x86_64`）上通过了故障阻断和恢复测试。2.0.0 r10 覆盖了五款客户端的部分故障和恢复场景。
 
 | 客户端版本 | 内核版本 | 转发模式 |
 | --- | --- | --- |
