@@ -1,0 +1,22 @@
+#!/bin/sh
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -u
+test -f /.pg-arm-lab || exit 8
+ev=/mnt/pg-evidence
+d=$ev/$1
+r=/var/run/proxy-guard
+mkdir -p "$d"
+timepoint(){ read -r t rest </proc/uptime; echo "$t $1" >>"$d/times"; }
+timepoint status
+/usr/libexec/proxy-guard status >"$d/status.json" 2>"$d/status.err"
+timepoint rules
+nft list table inet proxy_guard >"$d/guard.nft" 2>&1
+nft -t list table inet proxy_guard_path >"$d/path.nft" 2>&1
+nft -t list table inet passwall >"$d/native.nft" 2>&1
+ip netns exec pgwan nft list table inet pg_measurement >"$d/peer.nft" 2>&1
+timepoint journal
+/usr/libexec/proxy-guard logs >"$d/logs.json" 2>"$d/logs.err"
+for f in events.jsonl fast-events.jsonl supervision-events.jsonl checks.jsonl service-start-uptime daemon.pid;do
+ if [ -e "$r/$f" ];then cp "$r/$f" "$d/$f";fi
+done
+timepoint done

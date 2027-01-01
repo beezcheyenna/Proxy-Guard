@@ -1,0 +1,26 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+cd "$W"
+tag=$1; shift
+dir=$W/build/network-abi-$tag
+mkdir -p "$dir"
+for key in "$@";do
+ d="$W/build/loaded-$key-$tag"
+ cpu=cortex-a53;qemu=qemu-aarch64
+ case "$key" in
+  *x86_64) cpu=max;qemu=qemu-x86_64;;
+  *cortex*) cpu=${key#aarch64_};cpu=${cpu#*-aarch64_};;
+ esac
+ test -f "$d/usr/lib/lua/proxy_guard_native.so"
+ runner="$dir/$key.sh"
+ cat >"$runner" <<'RUN_LUA'
+#!/bin/bash
+set -eu
+cd "$target"
+unset LUA_INIT
+exec "$emu" -cpu "$model" -L "$target" -E LD_LIBRARY_PATH=/lib:/usr/lib -E "LUA_PATH=/usr/lib/?.lua;/usr/lib/lua/?.lua;/usr/lib/lua/?/init.lua" -E "LUA_CPATH=/usr/lib/lua/?.so" ./usr/bin/lua "$@"
+RUN_LUA
+ chmod 700 "$runner"
+ emu="$qemu" model="$cpu" target="$d" LUA="$runner" python3 -B src/tests/net_loopback.py >"$dir/$key.log" 2>&1 || { tail -13 "$dir/$key.log"|cut -c1-178;exit 1; }
+ echo "PASS $key $cpu"
+done

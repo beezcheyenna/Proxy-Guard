@@ -1,0 +1,37 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+dest="$W/build/runtime-signatures-$tag"
+test ! -e "$dest"
+mkdir "$dest";export dest
+python3 - <<'PY'
+from pathlib import Path as P
+import hashlib,os,json,collections
+d=P(os.environ['dest']);o=P(os.environ['out']);w=P(os.environ['W'])
+assert d.parent==w/'build'
+paths=[];seen=set();groups=collections.Counter()
+for f in sorted(o.glob('runs/*/evidence/runtime/*.json')):
+ m=f.parents[2]/'manifest.json'
+ if not m.is_file() or not json.load(m.open()).get('stopped'):continue
+ if f.stat().st_size>85000 or f.is_symlink():continue
+ try:v=json.loads(f.read_bytes())
+ except:continue
+ if not isinstance(v,(dict,list)) or not v:continue
+ k=hashlib.sha256(f.read_bytes()).hexdigest()
+ if k in seen:continue
+ seen.add(k);groups[f.name]+=1;paths.append(str(f))
+assert len(paths)>200
+print(len(paths),len(groups))
+(d/'inputs').write_text('\n'.join(paths)+'\n')
+(d/'corpus.json').write_text(json.dumps(dict(objects=len(paths),counts=groups,digest=hashlib.sha256(''.join(sorted(seen)).encode()).hexdigest())))
+PY
+for ver in 24 25;do
+ for arch in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72 aarch64_cortex-a76;do
+  cpu=x86_64;x=x86;runner=();n=6
+  if [ "$arch" != "x86_64" ];then x=armsr;cpu=aarch64;a=cortex-a53;[ "$arch" = aarch64_generic ] || a="$(echo "$arch" |cut -d_ -f2)";runner=(qemu-aarch64 -cpu "$a");n=0;fi
+  root="$W/builds/root-$ver-$x"
+  f="$dest/$ver-$arch.log"
+  (export LUA_CPATH="$W/builds/C-$ver-$arch/stripped/?.so;$root/usr/lib/lua/?.so";
+  nice -n 15 "${runner[@]}" "$root/lib/ld-musl-$cpu.so.1" --library-path "$root/lib:$root/usr/lib" "$root/usr/bin/lua" opt/proto/runtimecheck.lua "$dest/inputs" "$n" >"$f" 2>&1)||{ tail -6 "$f";exit 1; }
+  head -1 "$f" |grep ^PASS;echo "$ver-$arch"
+ done
+done

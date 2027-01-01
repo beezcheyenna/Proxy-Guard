@@ -250,7 +250,7 @@ export function step(c, old, o) {
     // Normal operation retains the original network failure threshold. After
     // a local outage, any local or network failure restarts sensitive recovery.
     let log_trip = log_trigger && !(s.phase == 'delay' && s.holding && s.must_wait);
-    let trigger = log_trip || (!schedule_started && (boot_start || reconfigured)) || restarted || (o.stale && !s.stale) ||
+    let trigger = o.process_exit || log_trip || (!schedule_started && (boot_start || reconfigured)) || restarted || (o.stale && !s.stale) ||
         (schedule_release && !schedule_started && !s.holding) || (s.phase == 'normal' && (local_trigger || o.network_blocked)) ||
         (s.phase != 'normal' && (local_fell || any_restart || (s.phase != 'delay' && s.phase != 'boot_wait' && bad_probe)));
     if (trigger) {
@@ -265,7 +265,7 @@ export function step(c, old, o) {
         s.delay_until = s.phase == 'delay' ? o.up + (c.wait_enabled ? c.wait_seconds : 0) : null;
         s.probe_after = s.delay_until == null ? o.up : s.delay_until;
         s.probe_floor = o.probe;
-        s.cause = boot_start ? 'boot' : o.resumed ? 'interruption' : restarted ? 'watchdog' : o.stale ? 'worker' : log_trigger ? 'log' : !remote_up ? (o.manual_block ? 'maintenance' : 'remote') : all_down ? 'services' : 'interruption';
+        s.cause = boot_start ? 'boot' : o.resumed ? 'interruption' : restarted ? 'watchdog' : o.stale ? 'worker' : log_trigger ? 'log' : !remote_up ? (o.manual_block ? 'maintenance' : 'remote') : (o.process_exit || all_down) ? 'services' : 'interruption';
         episode(s.cause);
         s.notice = boot_start ? 'boot_wait' : 'blocked';
     } else if (rebound) {
@@ -305,7 +305,9 @@ export function step(c, old, o) {
     if (s.phase == 'delay' && o.up >= s.delay_until && !log_pending) {
         s.phase = 'sensitive'; s.notice = s.notice || 'sensitive';
     }
-    if (interrupted) {
+    // The core can have been replaced before this tick. Discard every
+    // probe started before (or in the same coarse second as) its exit.
+    if (interrupted || o.process_exit) {
         s.probe_floor=o.probe;
         s.binding_probe_after=max(s.binding_probe_after || 0,o.up+1);
     }

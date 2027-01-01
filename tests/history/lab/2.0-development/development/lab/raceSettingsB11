@@ -1,0 +1,12 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env "$1"
+mkdir -p "$out/settings-review"
+rc=0
+for test_case in preflight rollback success;do
+ f="logs/race2-$test_case-$tag-$2.log"
+ test ! -e "$f"
+ if RACE=$test_case python3 -Bu bin/raceSettingsB11.py "$2" setup >"$f" 2>&1;then echo "$test_case $(tail -n1 "$f")"
+ else tail -n5 "$f" |cut -c1-111;rc=1;fi
+done
+exit "$rc"

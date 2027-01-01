@@ -1,0 +1,19 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+set -euo pipefail
+umask 077
+cd ${PG_LAB_ROOT}/projects/2.0.2-r5
+for s in "$@"; do
+ [[ "$s" =~ ^p[12][a-z0-9]*$ ]]
+ test ! -e "evidence/$s.tar.gz"
+ grep -q "end $s$" "host/$s.log"
+ find "runs/$s-A" "runs/$s-B" "host/$s.jsonl" "host/$s.log" -type f -print0 |sort -z |xargs -0 sha256sum >"inventory/$s-raw.sha256"
+ tar -cf - "runs/$s-A" "runs/$s-B" "host/$s.jsonl" "host/$s.log" "inventory/$s-raw.sha256" |gzip -2 >"evidence/$s.tar.gz"
+ sha256sum "evidence/$s.tar.gz" |tee "inventory/$s-archive.sha256"
+done

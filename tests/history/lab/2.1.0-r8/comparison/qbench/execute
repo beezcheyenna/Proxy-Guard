@@ -1,0 +1,18 @@
+#!/bin/sh
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+cd /mnt/qa
+test -e /etc/pgvm-fixture
+test -e /.proxy-guard-test-root
+test "$(uci get proxy_guard.main.enabled)" = 0
+test -z "$(ip -4 route show default)"
+test -z "$(ip -6 route show default)"
+printf 'version block load run reads net_ns fork_parent_ns fork_child_ns wall_ns\n'
+if [ "$1" -eq 7 ];then set -- 7 8 8 7 8 7 7 8;else set -- 8 7 7 8 7 8 8 7;fi
+block=0
+for v do
+  if [ "$block" -lt 4 ];then jobs=6;else jobs=0;fi
+  ./query"$v" "$jobs" 20 "$block"
+  block=$((block+1))
+done
+echo "all blocks ok" >&2

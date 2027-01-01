@@ -1,0 +1,15 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v11
+python3 - <<'PY'
+from pathlib import Path
+import os,time,json
+p=Path(os.environ['out'])/'campaigns/compat/progress.json'
+for _ in range(160):
+ if all(t['state'] in ('passed','review')for t in json.loads(p.read_bytes())):break
+ time.sleep(4)
+else:raise RuntimeError()
+PY
+test ! -e logs/legacyRecheck-v11.log
+PG_SUPP=late10 python3 -Bu bin/extra_campaign.py custom 1 legacyRecheck 'ow25 native016_heartbeat pws' 'ow25 native016_heartbeat pws' 'ow25 native016_heartbeat pws' >logs/legacyRecheck-v11.log 2>&1
+tail -n4 logs/legacyRecheck-v11.log

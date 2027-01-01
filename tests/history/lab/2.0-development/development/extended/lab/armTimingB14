@@ -1,0 +1,14 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v14
+export ARMCPU=cortex-a76
+for rel in 25 24;do
+ sha256sum -c vm/base/arm-$rel-v14a76.raw.sha
+ f=logs/arm-observed-$rel-v14.log;test ! -e "$f"
+ echo $(date -u +%T) start "$rel"
+ if python3 -Bu bin/armTimingB14.py "$rel" v14a76 >"$f" 2>&1;then
+  echo $(date -u +%T) passed "$rel"
+ else
+  echo $(date -u +%T) review "$rel";tail -n7 "$f"|cut -c1-161;exit 1
+ fi
+done

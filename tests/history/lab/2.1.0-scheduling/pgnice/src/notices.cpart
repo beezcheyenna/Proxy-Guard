@@ -1,0 +1,52 @@
+#ifndef PG_HISTORY_DISCONNECTED
+#error "Isolated historical fixture required"
+#endif
+static ns renew_seen;
+static struct rec_qa {ns read,stamp;unsigned op,port,seq,kind;} observed_qa[400];
+static int nrec_qa;static int serr;
+static ns utc(void){struct timespec ts;clock_gettime(CLOCK_REALTIME,&ts);return (ns)ts.tv_sec*1000000000LL+ts.tv_nsec;}
+static void log_events(int pid){
+ char name[100];snprintf(name,sizeof name,"/mnt/out/notices-%d.tsv",pid);
+ FILE *f=fopen(name,"w");OK(f);
+ fprintf(f,"read stamp op port seq kind\n");
+ for(int i=0;i<nrec_qa;i++){
+  struct rec_qa r=observed_qa[i];
+  fprintf(f,"%lld %lld %u %u %u %u\n",r.read,r.stamp,r.op,r.port,r.seq,r.kind);
+ }
+ fclose(f);OK(!serr);
+}
+static ns read_nl(int fd){
+ char buf[65536] __attribute__((aligned(8)));
+ ns seen=0;
+ for(;;){
+  union {struct cmsghdr a;char c[CMSG_SPACE(sizeof(struct timespec))];} ctrl={0};
+  struct iovec v={.iov_base=buf,.iov_len=sizeof buf};
+  struct msghdr msg={.msg_iov=&v,.msg_iovlen=1,.msg_control=ctrl.c,.msg_controllen=sizeof(ctrl.c)};
+  int n=recvmsg(fd,&msg,MSG_DONTWAIT);
+  if(n<0&&(errno==EAGAIN||errno==EWOULDBLOCK))break;
+  if(n<0&&errno==EINTR)continue;
+  if(n<=0||msg.msg_flags&(MSG_CTRUNC|MSG_TRUNC)){serr=1;break;}
+  ns now=time_ns(),stamp=0;
+  ns offset=utc()-now;
+  for(struct cmsghdr *c=CMSG_FIRSTHDR(&msg);c;c=CMSG_NXTHDR(&msg,c)){
+   if(c->cmsg_level==SOL_SOCKET&&c->cmsg_type==SCM_TIMESTAMPNS&&c->cmsg_len>=CMSG_LEN(sizeof(struct timespec))){
+    struct timespec ts;memcpy(&ts,CMSG_DATA(c),sizeof(ts));stamp=(ns)ts.tv_sec*1000000000LL+ts.tv_nsec-offset;
+   }
+  }
+  for(struct nlmsghdr *h=(void*)buf;NLMSG_OK(h,n);h=NLMSG_NEXT(h,n)){
+   if(NFNL_SUBSYS_ID(h->nlmsg_type)!=NFNL_SUBSYS_NFTABLES)continue;
+   int op=NFNL_MSG_TYPE(h->nlmsg_type);
+   unsigned category=0;
+   if(memmem(h,h->nlmsg_len,"proxy_guard",12)){
+    category=memmem(h,h->nlmsg_len,"service_ifaces",15)?1:memmem(h,h->nlmsg_len,"healthy_ifaces",15)?2:memmem(h,h->nlmsg_len,"heartbeat_ifaces",17)?3:4;
+   }
+   if(nrec_qa<400)observed_qa[nrec_qa++]=(struct rec_qa){now,stamp,op,h->nlmsg_pid,h->nlmsg_seq,category};
+   else serr=1;
+   if(category!=1)continue;
+   if(op==NFT_MSG_NEWSETELEM){renew_seen=now;seen=0;}
+   else if(op==NFT_MSG_DELSETELEM)seen=now;
+  }
+ }
+ return seen;
+}
+

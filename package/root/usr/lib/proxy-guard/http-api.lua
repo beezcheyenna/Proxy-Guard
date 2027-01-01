@@ -90,14 +90,13 @@ local function handle()
     end
     if (os.getenv('QUERY_STRING') or '') ~= '' then return 400,{ok=false,error='unexpected_query'} end
     if os.getenv('HTTPS') ~= 'on' then return 403,{ok=false,error='https_required'} end
+    if not local_peer() then return 403,{ok=false,error='lan_required'} end
     if not auth.enabled() then return 403,{ok=false,error='api_disabled'} end
 
     local uuid = auth.bearer()
     if not auth.matches(uuid) then
         return 401,{ok=false,error='authentication_required'},'WWW-Authenticate: Bearer\r\n'
     end
-
-    if not local_peer() then return 403,{ok=false,error='lan_required'} end
 
     local ok, result, status = pcall(function()
         local config, stamp, raw = api.api_config()

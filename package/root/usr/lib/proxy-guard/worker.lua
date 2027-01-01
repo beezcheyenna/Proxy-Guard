@@ -1230,10 +1230,16 @@ function M.tick(force)
             os.remove(run..'/recovery-hold.json')
         end
     end
+    local path_rechecked
     local function wait(reason)
         if s.probe_waiting~=reason then s.probe_waiting_since=now() end
         s.probe_waiting=reason;s.probe_running=false
         publish(c,s)
+        -- Publish the new start time first. The notification is only a hint:
+        -- a missed event leaves the independent heartbeat timer in place.
+        if path_rechecked and s.phase=='recovering' and s.passwall_probe_after then
+            pcall(write,run..'/pw-heartbeat-wake','')
+        end
         return true
     end
     if not c.enabled or c.mode=='monitor' then
@@ -1332,6 +1338,7 @@ function M.tick(force)
                 s.passwall_path_pending=nil
                 if s.phase=='recovering' and s.reason=='等待防火墙规则核验' then s.reason='等待新的联网许可' end
                 s.passwall_probe_after=uptime()
+                path_rechecked=c.passwall_path and c.heartbeat_enabled
                 s.next_probe=now()
             end
             s.passwall_path_error=nil
@@ -1937,6 +1944,17 @@ function M.status(with_apply_match,raw,overview)
         s.firewall_error=s.reason
     end
     if s.phase=='error' then s.enforcement='unverified' end
+    -- A live kernel snapshot may still contain the old lease when a
+    -- scope notification has just arrived. Wait for the new path proof
+    -- and the post-audit probe before reporting a usable connection.
+    if s.enforcement=='allowing' and config_ok and c.enabled and c.mode=='guard' and
+        c.passwall_path and (s.passwall_path_pending or s.passwall_probe_after or
+        not passwall_path.scope_current(c.passwall_path,fw.epoch,control_generation())) then
+        s.enforcement='unverified'; s.phase='recovering'
+        s.reason=s.passwall_probe_after and '等待新的联网许可' or '等待防火墙规则核验'
+        s.firewall_error=s.reason
+        s.permit.verified=false; s.permit.remaining_seconds=nil
+    end
     -- RPC consumers must see the combined kernel gates, not just the slower
     -- network worker's internal blocked flag while fast protection is holding.
     if s.enforcement=='blocked' then
@@ -2087,7 +2105,7 @@ function M.cleanup()
     for _,name in ipairs({'supervision.json','worker-health.json','recovery-hold.json','service-start-uptime','daemon.pid','fast_watch.pid','supervisor.pid','maintenance.json','pw-watch-request','pw-watch-ready','pw-full-request','pw-full-busy','pw-decision.json','pw-transaction.json','pw-set-change','pw-scope-repair','pw-scope-base.json','pw-scope-change','pw-watch-unverified','pw-watch-socket.json','pw-image.json','pw-shape.nft','heartbeat_watch.pid','heartbeat-health.json','heartbeat.json','heartbeat-poll','api-requests.json','api-uuid','diagnostic_watch.pid','diagnostic-request-id',
         'diagnostic-request.json','diagnostics.json','event-diagnostics.json','exit-mismatch.json','public-observation.json',
         'display-status.json','clock-epoch','health-result.json','health-intent.json','health-poll','schedule-poll',
-        'heartbeat-progress.json','probe-wake'}) do os.remove(run..'/'..name);os.remove(run..'/'..name..'.new') end
+        'heartbeat-progress.json','probe-wake','pw-heartbeat-wake'}) do os.remove(run..'/'..name);os.remove(run..'/'..name..'.new') end
     for _,pattern in ipairs({'exit-response-*','public-basic-*','public-full-*'}) do
         for path in require('nixio.fs').glob(run..'/'..pattern) do os.remove(path) end
     end

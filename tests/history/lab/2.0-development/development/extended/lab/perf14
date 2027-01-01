@@ -1,0 +1,16 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v14
+test -z "$(ps -e -o comm=|grep '^qemu-system-'||true)"
+rc=0
+for k in triplet triplet-r2 triplet-r3;do
+ f="logs/$k-v14.log";test ! -e "$f"
+ script=perf_triplet
+ case "$k" in
+  triplet-r2)script=check_r2;;
+  triplet-r3)script=check_r3;;
+ esac
+ bash "lab/$script" v14 >"$f" 2>&1||rc=1
+ tail -n2 "$f" | cut -c1-124
+done
+exit "$rc"

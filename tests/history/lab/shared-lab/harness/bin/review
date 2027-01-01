@@ -1,0 +1,30 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+set -eu
+source ${PG_LAB_ROOT}/projects/proxy-guard-lab/bin/env
+exec python3 -B - <<'PY'
+import os,json,pathlib
+o=pathlib.Path(os.environ['out']); progress=json.load(open(o/'queue/progress.json'));print(progress['utc'],progress['status'])
+for item in progress['items']:
+ if item['state']!='review':continue
+ d=o/'runs'/item['id'];m=json.loads((d/'manifest.json').read_text());print(item['id'],m.get('failure_phase'),m.get('error','')[:90])
+ ev=d/'evidence'
+ f=ev/'native-client-pair-result.json'
+ if f.exists():
+  p=json.loads(f.read_text());print({k:i['status']for k,i in p['modes'].items()})
+  for k,i in p['modes'].items():
+   f=ev/'client-pair'/k/'integration.json'
+   if f.exists():print(k,json.loads(f.read_text()).get('error','')[-165:])
+  f=ev/'client-pair/reset/checks.jsonl'
+  if f.exists():
+   b=json.loads(f.read_text().splitlines()[-1]).get('barriers',{});print(b.get('problems'),b.get('changed_foreign_configs'))
+ else:
+  f=d/(str(m.get('failure_phase'))+'.tail')
+  if f.exists():print(f.read_text()[-210:])
+PY

@@ -1,0 +1,7 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+for spec in 'a-re8 8 defaults 10 power 0' 'a-re7 7 defaults 10 power 0' 'rn-re8 8 renewals 6 plain 0' 'x-re8 8 cross 12 plain 0' 'y-re8 8 cross 12 plain 3';do
+ bash net/run $spec &
+ sleep 0.6
+done
+wait

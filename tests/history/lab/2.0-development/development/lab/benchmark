@@ -1,0 +1,7 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+cd "$W"
+export S=$W/bench
+fw=$1; ncpu=$2; tag=$3
+[ -f "$v/prepared/$fw-perf.qcow2" ] || python3 -Bu bin/prepare.py "$fw" >logs/prepare-$fw-$tag.log 2>&1
+python3 -Bu bin/runbench.py "$fw" "$ncpu" repeat >logs/bench-$fw-$ncpu-$tag.log 2>&1

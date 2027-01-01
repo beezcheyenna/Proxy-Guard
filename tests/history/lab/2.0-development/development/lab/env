@@ -1,0 +1,6 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+export tag=$1
+cd "$W"
+export v=$W/vm/$tag out=$W/artifacts/$tag
+mkdir -p "$v"/{run,prepared,base} "$out"/{setup,runs}
+for release in 24 25; do [ -e "$v/base/driver-$release.raw" ] || ln -s "$W/vm/base/driver-$release-$tag.raw" "$v/base/driver-$release.raw"; done

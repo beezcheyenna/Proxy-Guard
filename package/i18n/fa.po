@@ -158,6 +158,9 @@ msgstr "مسدودسازی‌های موقت فعال API تا زمان انقض
 msgid "Active timed block requests: %s"
 msgstr "درخواست‌های فعال قطع موقت اینترنت: %s"
 
+msgid "Add entry"
+msgstr "افزودن مورد"
+
 msgid "Advanced API diagnostics"
 msgstr "تنظیمات پیشرفتهٔ عیب‌یابی API"
 
@@ -232,6 +235,9 @@ msgstr "هر یک از سرویس‌ها"
 
 msgid "Apply failed"
 msgstr "اعمال تنظیمات ناموفق بود"
+
+msgid "Apply unchecked"
+msgstr "اعمال بدون بررسی"
 
 msgid "Applying the settings was interrupted."
 msgstr "اعمال تنظیمات متوقف شد."
@@ -322,9 +328,6 @@ msgstr "فیلترگذاری پل شبکه"
 
 msgid "Bridged traffic enters the IP firewall and may affect switching; blocking is not enabled"
 msgstr "ترافیک پل وارد دیوار آتش IP می‌شود و ممکن است بر سوییچینگ اثر بگذارد؛ مسدودسازی فعال نشده است"
-
-msgid "By default, checks use the official heartbeat service at hb.pghb.app. No URL is needed. The official heartbeat, official exit checks and detailed diagnostics require TLS 1.3 with X25519MLKEM768. Incompatible connections fail these checks. Try Monitor only first."
-msgstr "به‌طور پیش‌فرض، سرویس رسمی بررسی اتصال در hb.pghb.app به کار می‌رود و نیازی به وارد کردن نشانی نیست. بررسی رسمی اتصال، بررسی رسمی نشانی خروجی و عیب‌یابی کامل به TLS 1.3 با X25519MLKEM768 نیاز دارند. در صورت ناسازگاری اتصال، این بررسی‌ها ناموفق خواهند بود. ابتدا حالت «فقط پایش» را امتحان کنید."
 
 msgid "CPU (total)"
 msgstr "CPU (مجموع)"
@@ -457,9 +460,6 @@ msgstr "فرایندهای Proxy Guard هر 5 ثانیه بررسی می‌شو�
 
 msgid "Check current settings"
 msgstr "بررسی تنظیمات فعلی"
-
-msgid "Check details are listed below. Hide any API UUIDs before sharing the event log."
-msgstr "جزئیات بررسی‌ها در پایین آمده است. پیش از اشتراک‌گذاری گزارش رویدادها، شناسه‌های UUID مربوط به API را بپوشانید."
 
 msgid "Check interval"
 msgstr "فاصلهٔ بررسی"
@@ -2041,6 +2041,9 @@ msgstr "نگهداری از راه دور در حال انجام است؛ حفا
 
 msgid "Remote service unavailable"
 msgstr "سرویس راه دور در دسترس نیست"
+
+msgid "Remove entry"
+msgstr "حذف مورد"
 
 msgid "Remove hb.pghb.app/f from routine checks. On the Proxy Guard overview, select “Test proxy settings in this form”, then “Run official HTTPS diagnostics”. Official diagnostics use the applied proxy settings."
 msgstr "نشانی hb.pghb.app/f را از بررسی‌های عادی حذف کنید. در صفحهٔ نمای کلی Proxy Guard، «آزمایش تنظیمات پراکسی در فرم» و سپس در پنجرهٔ بازشده «اجرای عیب‌یابی کامل با سرویس رسمی HTTPS» را انتخاب کنید. عیب‌یابی رسمی از تنظیمات اعمال‌شدهٔ پراکسی استفاده می‌کند."

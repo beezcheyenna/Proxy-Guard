@@ -1,0 +1,28 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v12
+python3 -B - <<'PY'
+import os,time,pathlib,json
+o=pathlib.Path(os.environ['out'])
+file=o/'campaigns/endurance/progress.json'
+for _ in range(200):
+ rows=json.loads(file.read_bytes())
+ assert len(rows)==6
+ if all(r['state']in ('review','passed') for r in rows):
+  assert all(json.loads((o/'runs'/r['ref']/'manifest.json').read_bytes()).get('stopped')for r in rows)
+  break
+ time.sleep(8)
+else:raise TimeoutError('endurance not finished')
+PY
+rc=0
+for k in triplet triplet-r2 triplet-r3;do
+ f="logs/$k-v12.log";test ! -e "$f"
+ script=perf_triplet
+ case "$k" in
+  triplet-r2)script=check_r2;;
+  triplet-r3)script=check_r3;;
+ esac
+ bash "lab/$script" v12 >"$f" 2>&1||rc=1
+ tail -n2 "$f" | cut -c1-124
+done
+exit "$rc"

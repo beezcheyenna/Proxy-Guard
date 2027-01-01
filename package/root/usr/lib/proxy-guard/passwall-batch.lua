@@ -26,5 +26,7 @@ while true do
             out[#out+1]=line
         end
     end
-    if #out>0 then assert(io.write(table.concat(out,'\n'),'\n')) end
+    -- All complete lines in this block predate its first invalidation.
+    -- A later read must be able to invalidate it, even in the same second.
+    if #out>0 then assert(io.write('batch\n',table.concat(out,'\n'),'\n')) end
 end

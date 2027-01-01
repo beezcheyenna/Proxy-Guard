@@ -1,0 +1,22 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+set -eu
+umask 077
+export LC_ALL=C
+expected="${PG_LAB_VOLUME_UUID:?Specify the disposable lab volume UUID}"
+test "$(id -un)" = "${PG_LAB_USER:?Specify the lab user}" && test "$(hostname -s)" = "${PG_LAB_HOST:?Specify the lab host}" || { echo "Wrong user or host";exit 60; }
+test "$(findmnt -nr -o UUID --mountpoint "${PG_LAB_ROOT}")" = "$expected" && test "$(stat -c%d "${PG_LAB_ROOT}")" != "$(stat -c%d /)" || { echo "Data volume missing or changed";exit 61; }
+export d=${PG_LAB_ROOT}
+export p=$d/projects/proxy-guard-lab v=$d/vm/proxy-guard c=$d/cache/proxy-guard out=$d/artifacts/proxy-guard TMPDIR=$d/tmp/proxy-guard sdk=$d/sdk/proxy-guard
+export HOME=$TMPDIR/home XDG_CACHE_HOME=$c/xdg PYTHONDONTWRITEBYTECODE=1 TMP=$TMPDIR TEMP=$TMPDIR XDG_CONFIG_HOME=$TMPDIR/xdg-config XDG_DATA_HOME=$TMPDIR/xdg-data XDG_RUNTIME_DIR=$TMPDIR/runtime
+for dir in "$p" "$v" "$c" "$out" "$TMPDIR" "$sdk" "$HOME" "$v/base" "$v/run" "$out/setup" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_RUNTIME_DIR"; do
+  [ "$(realpath -m "$dir")" = "$dir" ] && mkdir -p "$dir" && [ "$(stat -c%d "$dir")" = "$(stat -c%d "${PG_LAB_ROOT}")" ] && test -w "$dir" || { echo "Invalid path: $dir"; exit 62; }
+done
+cd "$p"
+ulimit -c 0

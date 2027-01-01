@@ -1,0 +1,13 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+while ! test -s logs/hostverify.rc ;do if test -f logs/launch8.rc;then exit 1;fi;sleep 4;done
+for spec in 'a8 8 defaults 10 power 0' 'a7 7 defaults 10 power 0' 'rn8 8 renewals 6 plain 0' 'x8 8 cross 12 plain 0';do
+ bash net/run $spec &
+ sleep 0.6
+done
+wait
+for spec in 'y8 8 cross 12 plain 3' 'x7 7 cross 12 plain 0' 'rn7 7 renewals 6 plain 0' 'b8 8 defaults 10 power 0' 'b7 7 defaults 10 power 0' 'y7 7 cross 12 plain 3';do
+ bash net/run $spec &
+ sleep 0.5
+done
+wait

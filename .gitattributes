@@ -1,0 +1,6 @@
+# Exclude test code from GitHub language statistics.
+tests/** -linguist-detectable
+
+# Keep Finder metadata out of source archives.
+.DS_Store export-ignore
+._* export-ignore

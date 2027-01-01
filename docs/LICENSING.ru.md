@@ -10,7 +10,7 @@
 
 ## Встроенные библиотеки HTTPS
 
-В пакетах IPK и APK модуль `proxy_guard_native.so` статически связан с libcurl 8.23.0 (лицензия curl) и OpenSSL 3.5.10 (Apache-2.0). Тексты обеих лицензий устанавливаются в `/usr/share/proxy-guard/LICENSES/UPSTREAM/`.
+В пакетах IPK и APK модуль `proxy_guard_native.so` статически связан с nghttp2 1.72.0 (MIT), libcurl 8.23.0 (лицензия curl) и OpenSSL 4.1.1 (Apache-2.0). Тексты всех трёх лицензий устанавливаются в `/usr/share/proxy-guard/LICENSES/UPSTREAM/`.
 
 ## UCI и зависимости прошивки
 

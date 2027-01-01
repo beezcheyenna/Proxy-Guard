@@ -1,0 +1,11 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v11
+rc=0
+test ! -e logs/procdRecheck-v11.log
+python3 -Bu bin/procd4_campaign.py custom 1 procdRecheck 'ow25 procd_budget' 'ow25 procd_budget' >logs/procdRecheck-v11.log 2>&1||rc=1
+tail -n3 logs/procdRecheck-v11.log
+test ! -e logs/pinRecheck-v11.log
+PG_SUPP=late10 python3 -Bu bin/trojan11_campaign.py custom 1 pinRecheck 'ow24 wire_trojan pwx web' >logs/pinRecheck-v11.log 2>&1||rc=1
+tail -n2 logs/pinRecheck-v11.log
+exit "$rc"

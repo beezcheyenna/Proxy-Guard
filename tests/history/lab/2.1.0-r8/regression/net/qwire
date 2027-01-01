@@ -1,0 +1,7 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+for v in 7 8;do
+ bash net/run "q$v" "$v" qwire 12 plain 0 &
+ sleep 0.5
+done
+wait

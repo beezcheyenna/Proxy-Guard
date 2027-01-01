@@ -1,0 +1,19 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+for ph in 1 2;do
+  if [ "$ph" = 1 ];then prior="C D";cur="E F";else prior="E F";cur="G H";fi
+  for k in $prior;do for rev in 7 8;do while ! test -s "net/logs/$k$rev.rc";do sleep 4;done;done;done
+  ord=$((ph%2))
+  for a in $cur; do
+   if [ "$ord" = 1 ];then revs="8 7";else revs="7 8";fi
+   for v in $revs;do
+    echo "$(date -u +%T) $a$v order=$ord"
+    bash net/run "$a$v" "$v" continuous 1 power "$ord" &
+    sleep .6
+   done
+   ord=$((1-ord))
+  done
+  wait
+done
+date -u

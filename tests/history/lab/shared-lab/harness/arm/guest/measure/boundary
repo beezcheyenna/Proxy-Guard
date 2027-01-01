@@ -1,0 +1,28 @@
+#!/bin/sh
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+test -e /.pg-arm-lab
+ip netns exec pgwan nft -f - <<'RULES'
+table inet pg_measurement {
+ counter node_a {}
+ counter node_b {}
+ counter direct_https4 {}
+ counter direct_https6 {}
+ counter direct_udp4 {}
+ counter direct_udp6 {}
+ counter direct_other4 {}
+ counter direct_other6 {}
+ chain incoming {
+  type filter hook input priority -290; policy accept;
+  iifname "pgwan1" ip daddr 10.88.0.2 tcp dport 18080 counter name node_a
+  iifname "pgwan1" ip daddr 10.88.0.2 tcp dport 18081 counter name node_b
+  iifname "pgwan1" meta l4proto { tcp, udp } th dport 53 accept
+  iifname "pgwan1" ip daddr 9.9.9.10 tcp dport 8443 counter name direct_https4 drop
+  iifname "pgwan1" ip6 daddr 2001:4860:99::9 tcp dport 8443 counter name direct_https6 drop
+  iifname "pgwan1" ip daddr 9.9.9.9 udp dport 23456 counter name direct_udp4 drop
+  iifname "pgwan1" ip6 daddr 2001:4860:99::9 udp dport 23456 counter name direct_udp6 drop
+  iifname "pgwan1" ip daddr { 9.9.9.9, 9.9.9.10 } counter name direct_other4 drop
+  iifname "pgwan1" ip6 daddr 2001:4860:99::9 counter name direct_other6 drop
+ }
+}
+RULES

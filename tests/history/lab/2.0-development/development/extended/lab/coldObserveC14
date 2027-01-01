@@ -1,0 +1,21 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+. lab/env v14
+for n in 1 2 3 4;do
+ list=a76
+ if test "$n" = 1; then list="a76 g a53 a72";fi
+ for f in $list;do
+  export ARMCPU=cortex-$f; if test "$f" = g;then export ARMCPU=cortex-a53;fi
+  for v0 in 25 24;do
+   l="logs/armfreshc-$n-$v0-$f-v14.log"
+   test ! -e "$l"
+   sha256sum -c vm/base/arm-$v0-v14$f.raw.sha
+   if python3 -Bu bin/coldObserveC14.py "$v0" "v14$f" >"$l" 2>&1;then
+    echo "$(date -u +%T)" "$n" "$v0" "$f" OK
+   else
+    tail -n6 "$l"|cut -c1-160
+    exit 1
+   fi
+  done
+ done
+done

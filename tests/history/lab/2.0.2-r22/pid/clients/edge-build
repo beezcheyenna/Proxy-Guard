@@ -1,0 +1,13 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+mkdir -p scratch/edge
+gcc -std=gnu17 -g -O1 -D_GNU_SOURCE -Wall -Wextra -Werror -Isrc/package/src -o scratch/edge/xray scratch/edge.c src/package/src/common.c
+(
+cd scratch/edge
+./xray dual
+for name in 'xray (deleted)' dnsmasq smartdns xray-helper passwall-monitor; do
+ cp -p xray "$name"
+ "./$name" exclude
+done
+)>logs/edge.log 2>&1
+cat logs/edge.log

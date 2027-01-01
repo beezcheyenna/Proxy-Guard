@@ -1,0 +1,7 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+test ! -d records/$1
+if ps -C qemu-system-x86_64 -o pid= |grep -q '[0-9]';then echo other_vm_running;exit 75;fi
+n=2
+if grep -q ' ui-' plans/"$2";then n=1;fi
+python3 -Bu dispatch.py "$1" "$n" < plans/"$2"

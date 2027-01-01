@@ -12,6 +12,9 @@ let request_path=run+'pw-full-request', requested=ARGV[0]=='requested';
 let ticket=requested ? readfile(request_path) : null;
 let job=requested && ticket ? split(ticket,'\n') : null;
 if (requested && (!job || length(job)!=8 || job[7]!='')) exit(75);
+// Bind the audit to the epoch captured before fork, even if a new
+// ticket replaced the original while this process was starting.
+if (requested && ARGV[1]!=null && job[0]!=ARGV[1]) exit(75);
 function current_control() {
     let value=readfile(run+'control-generation');
     return value==null ? 'initial' : trim(value);

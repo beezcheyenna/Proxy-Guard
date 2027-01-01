@@ -1,0 +1,37 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+cd "$W"
+test ! -e opt/before-final13
+test ! -e src13
+test ! -e artifacts/v13
+test ! -e vm/v13
+test "$(cat opt/current)" = "b7c1246a2fd757a71906d2a24d3c380c9820027156a8ec03b90d5fb008aaa9a8"
+python3 -B - <<'PY'
+from pathlib import Path as P
+import os,json,hashlib,csv,collections
+w=P(os.environ['W']);o=P(os.environ['out']);dest=o/'results'
+assert w==P.cwd()
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def walk(p):
+ a={}
+ for item in p.rglob('*'):
+  assert not item.is_symlink()
+  if not item.is_file():continue
+  k=str(item.relative_to(p))
+  a[k]=sha(item)
+ return a,hashlib.sha256("".join(k+v for k,v in sorted(a.items())).encode()).hexdigest()
+
+a,ini=walk(w/'src')
+assert ini=='b7c1246a2fd757a71906d2a24d3c380c9820027156a8ec03b90d5fb008aaa9a8'
+b,t=walk(w/'opt/pg13/release')
+assert t=='6ef01c117b17fc8b333e10096ee8d662615bf770cd3a092d57fce3d1ebf212cb',t
+assert set(a)==set(b)
+assert sorted(k for k,v in b.items() if v!=a[k])==["package/root/usr/lib/proxy-guard/passwall-path-sync.uc","package/root/usr/lib/proxy-guard/passwall-scope.uc","tests/native_procd_budget.py","tests/passwall_proof_test.uc"]
+print('verified',len(b),t)
+PY
+cp -a opt/pg13/release src13
+diff -qr src13 opt/pg13/release
+mv src opt/before-final13
+mv src13 src
+printf %s "6ef01c117b17fc8b333e10096ee8d662615bf770cd3a092d57fce3d1ebf212cb" > opt/current
+bash lab/final-prepare13

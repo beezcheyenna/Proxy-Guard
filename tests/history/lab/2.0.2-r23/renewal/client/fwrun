@@ -1,0 +1,16 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+umask 077
+export PGLABVER=2.0.2-r23
+mode=$1;side=$2;shift 2
+rc=0
+pids=''
+for group in "$@";do
+ fw=${group%-*}
+ code=${group#*-}
+ python3 -Bu vm/fwtest/route.py "$fw" "$code" "$side" "$mode" >"client/logs/$group-$mode-$$.log" 2>&1 &
+ pids="$pids $!"
+done
+for pid in $pids; do wait "$pid" || rc=1; done
+for group in "$@";do tail -2 "client/logs/$group-$mode-$$.log"|cut -c1-238;done
+exit "$rc"

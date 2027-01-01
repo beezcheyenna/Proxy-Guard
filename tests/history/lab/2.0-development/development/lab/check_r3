@@ -1,0 +1,31 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+series=$1
+cd "$W"
+suite=$W/artifacts/$series
+test -d "$suite" 
+test "$series" != ref1 && test "$series" != v7
+mkdir -p "$suite/perf-r3" "$suite/logs-r3" "$suite/results"
+rc=0
+for sample in quiet-2;do
+ driver=runverified
+ kind=$(echo "$sample"|cut -d- -f1)
+ n=$(echo "$sample"|cut -d- -f2)
+ if test "$kind" = quiet;then driver=runquiet;fi
+ jobs=()
+ for profile in ref1 v7 "$series";do
+  for fw in ow24 ow25;do
+   (
+    . lab/env "$profile"
+    export S=$W/bench-$profile out="$suite/perf-r3/$profile"
+    mkdir -p "$out"/{bench,quiet}
+    log="$suite/logs-r3/$profile-$fw-$sample.log"
+    test ! -f "$log"
+    python3 -Bu "bin/$driver.py" "$fw" "$n" repeat >"$log" 2>&1 || { echo "Review $profile $fw $sample";tail -c 258 "$log";exit 1; }
+    echo "$(date -u +%T) PASS $sample $profile $fw"
+   ) & jobs+=($!)
+  done
+ done
+ for j in "${jobs[@]}";do wait "$j"||rc=1;done
+done
+exit "$rc"

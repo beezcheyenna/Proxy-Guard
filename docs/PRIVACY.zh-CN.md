@@ -12,6 +12,7 @@
 | `https://hb.pghb.app/f` | 点击「运行官方 HTTPS 详细诊断」时访问，即使日常检测使用第三方网站。API 仅在选择「详细诊断」后访问此地址。 |
 | `https://www.gstatic.com/generate_204` · `https://connectivity-check.ubuntu.com/` | 选择第三方 HTTPS 检测时的默认目标，可以更换。 |
 | `https://api.ipify.org/` · `https://4.ident.me/` | 另行选择第三方出口 IPv4 查询时的默认地址。仅在第一个超时后请求第二个。 |
+| <a id="ech"></a>`https://cloudflare-dns.com/dns-query` | 获取 ECH 配置时，插件可能通过同一个 SOCKS 代理查询目标域名的 HTTPS 记录。Cloudflare DNS 可见代理出口 IP 和查询的域名，包括自定义网站和实际使用的备用 IP 查询服务。 |
 
 目标服务可以看到代理出口地址、请求时间和路径。
 

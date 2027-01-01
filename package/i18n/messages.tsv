@@ -1,6 +1,7 @@
 # Chinese	English	Japanese
 保存	Save	保存
 保存并应用	Save & Apply	保存して適用
+强制应用	Apply unchecked	確認せずに適用
 重置	Reset	リセット
 保存失败	Failed to save	保存に失敗しました
 保存表单时发生错误：	An error occurred while saving the form:	フォームの保存中にエラーが発生しました：
@@ -861,7 +862,6 @@ API 诊断使用的官方接口	Official endpoint for API diagnostics	API 診断
 API 诊断高级设置	Advanced API diagnostics	API 診断の詳細設定
 两次 API 诊断请求的最短间隔（秒）	Minimum interval between API diagnostic requests (seconds)	API 診断の最短リクエスト間隔（秒）
 API 诊断结果多久后标记为过期（秒）	Mark API diagnostic results as outdated after (seconds)	API 診断の結果を期限切れと表示するまでの時間（秒）
-检测详情单独列在下方。分享事件日志前，请遮盖其中的 API UUID。	Check details are listed below. Hide any API UUIDs before sharing the event log.	検査の詳細は下に表示されます。イベントログを共有する前に API の UUID を隠してください。
 定时断网	Scheduled Internet blocking	インターネットの定時遮断
 启用 Proxy Guard	Enable Proxy Guard	Proxy Guard を有効にする
 开启后按所选模式运行。要解除本插件的阻断，请取消勾选并点击“保存并应用”。仅停止服务可能仍会保留阻断规则。	Proxy Guard runs in the selected mode. To remove its blocks, clear this checkbox and click Save & Apply. Stopping the service alone may leave blocking rules in place.	選択したモードで動作します。遮断を解除するには、チェックを外して「保存して適用」を押してください。サービスを停止するだけでは遮断ルールが残る場合があります。
@@ -892,7 +892,6 @@ API 诊断结果多久后标记为过期（秒）	Mark API diagnostic results as
 DNS 重定向后的端口	Redirected DNS ports	DNS の転送先ポート
 默认 53。仅当现有 DNS 重定向使用其他端口时修改。只有重定向到本机或允许的局域网 DNS 的请求和回包可免于阻断。端口不得与本机代理端口重复。不会修改 DNS 设置。	Default 53. Change this only if DNS is already redirected to a different port. The exemption covers requests and replies redirected to DNS on this router or an allowed LAN network. Use ports separate from the proxy ports. DNS settings stay unchanged.	初期値は 53 です。既存の DNS 転送先が別のポートの場合にのみ変更してください。遮断の対象外になるのは、このルーターまたは許可した LAN 内の DNS に転送される要求とその応答です。プロキシとは別のポートを指定してください。DNS 設定は変更しません。
 两种检测都通过本机 SOCKS5 代理进行。点击“保存并应用”后生效。	Both methods use the local SOCKS5 proxy. Changes take effect after Save & Apply.	どちらの方式もこのルーターの SOCKS5 プロキシを経由します。「保存して適用」で変更が反映されます。
-默认访问官方心跳服务 hb.pghb.app，无需配置网址。官方心跳、官方出口校验和详细诊断要求 TLS 1.3 和 X25519MLKEM768。线路不兼容会导致检测失败，请先用仅监测模式验证。	By default, checks use the official heartbeat service at hb.pghb.app. No URL is needed. The official heartbeat, official exit checks and detailed diagnostics require TLS 1.3 with X25519MLKEM768. Incompatible connections fail these checks. Try Monitor only first.	初期設定では公式ハートビートサービス hb.pghb.app を使います。URL の入力は不要です。公式ハートビート、公式サービスでの出口確認、詳細診断には TLS 1.3 と X25519MLKEM768 が必要です。接続経路が対応していないと確認に失敗するため、まず「監視のみ」でお試しください。
 常规检测连续失败多少次判定为故障	Consecutive failures to confirm an outage during routine checks	通常の確認で障害と判定するまでの連続失敗回数
 加强监测期间的检测间隔（秒）	Check interval during enhanced monitoring (seconds)	強化監視中の確認間隔（秒）
 填写 2 至 4 个网站，每项格式为 https://域名/路径|预期状态码。插件通过代理访问网站，核对返回的 HTTP 状态码是否符合预期（200 至 299）。	Enter 2–4 websites as https://domain/path|expected_status. Proxy Guard visits them through the proxy and checks for the expected HTTP status code (200–299).	ウェブサイトを https://domain/path|expected_status の形式で 2～4 件入力してください。プロキシ経由で各サイトに接続し、HTTP ステータスコードが指定値（200～299）と一致するか確認します。
@@ -999,3 +998,5 @@ UCI 语法正确，但当前配置无法启用 Proxy Guard。请检查必填项�
 请将 api_enabled 和 diagnostics_enabled 设为 0 或 1。	Set api_enabled and diagnostics_enabled to 0 or 1.	api_enabled と diagnostics_enabled は 0 または 1 に設定してください。
 Proxy Guard 仍处于关闭状态。请核对暂存的配置后再启用。	Proxy Guard is still off. Review the pending settings before enabling it again.	Proxy Guard はまだ無効です。保留中の設定を確認してから再度有効にしてください。
 定时断网已结束，等待代理检测通过	The scheduled block has ended. Waiting for a successful proxy check.	スケジュールによる遮断が終了しました。プロキシの確認が成功するまでお待ちください。
+添加条目	Add entry	項目を追加
+移除条目	Remove entry	項目を削除

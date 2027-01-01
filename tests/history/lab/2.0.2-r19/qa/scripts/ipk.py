@@ -1,0 +1,61 @@
+if not __debug__ or __import__('os').environ.get('PG_HISTORY') != 'disconnected':
+    raise SystemExit('Historical source only. Read tests/history/README.rst first.')
+
+import os as _lab_os
+_lab_root = _lab_os.environ.get('PG_LAB_ROOT')
+if not _lab_root or not _lab_os.path.isabs(_lab_root) or not _lab_os.path.isfile(
+        _lab_os.path.join(_lab_root, '.proxy-guard-test-root')):
+    raise SystemExit('Set PG_LAB_ROOT to the marked disposable lab directory')
+_lab_root = _lab_os.path.realpath(_lab_root)
+if _lab_root == '/':
+    raise SystemExit('Use a dedicated lab root')
+
+from pathlib import Path as P
+import os,tarfile,re,json,hashlib
+def sha(b):return hashlib.sha256(b).hexdigest()
+def ipk(d):
+    d=P(d)
+    pkg=next(d.glob('*.ipk'))
+    assert sha(pkg.read_bytes())==(d/'SHA256SUMS').read_text().split()[0]
+    info={}
+    with tarfile.open(pkg) as f:
+        for m in f:
+            if not m.name.endswith('.tar.gz'):continue
+            prefix=m.name.lstrip('./').split('.')[0]
+            with tarfile.open(fileobj=f.extractfile(m)) as t:
+                for x in t:
+                    name=prefix+'/'+x.name.lstrip('./')
+                    assert not x.islnk() and not x.issym() and x.uid==x.gid==0
+                    assert name not in info
+                    b=t.extractfile(x).read() if x.isfile() else None
+                    info[name]=(x.mode,b)
+                    if b and str(d)!='vm/prev':
+                        assert not any(s in b for s in (b'BEGIN PRIVATE KEY',b'BEGIN RSA PRIVATE KEY',b'BEGIN ECHCONFIG',b'BEGIN EC PRIVATE KEY',b'Users/',_lab_os.fsencode(_lab_root + '/'))),name
+                        assert not re.search(r'(^|/)tests/|\.key$|\.pem$',name)
+    return info
+a,b=ipk('vm/prev'),ipk('candidate')
+assert a.keys()==b.keys() and all(a[k][0]==b[k][0] for k in a)
+changes=sorted(k for k in a if a[k]!=b[k])
+overview='data/www/luci-static/resources/view/proxy-guard/overview.js'
+core='data/usr/lib/proxy-guard/core.lua'
+assert changes==['control/control',core,overview],changes
+assert a[core][1].replace(b'M.PACKAGE_RELEASE = 18\n',b'M.PACKAGE_RELEASE = 19\n')==b[core][1]
+assert a[overview][1].replace(b'2.0.2 (r18)',b'2.0.2 (r19)').replace(b"""/* Retain Argon's cyan notice background and use its dark alert text. */
+:root:has(link[href*="/argon/"]) .pg-guard #proxy-guard-status.notice { color:#32325d }""",b"""/* Override Argon's important notice background only on the normal status panel. */
+.pg-guard #proxy-guard-status.notice { background-color:#145da0 !important; color:#fff }""")==b[overview][1]
+def ctrl(d):
+    return {k:v for k,v in (line.split(': ',1) for line in d['control/control'][1].decode().splitlines() if ': ' in line)}
+old,new=ctrl(a),ctrl(b)
+assert old['Version']=='2.0.2-18' and new['Version']=='2.0.2-19'
+assert old.keys()==new.keys()
+delta={k:[old[k],new[k]] for k in old if old[k]!=new[k]}
+assert set(delta)<={'Version','Installed-Size','Size'},delta
+print('Control changes',delta)
+print('Files checked',sum(1 for _,x in a.values() if x is not None),'including scripts')
+print('Only changed values',changes)
+P('logs/ipk.tsv').write_text('path\tmode\tr18\tr19\tchanged\n'+''.join('%s\t%s\t%s\t%s\t%d\n'%(k,oct(a[k][0]),sha(a[k][1]),sha(b[k][1]),a[k]!=b[k]) for k in sorted(a) if a[k][1] is not None))
+print('PASS same permissions, layout, protection logic and three native binaries')
+if P('ipk').exists():
+    assert ipk('ipk')==b
+    print('PASS final package')
+

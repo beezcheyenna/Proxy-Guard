@@ -1,0 +1,14 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+cd "$W";. lab/env v13
+test ! -e logs/archive-rebuild-v13a.log
+bash lab/reproduce v13a "$out/final-set/proxy-guard-source-2.0.0-r1.tar.gz" >logs/archive-rebuild-v13a.log 2>&1
+echo ARCHIVE
+bash lab/contracts13 >logs/contracts-v13.log 2>&1
+echo ABI
+bash lab/sdk13 >logs/sdk13.log 2>&1
+echo SDK
+bash lab/static13 >logs/static-v13.log 2>&1
+bash lab/event-targets13 >logs/evt-targets13.log 2>&1
+bash lab/port-targets13 >logs/port-targets13.log 2>&1
+echo CHECKS

@@ -1,0 +1,36 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+set -euo pipefail
+umask 077
+cd ${PG_LAB_ROOT}/projects/2.0.2-r5
+test "$#" -eq 1
+stage=$1
+[[ "$stage" =~ ^p[12][a-z0-9]*$ ]]
+mode=${stage:0:2}
+suite=capture
+if [[ $mode = p2 ]]; then suite=capture2;fi
+test ! -e "host/$stage.log"
+test ! -e "runs/$stage-A"
+test ! -e "runs/$stage-B"
+test ! -e "inventory/$stage-ipk.sha256"
+sha256sum -c "inventory/$suite.sha256" >/dev/null
+sha256sum -c inventory/reference.sha256
+sha256sum -c inventory/ipk.sha256
+grep -Fx -f inventory/reference.sha256 inventory/ipk.sha256
+grep -E '^[a-f0-9]{64}  kits/luci-app-proxy-guard_2\.0\.0-5_x86_64\.ipk$' inventory/ipk.sha256
+test "$(wc -l < inventory/ipk.sha256)" -eq 2
+! pgrep -x 'qemu-system-.*|qemu-kvm' >/dev/null || exit 75
+cp inventory/ipk.sha256 "inventory/$stage-ipk.sha256"
+cp "inventory/$suite.sha256" "inventory/$stage-code.sha256"
+d=host/"$stage"
+nohup setsid python3 -Bu "$suite/pair.py" "$mode" "$stage" >"$d.log" 2>&1 </dev/null &
+echo $! >"$d.pid"
+sleep 1
+cat "$d.log"
+kill -0 "$(cat "$d.pid")"

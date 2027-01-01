@@ -1,0 +1,7 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+pids=()
+for fw in "$@"; do python3 -Bu bin/stage.py "$fw" guard probe >logs/stage-$fw-$tag.log 2>&1 & pids+=("$!");done
+ret=0
+for i in "${pids[@]}";do wait "$i" ||ret=1;done
+exit "$ret"

@@ -1,0 +1,12 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+. ${PG_LAB_ROOT}/projects/proxy-guard-lab/arm/bin/env
+name=$1
+test -e "$tmp/$name/serial" 
+bin/read-serial "$name" 'cat /proc/uptime; cd /mnt/pg-evidence || exit 1; tail -4 progress.log; tail -3 driver.log; cat observer.log; tail -4 changes.log; tail -3 passwall-events.log; tail -2 /tmp/log/passwall.log; tail -5 generations.csv; tail -1 socks.jsonl; tail -1 traffic.jsonl; wc -l native.csv; tail -2 peer-web.jsonl'

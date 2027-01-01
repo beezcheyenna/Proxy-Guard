@@ -1,0 +1,18 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v12
+cd "$W"
+rel=$1;[[ "$rel" == 24 || "$rel" == 25 ]]
+for f in g a53 a72 a76;do
+ arch=aarch64_cortex-$f;test "$f" != g || arch=aarch64_generic
+ l=logs/arm-$rel-$arch-v12.log;test ! -f "$l"
+ bash lab/arm-trial "$rel" "$arch" v12 >"$l" 2>&1 || { tail -5 "$l"|cut -c1-106;exit 1; }
+ echo "$(date -u +%T)" "$rel" "$arch" OK
+done
+for kind in active compact reduced;do
+ for f in g a53 a72 a76;do
+  l="logs/arm-$kind-$rel-$f-v12.log";test ! -f "$l"
+  python3 -Bu "bin/arm_$kind.py" "$rel" "$f" fh >"$l" 2>&1 || { tail -5 "$l"|cut -c1-121;exit 1; }
+  echo "$(date -u +%T)" "$rel" "$kind" "$f" OK
+ done
+done

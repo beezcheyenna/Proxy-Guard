@@ -1,0 +1,21 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+. lab/env v14
+test ! -e net-v17-initial; mkdir -m700 net-v17-initial net-v17-initial/san
+cp -a src/package src/tests net-v17-initial/
+cp net-v10/{check_descriptors.py,run-network-tests.sh,unit_stubs.lua} net-v17-initial/
+cp -p net-v10/san/{lua,lua.c,corpus.lua} net-v17-initial/san/
+(
+ cd net-v17-initial
+ sed -i 's/-std=c11/-std=gnu17/g' run-network-tests.sh
+ set -e
+ccflags='-std=gnu17 -Wall -Wextra -Werror -Wformat=2 -O1 -g -fno-omit-frame-pointer'
+gcc $ccflags -fsanitize=address,undefined -no-pie tests/native_events_test.c -o test-events-asan
+ASAN_OPTIONS=abort_on_error=1:detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./test-events-asan
+gcc $ccflags tests/native_events_test.c -o test-events-gcc
+valgrind -q --leak-check=full --error-exitcode=81 ./test-events-gcc
+clang $ccflags tests/native_events_test.c -o test-events-clang
+./test-events-clang
+ bash run-network-tests.sh > network-results.txt 2>&1 || { tail -16 network-results.txt|cut -c1-134;exit 1; }
+ tail -3 network-results.txt
+)

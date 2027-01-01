@@ -1,0 +1,28 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+cd "$W"
+test "$(cat opt/current)" = e4cc29c83e2e2540665eaf17da309ec95ff6c219db3b87b2f3bfea71fb3dde78
+test ! -d opt/out10
+test ! -d build/src-v11
+test ! -d vm/v11
+test ! -d artifacts/v11
+diff -qr src/package opt/events-c/package
+cmp src/tests/native_events_test.c opt/events-c/tests/native_events_test.c
+mkdir -m 700 opt/out10
+mkdir -p opt/out10/{builds,logs}
+cp -a src build/src-v11
+mv builds/C-* opt/out10/builds/
+mv logs/build-*.log opt/out10/logs/
+mv pkg opt/out10/pkg
+mkdir pkg
+export KEEP_CURRENT_DRIVER=1
+bash lab/compile v11 >logs/compile-v11.log 2>&1
+for vrs in 24 25;do
+ cmp "builds/C-$vrs-x86_64/stripped/proxy-guard-core" "opt/events-c/C-$vrs-x86_64/stripped/proxy-guard-core"
+ for arch in aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72 aarch64_cortex-a76; do
+  bash lab/pack "$vrs" "$arch" "pkg/$vrs-$arch" >"logs/pack-$vrs-$arch-v11.log" 2>&1
+ done
+done
+bash lab/load-all v11 >logs/loadall-v11.log 2>&1
+bash lab/artifacts >logs/release-tools-v11.log 2>&1
+echo "v11 ready"

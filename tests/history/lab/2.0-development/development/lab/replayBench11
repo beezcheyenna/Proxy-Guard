@@ -1,0 +1,15 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v11
+python3 -B - <<'PY'
+import time,json,pathlib,os
+o=pathlib.Path(os.environ['out'])
+for _ in range(320):
+ paths=sorted(o.glob('perf-r3/*/quiet/*/manifest.json'))
+ if len(paths)==6 and all(json.loads(p.read_bytes()).get('stopped') for p in paths):break
+ time.sleep(6)
+else:raise RuntimeError('still waiting for quiet round 3')
+PY
+test ! -e logs/triplet-recheck-v11.log
+bash lab/bench-recheck11 v11 >logs/triplet-recheck-v11.log 2>&1
+tail -n3 logs/triplet-recheck-v11.log

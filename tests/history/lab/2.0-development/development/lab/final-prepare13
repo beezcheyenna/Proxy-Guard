@@ -1,0 +1,36 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+cd "$W"
+test ! -e bench-v13
+mkdir bench-v13
+cp -p bench-v11/*.py bench-v13/
+sed -i 's/len(fs)==101/len(fs)==102/' bench-v13/bench.py
+bash lab/compile13 >logs/compile13.log 2>&1 || { tail -n5 logs/compile13.log;exit 1; }
+. lab/env v13
+mkdir -p "$out"/{results,ui,ui-cross,repairsub,unit}
+cp -p artifacts/v11/ui/*.py "$out"/ui/
+for name in ports zports draftmore udrafts delay zdelay wdraftmore zfields2 extra3 fields2 drafts;do
+ test -d "artifacts/v11/ui/$name"
+ cp -a "artifacts/v11/ui/$name" "$out/ui/"
+ diff -qr "artifacts/v11/ui/$name" "$out/ui/$name"
+done
+for f in setup_ui_test ui_test;do
+ PG_SOURCE="$W/src" node "src/tests/$f.js" > "$out/unit/$f.log" 2>&1
+ grep '^PASS' "$out/unit/$f.log"|cut -c1-57
+done
+for arch in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72 aarch64_cortex-a76; do
+ for vrs in 24 25; do
+  diff -qr opt/out12/builds/C-$vrs-$arch/stripped builds/C-$vrs-$arch/stripped
+  if [[ "$arch" = x86_64 ]];then
+   cmp "builds/C-$vrs-$arch/stripped/proxy_guard_observe.so" "opt/proto/ports12-b/C-$vrs-$arch/stripped/proxy_guard_observe.so"
+  fi
+ done
+done
+python3 -B bin/verify_payload13.py >logs/packall-v13-verify_payload.py.log 2>&1
+test ! -e build/pkg-v13
+cp -a pkg build/pkg-v13
+diff -qr pkg build/pkg-v13
+python3 -B bin/assemble.py final-set >logs/assemble-v13a.log 2>&1
+sha256sum "$out"/final-set/SHA256SUMS
+test -f "$out"/final-set/proxy-guard-source-2.0.0-r1.tar.gz
+echo READY

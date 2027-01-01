@@ -49,6 +49,49 @@ function meta_values(match, key, supported) {
     for (let v in values) if (index(supported,v)<0) return false;
     return true;
 }
+// Nothing says "Happy New Year" like PassWall adding an extra jump at midnight.
+// Reload Leak Protection keeps the jump in place and replaces the target.
+// Prove a single stock terminal action. Never follow arbitrary nested jumps.
+function sink_action(name, def, body) {
+    let tag=match(name,/^PSW_SINK_(REDIR|TPROXY4|TPROXY6)_([1-9][0-9]*)$/);
+    if (!tag || length(tag[2])>5 || int(tag[2])>65535 || !def ||
+        'hook' in def || 'policy' in def || 'type' in def || length(body)!=1)
+        die('invalid PassWall proxy target');
+    let terms=body[0].expr;
+    if (length(terms)!=3 || !('counter' in terms[1]) ||
+        length(keys(terms[0]))!=1 || length(keys(terms[1]))!=1 || length(keys(terms[2]))!=1)
+        die('incomplete PassWall proxy target');
+    let m=terms[0].match, action=terms[2], redir=tag[1]=='REDIR';
+    if (!m || m.op!='==' || !meta_values(m,'l4proto',['tcp','udp',6,17]) ||
+        type(m.right)!='object' || length(m.right.set)!=2 ||
+        (index(m.right.set,'tcp')<0 && index(m.right.set,6)<0) ||
+        (index(m.right.set,'udp')<0 && index(m.right.set,17)<0))
+        die('unsupported PassWall proxy protocols');
+    let dest=redir ? action.redirect : action.tproxy;
+    if (!dest || type(dest.port)!='int' || dest.port!=int(tag[2]) ||
+        length(keys(dest))!=(redir?1:2) ||
+        (!redir && dest.family!=(tag[1]=='TPROXY4'?'ip':'ip6')))
+        die('inconsistent PassWall proxy target');
+    return tag[1];
+}
+function check_sink_parent(chain, kind, expr) {
+    let dns=chain=='PSW_DNS', nat=chain=='PSW_NAT', v6=chain=='PSW_MANGLE_V6';
+    if (kind!=(dns || nat?'REDIR':v6?'TPROXY6':'TPROXY4') || chain=='dstnat')
+        die('unexpected PassWall proxy dispatch');
+    let transport=false, marked=false;
+    for (let part in expr) {
+        let m=part.match;
+        if (!m || m.op!='==') continue;
+        let p=m.left.payload, meta=m.left.meta;
+        if (dns) {
+            if (p && p.field=='dport' && (p.protocol=='udp' || p.protocol=='tcp') && m.right==53)
+                transport=true;
+        } else if (v6 ? meta_values(m,'l4proto',['tcp','udp',6,17]) :
+                         v4_transport(m,'tcp') || (!nat && v4_transport(m,'udp'))) transport=true;
+        if (meta && meta.key=='mark' && m.right==0x50005731) marked=true;
+    }
+    if (!transport || (!dns && !nat && !marked)) die('incomplete PassWall proxy selector');
+}
 // Stock REDIRECT dispatch is protocol-specific. The DNS hook runs before TCP
 // enters the NAT chain. Only IPv4 UDP enters the IPv4 mangle chain. Verify the
 // selectors before giving each transport its own independent decision chain.
@@ -76,14 +119,19 @@ function verify_redirect_hooks(rules, dual) {
 export function translate(rows, families, method) {
     if (method!=null && method!='tproxy' && method!='redirect') die('unsupported PassWall transfer method');
     let redirect=method=='redirect';
-    let chains={}, rules={}, sets={}, used={};
+    let chains={}, rules={}, sets={}, used={}, sinks={};
     for (let row in rows) {
         let obj=row.chain || row.rule || row.set;
         if (!obj || obj.family!='inet' || obj.table!='passwall') continue;
-        if (row.chain) chains[obj.name]=obj;
+        if (row.chain) {
+            if (obj.name in chains) die('duplicate PassWall chain');
+            chains[obj.name]=obj;
+        }
         if (row.set) sets[obj.name]=obj;
         if (row.rule) { if (!rules[obj.chain]) rules[obj.chain]=[]; push(rules[obj.chain],obj); }
     }
+    for (let rule in rules.PSW_RULE || [])
+        for (let e in rule.expr || []) if ('drop' in e) die('PassWall reload in progress');
     let hook=chains.mangle_prerouting;
     if (!hook || hook.hook!='prerouting' || hook.type!='filter' || hook.policy!='accept') die('unsupported PassWall ingress');
     let out={}, aliases={}, next=0;
@@ -136,6 +184,13 @@ export function translate(rows, families, method) {
                     // The stock hook selects ICMP here. A forwarded packet that
                     // did match an additional redirect must stay denied.
                     verdict='drop';
+                } else if (e.jump && index(e.jump.target,'PSW_SINK_')==0) {
+                    let name=e.jump.target;
+                    if (!sinks[name]) sinks[name]=sink_action(name,chains[name],rules[name]);
+                    check_sink_parent(chain,sinks[name],expr);
+                    // As with inline proxy actions, never grant a direct fallback.
+                    verdict='drop';
+                    if (f) has_proxy=true;
                 } else if ('return' in e || 'accept' in e) verdict=f?'accept':'return';
                 else if ('drop' in e || 'reject' in e) verdict='drop';
                 else if ((!nat && e.tproxy) || e.redirect || f && !nat && e.jump && e.jump.target=='PSW_RULE') {

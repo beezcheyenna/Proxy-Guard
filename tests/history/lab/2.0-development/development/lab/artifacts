@@ -1,0 +1,7 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+for arch in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72 aarch64_cortex-a76;do
+ echo "$arch"
+ python3 -B src/tools/test_sdk_staging.py --packages "pkg/24-$arch" --native "builds/C-24-$arch/stripped" --arch "$arch"
+ python3 -B src/tools/test_apk_artifacts.py --apks "pkg/25-$arch" --ipks "pkg/24-$arch" --arch "$arch" --native "builds/C-25-$arch/stripped" --apk-tool "$apk" --keys-dir public
+done

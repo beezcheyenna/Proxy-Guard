@@ -1,0 +1,25 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+. ${PG_LAB_ROOT}/projects/proxy-guard-lab/arm/bin/env
+test -f "$art/summary/progress.json"
+python3 -B -u - "$1" "$2" <<'PY'
+import os,time,sys,json
+from pathlib import Path as P
+target=int(sys.argv[1]);limit=time.monotonic()+int(sys.argv[2]);file=P(os.environ['art'])/'summary/progress.json'
+last=None
+while time.monotonic()<limit:
+ r=json.loads(file.read_text());current=next((j for j in r['cases'] if j['id']==r['current']),{})
+ z=(r['state'],r['analyzed'],r['current'],current.get('stage'))
+ if z!=last:
+  last=z
+  print(r['updated_utc'],z,'t',current.get('qemu_elapsed_s'))
+ if r['analyzed']>=target or r['state']!='running' or time.time()-file.stat().st_mtime>90:break
+ time.sleep(5)
+print('End',r['state'],r['completed'],r['analyzed'],r['current'],r['failed'],r['analysis_errors'])
+PY

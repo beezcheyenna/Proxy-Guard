@@ -16,19 +16,21 @@ Proxy Guard 是适用于 OpenWrt、ImmortalWrt 和 iStoreOS 的 LuCI 代理断�
 
 <a id="guide-editions"></a>
 
-## 2.0.1 版本
+## 2.1.0 新变化
 
-opkg 固件使用 IPK（`2.0.1-2`），apk 固件使用 APK（`2.0.1-r2`）。
+支持 PassWall 的[「重载防泄漏」](COMPATIBILITY.zh-CN.md#passwall-reload)。在保护模式下，启用「监视代理客户端服务」并保留默认的「任一服务」后，[受监视的 TUN 接口关闭时也会阻断外网](USER-GUIDE.zh-CN.md#process-exits)。
 
-[GitHub 发行页](https://github.com/beezcheyenna/Proxy-Guard/releases) · [更新日志](CHANGELOG.zh-CN.md) · [升级说明](USAGE.zh-CN.md#upgrade)
+[下载 · IPK `2.1.0-8` · APK `2.1.0-r8`](https://github.com/beezcheyenna/Proxy-Guard/releases) · [更新日志](CHANGELOG.zh-CN.md) · [升级说明](USAGE.zh-CN.md#upgrade)
 
 <a id="guide-setup"></a>
 
-## 安装与首次设置
+## 首次设置
 
-Proxy Guard 默认关闭。在 LuCI 打开「代理连接保护」，勾选「启用 Proxy Guard」。先用「仅监测」核对设备范围和代理连接，再切换到「保护模式」。
+**启用保护前**，请关闭软件和硬件流量卸载，并确认没有生效的 nft flowtable。
 
-启用状态下点击「保存并应用」，自检通过后有 30 秒时间核对联网情况并点击「保留新配置」。超时会自动回退。关闭 Proxy Guard 并应用时无需确认。
+Proxy Guard 默认关闭。启用后，先用「仅监测」核对保护范围和代理连接，再切换到「保护模式」。
+
+自检通过后，请在 30 秒内确认设备能上网并点击「保留新配置」。超时会自动回退。
 
 [检查保护是否生效](GUIDED-SETUP.zh-CN.md#verify)
 
@@ -37,7 +39,7 @@ Proxy Guard 默认关闭。在 LuCI 打开「代理连接保护」，勾选「�
 - **代理保护。** 可在开机时、指定时段或确认代理故障后阻断外网。
 - **连接检测。** 默认使用官方 HTTPS，可切换到第三方 HTTPS，并按需校验出口 IPv4。
 - **状态与恢复。** 查看阻断原因和事件日志。应用新配置前，可以先测试表单中的代理设置。
-- **内网控制 API。** 可查询状态、运行诊断。保护模式下还可发起或撤回限时断网。 [API 使用说明](API.zh-CN.md)
+- **内网控制 API。** 可查询状态、运行诊断。保护模式下还可发起或撤回限时断网。 [API 使用说明](API.zh-CN.md#api-access)
 
 <a href="images/luci-overview.png"><img src="images/luci-overview.png" alt="LuCI 中的 Proxy Guard 概览，显示外网访问状态、基本设置和事件日志" width="640"></a>
 
@@ -48,12 +50,12 @@ Proxy Guard 默认关闭。在 LuCI 打开「代理连接保护」，勾选「�
 
 需要 LuCI 和 firewall4/nftables。保护范围涵盖经过本机的 IPv4 和 IPv6 流量，包括新建和已有的 TCP、UDP 连接。插件无法拦截绕过本机的流量。
 
-[保护模式的环境条件](COMPATIBILITY.zh-CN.md#requirements) · [PassWall 与 PassWall2 的节点切换保护](COMPATIBILITY.zh-CN.md#passwall--passwall2)
+[测试矩阵](TEST-MATRIX.zh-CN.md) · [保护模式的环境条件](COMPATIBILITY.zh-CN.md#requirements) · [PassWall 与 PassWall2 的节点切换保护](COMPATIBILITY.zh-CN.md#passwall--passwall2)
 
 <a id="guide-docs"></a>
 
 ## 使用说明
 
-[用户指南](USER-GUIDE.zh-CN.md) · [源码构建](BUILDING.zh-CN.md) · [隐私说明](PRIVACY.zh-CN.md) · [PGHB 心跳与诊断说明](PGHB.zh-CN.md) · [测试矩阵](TEST-MATRIX.zh-CN.md)
+[用户指南](USER-GUIDE.zh-CN.md) · [源码构建](BUILDING.zh-CN.md) · [隐私说明](PRIVACY.zh-CN.md) · [PGHB 心跳与诊断说明](PGHB.zh-CN.md)
 
 [MIT 许可证](../LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.zh-CN.md) · [免责声明](DISCLAIMER.zh-CN.md) · [参与贡献](CONTRIBUTING.zh-CN.md)

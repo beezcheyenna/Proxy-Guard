@@ -1,0 +1,42 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+set -euo pipefail
+source ${PG_LAB_ROOT}/projects/proxy-guard-lab/bin/env
+exec python3 -B - "$@" <<'PY'
+from pathlib import Path as P
+import sys,os,subprocess as sp,json,time
+o=P(os.environ['out']);vm=P(os.environ['v'])
+m=sorted((o/'soak').glob('ow24-day-*/manifest.json'))[-1]
+rec=json.loads(m.read_text());img=P(rec['evidence_disk'])
+assert img.resolve()==vm/'run'/rec['id']/'evidence.raw'
+def rows(name):
+ f=m.parent/'evidence'/name
+ if f.exists():content=f.read_bytes()
+ else:content=sp.run(['debugfs','-R','cat /'+name,img],capture_output=True,timeout=12).stdout
+ for row in content.splitlines():
+  try:yield json.loads(row.strip(b'\x00'))
+  except (ValueError,UnicodeError):continue
+a=list(rows('actions.jsonl'));recent=list(rows('samples.jsonl'))
+assert recent
+old=None;trans=[];start=recent[0]['wall'];stable=0;bad=0
+for r in recent:
+ good=r.get('ok',-1)
+ k=(r['event'],r.get('enforcement'),good,tuple(int(v.get('healthy',False))for v in (r.get('streams')or{}).values()))
+ if k!=old:
+  trans.append([r['elapsed'],*k]);old=k
+ if k[0]=='steady':
+  stable+=1
+  if good!=4 or k[1]!='allowing':bad+=1
+end=recent[-1]
+print('wall elapsed %.0f  last flushed %.1f  rows %d  steady %d  steady_flags %d'%(time.time()-start,end['elapsed'],len(recent),stable,bad))
+for row in a[-6:]:print('event',row.get('action'),row.get('elapsed'),row.get('returncode'))
+for r in trans[-12:]:print('transition',*r)
+for k,st in end.get('streams',{}).items():
+ base=recent[0]['streams'][k];print(k, 'bytes',st['bytes']-base['bytes'],'delta errors',st['errors']-base['errors'],'reconnects',st['reconnects']-base['reconnects'])
+PY

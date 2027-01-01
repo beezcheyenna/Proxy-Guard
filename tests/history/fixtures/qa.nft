@@ -1,0 +1,8 @@
+# Historical fixture only. The table placeholder deliberately prevents direct use.
+add table inet @ISOLATED_TABLE@
+delete table inet @ISOLATED_TABLE@
+table inet @ISOLATED_TABLE@ {
+ set service_ifaces { type ifname; flags timeout; elements = { "test1" timeout 1m }; }
+ set healthy_ifaces { type ifname; flags timeout; }
+ set heartbeat_ifaces { type ifname; flags timeout; elements = { "test3" timeout 1m }; }
+}

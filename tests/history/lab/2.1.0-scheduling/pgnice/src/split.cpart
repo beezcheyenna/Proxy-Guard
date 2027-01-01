@@ -1,0 +1,38 @@
+#ifndef PG_HISTORY_DISCONNECTED
+#error "Isolated historical fixture required"
+#endif
+static struct nft_api api;
+static struct nft_ctx *readpolicy(void) {
+ struct nft_ctx *ctx=api.create(0);assert(ctx);
+ api.flags(ctx,1U<<4);assert(!api.out(ctx)&&!api.err(ctx));
+ assert(!api.exec(ctx,"list table inet proxy_guard\n"));const char *doc=api.buffer(ctx);assert(doc&&strstr(doc,"service_ifaces"));
+ char *copy=strdup(doc);assert(copy&&strstr(copy,"healthy_ifaces"));free(copy);
+ return ctx;
+}
+static ns fetch1,fetch2,free1,free2;
+static void *worker(void *unused){
+ (void)unused;
+ assert(load_nft(&api));assert(!setenv("TZ","UTC0",1));tzset();
+ api.destroy(readpolicy());
+ permit(PG_HEALTH,&grant,&healthy);
+ for(;;){
+  take(start);if(kind<0)break;
+  struct nft_ctx *held=NULL;
+  fetch1=fetch2=free1=free2=0;
+  if(kind==1||kind==2||kind==3){permit(PG_SERVICE,&renew,&service);other_a=ev.a;other_b=ev.b;}
+  if(kind==4||kind==5||kind==6){permit(PG_HEALTH,&grant,&healthy);other_a=ev.a;other_b=ev.b;}
+  origin=now();give(ready);
+  if(kind==2||kind==3||kind==5||kind==6||kind==7){
+   fetch1=now();held=readpolicy();fetch2=now();
+   if(kind==3||kind==6||kind==7){
+    free1=now();api.destroy(held);free2=now();held=NULL;
+   }
+  }
+  take(finish);
+  if(held){free1=now();api.destroy(held);free2=now();}
+  close_a=free1;close_b=free2;
+  give(done);
+ }
+ return NULL;
+}
+

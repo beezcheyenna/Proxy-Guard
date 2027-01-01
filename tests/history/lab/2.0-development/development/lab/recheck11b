@@ -1,0 +1,7 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v11
+export PG_CAPTURE_UDP=1 PG_LAB_ENDPOINT=sing-box PG_WIRE_TRANSPORT=socks PG_PACE=1 
+export PG_LAB_CAPACITY=track
+python3 -Bu bin/traceflush1_campaign.py custom 1 ipv6Repeat 'ow24 schedule_traffic pwx' 'ow24 schedule_traffic pwx' 'ow24 schedule_traffic pwx' >logs/ipv6Repeat-v11.log 2>&1
+tail -n3 logs/ipv6Repeat-v11.log

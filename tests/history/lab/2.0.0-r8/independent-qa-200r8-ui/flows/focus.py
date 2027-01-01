@@ -1,0 +1,46 @@
+if not __debug__ or __import__('os').environ.get('PG_HISTORY') != 'disconnected':
+    raise SystemExit('Historical source only. Read tests/history/README.rst first.')
+
+from pathlib import Path as P
+p=P('scripts/flows/ui/check.cjs')
+s=p.read_text()
+s=s.replace("await choose('diagnostics_enabled','1');await choose('diagnostics_enabled','0')","""await choose('diagnostics_enabled','1');await choose('diagnostics_enabled','0')
+  await p.locator('#pg-api-advanced summary').click()
+  await visible('diagnostics_interval',true);await visible('diagnostics_ttl',true)
+  await limits('diagnostics_interval',10,3600);await limits('diagnostics_ttl',30,3600)
+  mark('replace.disabled',await p.locator('#pg-api-uuid-replace').isDisabled(),true)
+  await screen('advanced')
+  await p.locator('#pg-api-advanced summary').click()""")
+s=s.replace("await screen('review')","""await screen('review')
+ mark('wizard.review',await p.locator('.pg-setup-review').allInnerTexts())""")
+s=s.replace("await screen('scope');await forward()", """if(scene==='ui-all'){
+  await p.locator('#pg-setup-sources6').fill('fd77:88:1::/64')
+  mark('ipv6.recheck',await p.locator('#pg-setup-ipv6-confirm').isChecked(),false)
+  await forward();mark('ipv6.stopped',await p.locator('#pg-setup-ipv6-confirm').isVisible(),true)
+  await screen('ipv6-required')
+  await p.locator('#pg-setup-sources6').fill('fd77:88::/64')
+  await p.locator('#pg-setup-ipv6-confirm').check()
+ }
+ await screen('scope');await forward()""")
+s=s.replace("if(i===3)await button('Cancel').click()", """if(i===3){
+    await button('Cancel').click();await sleep(400)
+    await button(k).click();await button('Continue').click()
+    await p.locator('#pg-setup-if-br-lan').waitFor()
+    await screen('defaults-preview');await later()
+    await button('Run setup wizard').click();await p.locator('#pg-setup-if-br-lan').waitFor()
+    await screen('reopen-wizard');await later()
+   }""")
+s=s.replace("const text=await state.innerText()", """const text=await state.innerText()
+  await p.screenshot({path:'viewport-'+name+'.png'})""")
+s=s.replace("mark('test.document',JSON.parse(body).format,'proxy-guard-diagnostic-v1')","mark('test.document',JSON.parse(body).format,'proxy-guard-diagnostic-v1');mark('test.version',JSON.parse(body).version,'2.0.0')")
+s=s.replace("await screen('trial');await p.screenshot({path:'trial-view.png'})", """await screen('trial');await p.screenshot({path:'trial-view.png'})
+ mark('pair',await p.locator('.modal button').evaluateAll(els=>els.map(el=>{
+  const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,h=(a,b)=>el.contains(document.elementFromPoint(a,b)),c=getComputedStyle(el)
+  return {text:el.innerText,box:[r.x,r.y,r.width,r.height],width:[el.clientWidth,el.scrollWidth],height:[el.clientHeight,el.scrollHeight],line:c.lineHeight,disabled:el.disabled,hits:[h(x,y),h(r.left+2,y),h(r.right-2,y),h(x,r.top+2),h(x,r.bottom-2)]}
+ })))""")
+s=s.replace("await tab('general')\n const access=await p.locator('#pg-access-state').innerText()", """await tab('general')
+ await p.setViewportSize({width:390,height:844});await sleep(500)
+ const access=await p.locator('#pg-access-state').innerText()""")
+s=s.replace("mark('test.unmodified',await field('socks_port').inputValue(),original);", "mark('test.unmodified',await field('socks_port').inputValue(),original);await p.setViewportSize({width:1366,height:820});")
+s=s.replace("allowe"+"d=['enabled'", "allowed=['package_release','active_enabled','connectivity_ok','enabled'")
+p.write_text(s)

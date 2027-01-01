@@ -1,0 +1,16 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+. lab/env v13
+export PG_EVENT_CODE=e12
+mkdir -p "$out/monitor-memory"
+for fw in ow24 ow25;do
+ cmp "$W/opt/events-e12/C-${fw:2}-x86_64/stripped/proxy-guard-core" "$W/builds/C-${fw:2}-x86_64/stripped/proxy-guard-core"
+ for t in b c d;do
+  test="mon_event"
+  if [[ "$t" == b ]];then test=monitor_memory; fi
+  l="logs/monitor-only-$fw-$t-v13.log";test ! -e "$l"
+  python3 -Bu "bin/$test.py" "$fw" "$t" >"$l" 2>&1 ||{ tail -n5 "$l"|cut -c1-122;exit 1; }
+  echo $(date -u +%T) "$fw" "$t" OK
+ done
+done
+python3 -B bin/monitor_proof13.py

@@ -1,0 +1,39 @@
+if not __debug__ or __import__('os').environ.get('PG_HISTORY') != 'disconnected':
+    raise SystemExit('Historical source only. Read tests/history/README.rst first.')
+
+from pathlib import Path as P
+import os,json,hashlib,csv,collections
+w=P(os.environ['W']);o=P(os.environ['out']);dest=o/'results'
+assert w==P.cwd() and o==w/'artifacts/v11'
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def walk(p):
+ a={}
+ for item in p.rglob('*'):
+  assert not item.is_symlink()
+  if not item.is_file():continue
+  k=str(item.relative_to(p))
+  a[k]=sha(item)
+ return a,hashlib.sha256("".join(k+v for k,v in sorted(a.items())).encode()).hexdigest()
+a,base=walk(w/'baseline/src');b,dev=walk(w/'src')
+bv=json.loads((dest/'build-validation.json').read_text())
+assert base==bv['repaired_tree_sha256'] and dev==bv['source']['source_digest'] and sha(w/'baseline/1x-repaired.tar.gz')==bv['baseline_archive_sha256']
+delta=[]
+for k in sorted(set(a)|set(b)):
+ if a.get(k)==b.get(k):continue
+ assert not k.startswith(('package/root/www/','package/root/usr/lib/lua/luci/i18n/','package/root/usr/share/proxy-guard/','docs/','.github/','LICENSE')) and not k.endswith(('.lmo','.md','.po','.pot'))
+ delta.append(dict(path=k,change='removed'if k not in b else 'added'if k not in a else 'modified',repaired_sha256=a.get(k),v2_sha256=b.get(k)))
+with (dest/'source-changes.csv').open('w',encoding='utf-8-sig',newline='')as f:
+ t=csv.DictWriter(f,list(delta[0]));t.writeheader();t.writerows(delta)
+print('independent file hashes',len(a),len(b),collections.Counter(r['change']for r in delta))
+
+a,base=walk(w/'opt/src-v7');b,dev=walk(w/'src')
+bv=json.loads((dest/'build-validation.json').read_text())
+assert base=='1a7bfb22328899391d7a2825b72d6113eaff2c10bd4b56ccd2630a1ee6dda4ec' and dev==bv['source']['source_digest'] and sha(w/'baseline/1x-repaired.tar.gz')==bv['baseline_archive_sha256']
+delta=[]
+for k in sorted(set(a)|set(b)):
+ if a.get(k)==b.get(k):continue
+ assert not k.startswith(('package/root/www/','package/root/usr/lib/lua/luci/i18n/','package/root/usr/share/proxy-guard/','docs/','.github/','LICENSE')) and not k.endswith(('.lmo','.md','.po','.pot'))
+ delta.append(dict(path=k,change='removed'if k not in b else 'added'if k not in a else 'modified',previous_v2_sha256=a.get(k),v2_sha256=b.get(k)))
+with (dest/'optimization-changes.csv').open('w',encoding='utf-8-sig',newline='')as f:
+ t=csv.DictWriter(f,list(delta[0]));t.writeheader();t.writerows(delta)
+print('independent file hashes',len(a),len(b),collections.Counter(r['change']for r in delta))

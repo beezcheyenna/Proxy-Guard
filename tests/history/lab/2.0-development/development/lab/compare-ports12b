@@ -1,0 +1,9 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env "$1"
+mkdir -p "$out"/sockets-ab
+shift
+for fw in "$@";do 
+ log="logs/ports-$fw-$tag-$LABEL.log";test ! -e "$log"
+ if python3 -Bu bin/socketsAB12B.py "$fw" setup > "$log" 2>&1;then tail -n3 "$log";else tail -n18 "$log"|head -n6|cut -c1-130;exit 1;fi
+done

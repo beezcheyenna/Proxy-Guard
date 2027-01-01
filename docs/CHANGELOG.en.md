@@ -4,6 +4,52 @@
 
 [Home](../README.md) · [User guide](USER-GUIDE.md)
 
+<a id="210"></a>
+<a id="202"></a>
+<a id="r23"></a>
+
+## 2.1.0 (changes since 2.0.1)
+
+### r8
+
+#### PassWall and recovery
+
+- Fixed a problem that could leave devices offline after a PassWall restart or policy change. Proxy Guard now recognizes both [Reload Leak Protection](COMPATIBILITY.md#passwall-reload) and older forwarding rules.
+- When the firewall reloads, traffic that needs PassWall or PassWall2 stays blocked until the active rules and proxy connection pass verification. Proxy Guard can send the next PGHB heartbeat as soon as the rules are ready to restore access sooner.
+
+#### Process and TUN monitoring
+
+- With **Monitor proxy client services** enabled in protection mode, the [selected trigger](USER-GUIDE.md#process-exits) now responds sooner to a core exit, even during a firewall check. Concurrent firewall updates by other programs can still delay blocking.
+- Even when the proxy core stays up, both trigger settings block Internet access if the client’s supervisor exits. **Any service** also blocks access if a monitored TUN interface goes down or disappears.
+- Service monitoring stays active when an access permit renews. A failure detected during renewal still triggers protection.
+- Proxy Guard keeps monitoring a running PassWall core when an update replaces its executable on disk.
+
+#### Client checks and local API
+
+- Proxy Guard verifies the running executable and process owner. On older PassWall setups, an unrelated DNS listener can no longer make the service appear ready.
+- Authenticated SOCKS checks verify the local connection before sending credentials.
+- OpenClash automatic detection stops if the active configuration exceeds 8 MiB or listener data is malformed. [Detection requirements](COMPATIBILITY.md#client-identity)
+- [`GET /status`](API.md#api-access) now checks the source too. Use HTTPS and the API UUID from router loopback or a client the router can reach directly through the `lan` firewall zone.
+
+#### Connection checks
+
+- Updated the bundled OpenSSL library to 4.1.1.
+- Official PGHB checks still require TLS 1.3. The client now uses OpenSSL’s default key exchange groups and no longer requires `X25519MLKEM768`.
+- Official and third-party HTTPS checks and exit IP lookups prefer ECH and HTTP/2. ECH lookups and retries share the original timeout.
+- [Detailed PGHB diagnostics](PGHB.md#pghb-kex) now include `X-PGHB-KEX` when available. It shows the key exchange group negotiated with Cloudflare.
+- Fixed a case where a late UDP reply could hide a SOCKS5 refusal or an incomplete reply on the control connection.
+
+#### LuCI
+
+- The overview, setup wizard and event log fit narrow screens better in Argon and Bootstrap. Long labels and buttons wrap without obscuring controls.
+- In the setup wizard, add or remove individual addresses, networks and ports, or paste several at once.
+- **Review settings** now shows whether the local control API will be enabled after you apply the settings.
+- LuCI shows a message as soon as you start restoring the previous settings. The copy button is disabled when the API UUID is empty.
+
+#### Installation and upgrades
+
+- Fixed a misleading `Not found` message when an upgrade, forced reinstall or uninstall tried to remove an already unregistered service.
+
 ## 2.0.1
 
 ### r2

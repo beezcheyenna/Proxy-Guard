@@ -1,0 +1,23 @@
+#!/bin/sh
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+if [ -f /.pg-arm-lab ] && [ -b /dev/vdb ] && [ -b /dev/vdc ] && [ ! -e /sys/class/net/eth0 ]; then
+ (
+    exec >/dev/ttyAMA0 2>&1
+    mkdir -p /mnt/pg-media /mnt/pg-evidence
+    if mount -t ext4 -o ro /dev/vdb /mnt/pg-media && mount -t ext4 /dev/vdc /mnt/pg-evidence && [ -f /mnt/pg-media/case ]; then
+       touch /mnt/pg-evidence/opened
+       sh /mnt/pg-media/test.sh >>/mnt/pg-evidence/driver.log 2>&1
+       rc=$?
+       touch /mnt/pg-evidence/stopped
+       echo "ARM_CASE EXIT rc=$rc"
+       tail -12 /mnt/pg-evidence/driver.log
+       sync
+       sleep 3
+    else
+       echo "ARM_CASE MEDIA ERROR"
+    fi
+    sync
+    poweroff
+ ) </dev/null &
+fi
+exit 0

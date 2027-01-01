@@ -40,6 +40,17 @@ Under **Scheduled Internet blocking**, select **Enable scheduled Internet blocki
 
 Service and log monitoring can trigger recovery checks when the client restarts. The watchdog monitors Proxy Guard itself.
 
+<a id="process-exits"></a>
+
+In **Protect Internet access** mode, enable **Monitor proxy client services** and choose when a service stop or restart should block Internet access.
+
+- **Any service** (default) triggers if any monitored service stops or restarts.
+- **All configured services** triggers if all required services are down or the same check detects that all of them have restarted.
+
+With **Any service**, a monitored TUN interface going down or being removed can block access even if the proxy core is still running. With either trigger, Proxy Guard can block access if the client’s supervisor exits.
+
+Proxy Guard can act as soon as it detects that a monitored process is exiting or has a pending `SIGKILL`. These signals can revoke access, but restoring it requires fresh checks. Independent connectivity checks and client log events can also trigger a block.
+
 <a id="ports"></a>
 
 ## Port settings
@@ -77,7 +88,9 @@ To share a report, choose **View sanitized diagnostic report** and review it bef
 | Verify proxy exit IPv4 | Off by default. **Exit IPv4 lookup method** defaults to official PGHB even with third-party HTTPS checks. A third-party lookup uses its backup only when the primary times out. |
 | Official endpoint for API diagnostics | The API defaults to **Standard heartbeat** (`/`). Choose **Detailed diagnostics** for `/f`. Manual diagnostics in LuCI always use `/f`. |
 
-If you use PGHB, **test the official heartbeat through the selected proxy in Monitor only mode before switching to protection mode**. It requires TLS 1.3 with `X25519MLKEM768`, even when you use PGHB only to verify the exit IPv4. A failed negotiation during monitoring counts as a failed check. In protection mode, reaching the failure threshold can block Internet access.
+Before you first enable protection with PGHB, test the proxy in **Monitor only**. PGHB requires TLS 1.3 even if you use it only for exit IPv4 checks. Repeated failures can block access.
+
+HTTPS checks and exit IP lookups prefer ECH and HTTP/2. Third-party services can also use TLS 1.2. [Connection details](PGHB.md) · [DNS queries](PRIVACY.md#ech)
 
 <a id="https-targets"></a>
 
@@ -122,9 +135,15 @@ Changing only the check interval updates the running monitor. Existing access pe
 
 ### Timeouts and exit IPv4 checks
 
-The default third-party targets are gstatic and Ubuntu. If an official HTTPS request times out while an access permit is valid, the router can retry once through the same SOCKS proxy. Two timeouts in that round count as one failure. The retry does not extend the permit.
+If an official HTTPS request times out while an access permit is valid, the router can retry once through the same SOCKS proxy. Two timeouts in that round count as one failure. The retry does not extend the permit.
 
-When both third-party text-IP lookups time out, the lookup alone does not trigger blocking if connectivity checks pass and no IP mismatch remains unresolved. The default primary `https://api.ipify.org/` falls back to `https://4.ident.me/` on timeout. If a custom primary has no backup, a timeout counts as verification unavailable and follows the configured mode and failure threshold. A previously observed mismatch still needs a matching IPv4 to recover.
+| Third-party exit IPv4 lookup | Effect in protection mode |
+| --- | --- |
+| The primary service times out | Try the backup if configured. The defaults are `https://api.ipify.org/` and then `https://4.ident.me/`. |
+| Both lookups time out but connectivity checks pass | The current permit stays valid until it expires. A timeout cannot renew it or lift an existing block. |
+| The permit expires | Access is blocked until the required checks pass again. |
+| The exit IPv4 differs from the expected address | Access is blocked immediately. Recovery requires a matching IPv4 address and all other blocks to clear. |
+| A custom primary times out with no backup configured | The result is unverified. The configured failure threshold applies. |
 
 </details>
 

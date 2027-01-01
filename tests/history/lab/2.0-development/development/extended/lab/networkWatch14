@@ -1,0 +1,19 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v14
+test ! -d "$out/connect-observations"
+test -z "$(ps -e -o comm=|grep '^qemu-system-'||:)"
+mkdir "$out/connect-observations"
+export PG_LAB_ENDPOINT=sing-box PG_CAPTURE_UDP=1 PG_WIRE_TRANSPORT=socks PG_PACE=1
+rc=0
+for s in ow24-track ow24-control ow25-control ow25-track;do
+ fw=${s%-*};export PG_LAB_CAPACITY=${s#*-}
+ l="logs/tcp-counters-$s-v14.log";test ! -e "$l"
+ echo $(date -u +%T) start "$s"
+ if python3 -Bu bin/performanceWatch14.py "$fw" schedule_traffic pwx >"$l" 2>&1;then
+  echo $(date -u +%T) OK "$s"
+ else
+  echo $(date -u +%T) REVIEW "$s";tail -n7 "$l"|cut -c1-94;rc=1
+ fi
+done
+exit "$rc"

@@ -1,0 +1,31 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+cd "$W"
+ver=$1; arch=$2; x=armsr
+case "$arch" in
+ x86_64) target=x86-64; x=x86; flags="-march=x86-64 -mtune=generic";;
+ aarch64_generic) target=rockchip-armv8; flags="-march=armv8-a";;
+ aarch64_cortex-a53) target=mediatek-filogic; flags="-mcpu=cortex-a53";;
+ aarch64_cortex-a72) target=bcm27xx-bcm2711; flags="-mcpu=cortex-a72";;
+ aarch64_cortex-a76) target=bcm27xx-bcm2712; flags="-mcpu=cortex-a76";;
+ *) exit 2;;
+esac
+sdk=$W/builds/$ver-$target
+if [ -d "$sdk/staging_dir" ];then sdk=$sdk/staging_dir;fi
+export STAGING_DIR=$sdk
+cc=$(echo "$sdk"/toolchain-*/bin/*-openwrt-linux-musl-gcc)
+root="$W/builds/root-$ver-$x"
+d="$W/builds/C-$ver-$arch"
+mkdir -p "$d"
+cp -p "$W"/src/package/src/* "$d"
+cd "$d"
+export CPPFLAGS="-I$W/builds/uc$ver/include -I$W/builds/include"
+export CFLAGS="$flags -Werror -Wno-unused-parameter -Wno-missing-field-initializers -Os -fstack-protector-strong -D_FORTIFY_SOURCE=2 -ffile-prefix-map=$W=/build"
+export LDFLAGS="-L$W/builds/link-$ver-$x -Wl,-z,defs"
+make -j6 CC="$cc" >build.log 2>&1 || { tail -80 build.log; exit 1; }
+mkdir -p stripped
+for out in proxy-guard-core proxy_guard_native.so proxy_guard_observe.so;do
+ "${cc%gcc}strip" --strip-unneeded -o stripped/$out "$out"
+ echo "$arch $ver $out $(stat -c %s stripped/$out) $(readelf -d stripped/$out|grep NEEDED|cut -d'[' -f2|tr -d ']'|xargs)"
+done

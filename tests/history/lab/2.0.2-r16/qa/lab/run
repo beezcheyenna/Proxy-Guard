@@ -1,0 +1,13 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu;umask 077;export CAP7=8 PGLABVER=2.0.2-r16
+export PKGSHA=$(cut -d' ' -f1 candidate/SHA256SUMS)
+(cd candidate;sha256sum -c SHA256SUMS)
+spawn_lane(){
+ local suite=$1 fw=$2
+ python3 -B vm/life/audit.py "$fw" "$suite" >"logs/$suite-$fw-$$.log" 2>&1 || { tail -15 "logs/$suite-$fw-$$.log";return 1; }
+ tail -1 "logs/$suite-$fw-$$.log"
+}
+suites=$1;shift
+for fw in "$@";do (for suite in $suites;do spawn_lane "$suite" "$fw";done)& done
+wait

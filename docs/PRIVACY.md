@@ -12,6 +12,7 @@
 | `https://hb.pghb.app/f` | LuCI uses this address for **Run official HTTPS diagnostics**, even with third-party checks. The API uses it only when **Detailed diagnostics** is selected. |
 | `https://www.gstatic.com/generate_204` · `https://connectivity-check.ubuntu.com/` | Default targets if you select third-party HTTPS. You can replace them. |
 | `https://api.ipify.org/` · `https://4.ident.me/` | Default pair for third-party exit IPv4 lookup. The second is used only if the first times out. |
+| <a id="ech"></a>`https://cloudflare-dns.com/dns-query` | To obtain ECH settings, Proxy Guard may query the destination’s HTTPS record through the same SOCKS proxy. Cloudflare DNS sees the proxy exit IP and the queried domain, including custom sites and any backup IP service used. |
 
 The destination can see the proxy’s exit address, request time and path.
 

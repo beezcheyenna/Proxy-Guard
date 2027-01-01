@@ -126,14 +126,25 @@
     },
     {
       "name": "OpenSSL-LICENSE.txt",
-      "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
-      "archive_member": "openssl-3.5.10/LICENSE.txt",
-      "archive_sha256": "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03",
-      "checked_on": "2026-12-26",
+      "url": "https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz",
+      "archive_member": "openssl-4.1.1/LICENSE.txt",
+      "archive_sha256": "cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62",
+      "checked_on": "2026-12-31",
       "bytes": 10175,
       "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
       "ok": true,
       "path": "LICENSES/UPSTREAM/OpenSSL-LICENSE.txt"
+    },
+    {
+      "name": "nghttp2-COPYING.txt",
+      "url": "https://github.com/nghttp2/nghttp2/releases/download/v1.72.0/nghttp2-1.72.0.tar.xz",
+      "archive_member": "nghttp2-1.72.0/COPYING",
+      "archive_sha256": "19c0d906518f5bdd83d15a682380c5feada51af719ba80060d0d8b770ee7ef6e",
+      "checked_on": "2026-12-31",
+      "bytes": 1156,
+      "sha256": "6b94f3abc1aabd0c72a7c7d92a77f79dda7c8a0cb3df839a97890b4116a2de2a",
+      "ok": true,
+      "path": "LICENSES/UPSTREAM/nghttp2-COPYING.txt"
     }
   ]
 }

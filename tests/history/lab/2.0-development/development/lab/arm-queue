@@ -1,0 +1,9 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+a=()
+for rel in 24 25;do (
+ for arch in aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72 aarch64_cortex-a76;do
+  l=logs/arm-$rel-$arch-$tag.log; bash lab/arm-trial "$rel" "$arch" "$tag" >"$l" 2>&1 || { tail -n10 "$l";exit 1; };tail -n1 "$l"
+ done
+) & a+=($!);done
+ec=0;for j in "${a[@]}";do wait "$j" || ec=1;done;exit "$ec"

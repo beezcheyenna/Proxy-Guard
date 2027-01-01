@@ -8,32 +8,53 @@
 | --- | --- |
 | Official PGHB `https://hb.pghb.app/` | Lightweight connectivity check through the local SOCKS proxy. Optional exit IPv4 verification can use the same response. Default API endpoint (**Standard heartbeat**). |
 | Official PGHB `https://hb.pghb.app/f` | In LuCI, click **Test proxy settings in this form**, then **Run official HTTPS diagnostics**. Diagnostics use the applied proxy settings even if routine checks use third-party sites. To use `/f` for API requests, select **Detailed diagnostics** under **Official endpoint for API diagnostics**. |
-| Router `/cgi-bin/proxy-guard-api/*` | Authenticated LAN control. Read status, run diagnostics or request and cancel a timed block. Use the router’s HTTPS address and its API UUID. [Local API requests and responses](API.md) |
+| Router `/cgi-bin/proxy-guard-api/*` | Local API on the router. Send the API UUID over HTTPS from loopback or a directly reachable `lan` client. [Access requirements](API.md#api-access) |
 
 [Test proxy settings in this form](USER-GUIDE.md#test-current-proxy) checks HTTPS through SOCKS using the form values, including unsaved edits. It also verifies the exit IPv4 address if enabled. It skips UDP and leaves protection unchanged. A successful PGHB request confirms only that this request passed through SOCKS. Check the overview for the device’s current access status.
 
 <a id="validation-in-proxy-guard-10"></a>
 <a id="validation-in-proxy-guard-200"></a>
+<a id="validation-in-proxy-guard-201"></a>
 
-## Validation in Proxy Guard 2.0.1
+<a id="validation-in-proxy-guard-202"></a>
+<a id="validation"></a>
 
-For official PGHB requests through the local SOCKS proxy, the built-in client requires TLS 1.3 with the hybrid post-quantum key exchange group `X25519MLKEM768`. This applies to the heartbeat at `/`, exit IPv4 checks that use its response and detailed diagnostics at `/f`. If negotiation fails, the request fails. The client cannot fall back to another group or TLS version.
+## Validation in Proxy Guard 2.1.0
 
-`X-PGHB-TLS` reports the service’s view of the connection. The client enforces the TLS requirements during the handshake, even if this header is missing.
+Proxy Guard requires **TLS 1.3** for the official heartbeat (`/`), exit IPv4 verification using that heartbeat and detailed diagnostics (`/f`). The bundled OpenSSL 4.1.1 prefers `X25519MLKEM768` but accepts other mutually supported groups. Third-party HTTPS checks and exit IP lookups support TLS 1.2 or later.
 
-The requirement covers key exchange for these requests only. Certificate verification remains unchanged. The rule does not apply to the proxy transport, forwarded device traffic or incoming requests to the router’s API. Third-party HTTPS checks and third-party exit IP lookups still accept TLS 1.2 or later.
+These TLS settings apply only to checks made by Proxy Guard. They do not change the proxy’s own transport, forwarded traffic or incoming connections to the router API.
+
+### ECH and HTTP/2
+
+Proxy Guard prefers Encrypted Client Hello (ECH) for these requests. It negotiates HTTP/2 or HTTP/1.1 independently of ECH. The client can fetch the destination’s HTTPS record from `cloudflare-dns.com` via the same SOCKS5h proxy. The lookup contains no diagnostic nonce. The proxy still resolves the destination and knows its name. [What Cloudflare DNS can see](PRIVACY.md#ech)
+
+ECH requires TLS 1.3 and a usable server configuration. Without one, or after an authenticated ECH rejection, the client can connect without ECH. The real server name (SNI) is then visible in the TLS handshake beyond the proxy exit. If the server supplies a verified replacement configuration, the client tries it once first. The lookup and all attempts share one timeout. A certificate error, timeout or HTTP error at the destination never triggers a retry without ECH.
+
+<a id="pghb-kex"></a>
+
+### Reading the diagnostic headers
+
+`X-PGHB-TLS` shows the TLS version. PGHB checks still require TLS 1.3 if the header is absent. In `/f`, `X-PGHB-KEX` shows the key exchange group negotiated with Cloudflare. `X25519MLKEM768` is a hybrid post-quantum group. `X25519` and `P-256` are classical groups. The header is optional and does not indicate whether ECH succeeded.
+
+### Response checks
 
 - PGHB must return HTTP `200` and the exact body `ネットは広大だわ`. It is 24 bytes of UTF-8, with no newline or BOM.
-- For `/f`, Proxy Guard sends a fresh `X-PGHB-Nonce` and requires an identical echo for the diagnostic to pass. It sends its own diagnostic nonce. The router API UUID is used only on the router’s HTTPS API.
+- For `/f`, Proxy Guard generates a new `X-PGHB-Nonce` and requires the response to echo it exactly. The API UUID goes only to the router.
 - The parser treats header names case-insensitively. Repeated `X-PGHB-IP` or `X-PGHB-Nonce` in a header block invalidate the response. Other repeated diagnostic headers are returned as separate records, and ambiguous optional summary fields are omitted.
 - Proxy Guard reads up to **32 KiB (32,768 bytes)** of HTTP response headers. When capturing diagnostic headers, the serialized JSON header array must also fit within **32 KiB**. Both limits apply to the whole block or array, including its formatting.
 - When exit IPv4 verification uses PGHB, `X-PGHB-IP` must supply the expected IPv4. Optional fields such as country, ASN and browser headers are diagnostic data. Missing optional fields do not count as a connection failure.
 
 Diagnostic `X-PGHB-*` values are returned as strings in response order. Values outside UTF-8 carry `"encoding":"base64"`. Additional well-formed `X-PGHB-*` fields can appear in diagnostics without a plugin update.
 
-## Detailed response fields
+## Reading a diagnostic response
 
-[Connection, routing and TLS](#pghb-connection) · [Request information and echoes](#pghb-request) · [Response information and constants](#pghb-response)
+| What to check | Response headers |
+| --- | --- |
+| Exit IP, country and network | `X-PGHB-IP` · `X-PGHB-Country` · `X-PGHB-ASN` |
+| TLS version and key exchange group | `X-PGHB-TLS` · `X-PGHB-KEX` |
+| HTTP version and request ID | `X-PGHB-HTTP` · `X-PGHB-Ray` |
+| Round-trip time to Cloudflare | `X-PGHB-TCP-RTT` · `X-PGHB-QUIC-RTT` |
 
 Treat diagnostic output as sensitive when sharing it. It may include addresses, approximate location, TLS identifiers and fields echoed from the request, such as cookies, authorization or URL queries. [Privacy](PRIVACY.md)
 
@@ -41,11 +62,18 @@ The lightweight `/` response uses the basic IP, country, ASN, TLS and Ray fields
 
 TCP and QUIC RTT describe the connection to Cloudflare, while `milliseconds` in the router API describes the probe from the router. Combine `Timestamp` (seconds) and `Received-MS` (milliseconds within that second) for Cloudflare’s request time. `Edge-IP` belongs to Cloudflare and `IP` is the observed source address.
 
-The `/f` configuration inventory lists **102 headers**. A response can contain fewer. Cloudflare can remove a header when its dynamic value is empty or undefined. Some numeric metrics yield `0` when unavailable. [Cloudflare response header rules](https://developers.cloudflare.com/rules/transform/response-header-modification/#important-remarks) · [Field reference](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/)
+<a id="detailed-response-fields"></a>
+## All `/f` response headers
 
+The `/f` configuration inventory lists **103 headers**. A response can contain fewer. Cloudflare can remove a header when its dynamic value is empty or undefined. Some numeric metrics yield `0` when unavailable. [Cloudflare response header rules](https://developers.cloudflare.com/rules/transform/response-header-modification/#important-remarks) · [Field reference](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/)
+
+[Connection, routing and TLS](#pghb-connection) · [Request information and echoes](#pghb-request) · [Response information and constants](#pghb-response)
+
+<a id="connection-routing-and-tls"></a>
 <a id="pghb-connection"></a>
 
-### Connection, routing and TLS
+<details>
+<summary>Connection, routing and TLS</summary>
 
 | Header | Cloudflare expression or literal | Unit | Missing or unavailable | Used in validation |
 | --- | --- | --- | --- | --- |
@@ -75,6 +103,7 @@ The `/f` configuration inventory lists **102 headers**. A response can contain f
 | `X-PGHB-Ray` | `cf.ray_id` | — | Usually present | No |
 | `X-PGHB-Zone` | `cf.zone.name` | — | Edge data unavailable | No |
 | `X-PGHB-TLS` | `cf.tls_version` | — | TLS handshake data unavailable | No |
+| `X-PGHB-KEX` | `set_expression` · [`cf.tls_client_key_exchange_group`](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/cf.tls_client_key_exchange_group/) | — | `UNK` for an unknown group, `NONE` if no named group was negotiated. The header may be absent if TLS metadata is unavailable. | No |
 | `X-PGHB-Cipher` | `cf.tls_cipher` | — | TLS handshake data unavailable | No |
 | `X-PGHB-TLS-Hello` | `to_string(cf.tls_client_hello_length)` | bytes | TLS handshake data unavailable | No |
 | `X-PGHB-Ciphers-SHA1` | `cf.tls_client_ciphers_sha1` | — | TLS handshake data unavailable | No |
@@ -84,9 +113,13 @@ The `/f` configuration inventory lists **102 headers**. A response can contain f
 | `X-PGHB-MTLS-Presented` | `to_string(cf.tls_client_auth.cert_presented)` | — | No applicable mTLS → normally `false` | No |
 | `X-PGHB-MTLS-Verified` | `to_string(cf.tls_client_auth.cert_verified)` | — | No applicable mTLS → normally `false` | No |
 
+</details>
+
+<a id="request-information-and-echoes"></a>
 <a id="pghb-request"></a>
 
-### Request information and echoes
+<details>
+<summary>Request information and echoes</summary>
 
 | Header | Cloudflare expression or literal | Unit | Missing or unavailable | Used in validation |
 | --- | --- | --- | --- | --- |
@@ -143,9 +176,13 @@ The `/f` configuration inventory lists **102 headers**. A response can contain f
 | `X-PGHB-Request-Content-Type` | `http.request.headers["content-type"][0]` | — | Input header or value absent | No |
 | `X-PGHB-Request-Priority` | `http.request.headers["priority"][0]` | — | Input header or value absent | No |
 
+</details>
+
+<a id="response-information-and-constants"></a>
 <a id="pghb-response"></a>
 
-### Response information and constants
+<details>
+<summary>Response information and constants</summary>
 
 | Header | Cloudflare expression or literal | Unit | Missing or unavailable | Used in validation |
 | --- | --- | --- | --- | --- |
@@ -167,5 +204,7 @@ The `/f` configuration inventory lists **102 headers**. A response can contain f
 | `X-PGHB-Service` | `PGHB` | — | Static on `/f` | No |
 
 The actual HTTP status is checked independently of the diagnostic `X-PGHB-Response-Code` string.
+
+</details>
 
 [User guide](USER-GUIDE.md) · [Local API](API.md) · [Response parser](../package/root/usr/lib/proxy-guard/public-heartbeat.lua#L45-L95)

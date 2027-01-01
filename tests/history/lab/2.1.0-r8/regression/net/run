@@ -1,0 +1,11 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+test "$(cat logs/hostverify.rc)" = 0
+label=$1; rev=$2; suite=$3; num=$4; mode=$5; offs=$6
+export CMPREV="$rev" TRIAL7="$label" PGLABVER=2.1.0-r8
+test ! -e "net/logs/$label.log"
+rc=0
+python3 -Bu vm/$suite/route.py ow24 p2s candidate tproxy "$num" 6 "$mode" 0 "$offs" >"net/logs/$label.log" 2>&1 ||rc=$?
+echo "$rc">"net/logs/$label.rc"
+echo "$(date -u +%FT%T)" "$label" "$rc"
+exit "$rc"

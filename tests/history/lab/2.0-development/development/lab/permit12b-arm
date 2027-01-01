@@ -1,0 +1,19 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+cd "$W";. lab/env v12
+rc=0
+for spec in "$@";do
+ rel=${spec%%-*}
+ f=${spec#*-}
+ if [ "$f" = g ]; then export ARMCPU=cortex-a53; arch=aarch64_generic;else export ARMCPU=cortex-$f;arch=aarch64_cortex-$f; fi
+ id="v12b$f";log="logs/verify12b-$spec.log"
+ test ! -e "$log"
+ bash lab/arm-trial-media "$rel" "$id" "$arch" >"$log" 2>&1
+ cmp "build/arm-$rel-$id/native_permit.sh" src/tests/native_permit.sh
+ if python3 -Bu bin/armboot12b.py "$rel" "$id" >>"$log" 2>&1;then
+  echo "$(date -u +%T)" "$spec" PASS
+ else
+  echo "$(date -u +%T)" "$spec" REVIEW;tail -n7 "$log"|cut -c1-116;rc=1
+ fi
+done
+exit "$rc"

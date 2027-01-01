@@ -1,0 +1,33 @@
+"""DNS resolution through the tested gateway, then real TLS visits to the controlled sites."""
+if not __debug__ or __import__('os').environ.get('PG_HISTORY') != 'disconnected':
+    raise SystemExit('Historical source only. Read tests/history/README.rst first.')
+
+from wire import *
+import http.client
+def resolve(name,n):
+ packet=struct.pack('!HHHHHH',n,256,1,0,0,0)+b''.join(bytes([len(s)])+s.encode()for s in name.split('.'))+b'\0\0\1\0\1'
+ with S.socket(S.AF_INET,S.SOCK_DGRAM)as s:
+  s.settimeout(2.0);s.connect(('10.77.0.1',53));s.send(packet);resp=s.recv(1024)
+  assert resp[:2]==packet[:2] and struct.unpack('!H',resp[6:8])[0]==1,'no address'
+  q=len(packet)
+  if resp[q]&0xc0==0xc0:q+=2
+  else:
+   while resp[q]:q+=1+resp[q]
+   q+=1
+  assert resp[q:q+4]==b'\0\1\0\1' and resp[q+8:q+10]==b'\0\4'
+  return S.inet_ntoa(resp[q+10:q+14])
+def activity(dur):
+ end=clock()+dur;idx=0
+ ctx=ssl.create_default_context(cafile=str(D/'local.crt'))
+ while clock()<end and not (D/'stop').exists():
+  idx+=1;n=idx;name='m%d.browse.test'%n;row={'host':name,'n':n,'start':clock()}
+  try:
+   ip=resolve(name,n);row.update(ip=ip,resolved=clock())
+   assert ip=='9.9.10.'+str(11+n%12)
+   with S.create_connection((ip,443),2.8)as raw,ctx.wrap_socket(raw,server_hostname=name)as s:
+    s.sendall(('GET /health HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n'%name).encode())
+    h=http.client.HTTPResponse(s);h.begin();row['code']=h.status;h.read()
+  except Exception as err:row['err']=type(err).__name__
+  write('visits',**row)
+  time.sleep(max(.03,1.61-clock()+row['start']))
+if __name__=='__main__':activity(float(sys.argv[1]))

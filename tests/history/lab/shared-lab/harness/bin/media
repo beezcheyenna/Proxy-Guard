@@ -1,0 +1,36 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+set -euo pipefail
+source ${PG_LAB_ROOT}/projects/proxy-guard-lab/bin/env
+stage="$(mktemp -d "$TMPDIR/driver.XXXXXXXX")"; trap 'rm -rf -- "$stage"' EXIT
+(cd packages && sha256sum -c SHA256SUMS)
+cp -r source/tests "$stage/tests"
+mkdir "$stage/package"
+cp source/package/Makefile "$stage/package/"
+mkdir "$stage/package/root"
+tar -xzOf packages/*.ipk ./data.tar.gz | tar -xz -C "$stage/package/root"
+mkdir "$stage/old101"; cp packages/old101/*.{ipk,apk,pem} "$stage/old101/"
+cp guest/* packages/*.{pem,ipk,apk} "$stage/"
+cd "$stage"
+sha256sum *.pem *.ipk *.apk >local.sha256
+python3 -B - <<'PY'
+from pathlib import Path as P
+import hashlib,json
+r=P('package/root')
+manifest={'/'+str(f.relative_to(r)):hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(r.rglob('*')) if f.is_file()}
+assert len(manifest)==95,len(manifest)
+P('files.json').write_text(json.dumps({'luci-app-proxy-guard':{'files':manifest}},indent=1))
+del manifest['/etc/config/proxy_guard']
+P('runtime-manifest.json').write_text(json.dumps({'files':manifest},indent=1))
+PY
+img="$v/base/driver-102.raw"
+truncate -s 48M "$img.part"
+mkfs.ext4 -Fq -m0 -L PGLAB102 -d "$stage" "$img.part"
+chmod 400 "$img.part";mv -f "$img.part" "$img"
+sha256sum "$img" >"$out/setup/driver.sha256"

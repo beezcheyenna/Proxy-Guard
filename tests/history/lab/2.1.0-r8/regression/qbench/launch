@@ -1,0 +1,8 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+for spec in '6 8' '6 7' '0 8' '0 7';do
+ set -- $spec
+ name=qb-$1-$2
+ (rc=0;python3 -Bu vm/verify8/query.py "$1" 48 "$2" >logs/$name.log 2>&1 || rc=$?;echo "$rc" >logs/$name.rc;date -u;echo "$name $rc") &
+done
+wait

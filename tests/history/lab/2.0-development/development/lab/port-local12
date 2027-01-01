@@ -1,0 +1,21 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v12
+dir="$W/build/port-local12"
+test ! -e "$dir"
+mkdir "$dir" "$dir/package" "$dir/package/src" "$dir/tests"
+cp src/tests/native_socket_test.c opt/proto/ports12-b/tests/mutation.c "$dir/tests/"
+cp src/package/src/proc-socket.h "$dir/package/src/"
+cd "$dir"
+cflags="-std=gnu11 -Wall -Wextra -Werror -Wformat=2 -O1 -g -fno-omit-frame-pointer"
+for test in native_socket_test mutation; do
+ for cc in clang gcc;do
+  "$cc" $cflags -fsanitize=address,undefined -fno-sanitize-recover=all -c "tests/$test.c" -o "$test-$cc.o"
+  gcc $cflags -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie -o "$test-$cc" "$test-$cc.o"
+  ASAN_OPTIONS=abort_on_error=1:detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./"$test-$cc" > "$test-$cc.log" 2>&1
+  echo "$cc" "$test";cat "$test-$cc.log"
+ done
+done
+gcc $cflags tests/native_socket_test.c -o socket-val
+valgrind -q --leak-check=full --error-exitcode=81 ./socket-val > socket-val.log 2>&1
+cat socket-val.log

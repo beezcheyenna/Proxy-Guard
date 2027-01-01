@@ -1,0 +1,31 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+. ./setenv
+test "$PWD" = "$PRIOR/opt/zones32"
+test ! -e build/src-v14
+cp -a src build/src-v14
+bash lab/check13 > logs/check.log 2>&1
+echo "syntax ok"
+for a in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72 aarch64_cortex-a76;do
+ for rel in 24 25;do
+  name="$rel-$a"
+  bash lab/build-c "$rel" "$a" >"logs/build-$name.log" 2>&1
+  bash lab/test-load "$rel" "$a" >>"logs/build-$name.log" 2>&1
+  test "$(grep -c -- '-std=gnu17' builds/C-$name/build.log)" -eq 11
+  bash lab/pack "$rel" "$a" "pkg/$name" >"logs/pack-$name.log" 2>&1
+  if [ "$a" = x86_64 ];then bash lab/media "$rel" v14;fi
+  bash lab/load-pack "$rel" "$a" v14 >"logs/load-$name.log" 2>&1
+  echo "$(date -u +%T) $name ok"
+ done
+done
+bash lab/artifacts >logs/packaging-tools.log 2>&1
+. lab/env v14
+diff -qr src build/src-v14
+python3 -B bin/verify_payload13.py >logs/payload.log 2>&1
+cp -a pkg build/pkg-v14
+python3 -B bin/assemble.py gnu17-set >logs/assemble.log 2>&1
+sha256sum "$out/gnu17-set/SHA256SUMS"
+bash lab/reproduce v14d "$out/gnu17-set/proxy-guard-source-2.0.0-r2.tar.gz" >logs/repro.log 2>&1
+echo "reproducible rebuild OK"
+bash lab/contracts13 >logs/contracts.log 2>&1
+echo "contracts OK"

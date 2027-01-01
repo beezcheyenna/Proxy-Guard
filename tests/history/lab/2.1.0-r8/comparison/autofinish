@@ -1,0 +1,5 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+for p in net/logs/{A,B,C,D,E,F,G,H,I,J}{7,8}.rc logs/{q7,q8,o0,o4}.rc;do while ! test -s "$p";do sleep 3;done;done
+bash assess-all >logs/verified 2>&1
+bash export-results >export.log 2>&1

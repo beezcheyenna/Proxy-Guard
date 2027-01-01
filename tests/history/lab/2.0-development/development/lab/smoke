@@ -1,0 +1,10 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+pids=()
+for row in 'ow24 tls_policy' 'ow25 tls_policy' 'ow25 client_pair pwx' 'ow24 client_guard nkr web' 'ow25 hb_interval' 'ow24 setup' 'ow25 upgrade102' 'ow24 upgrade'; do
+  set -- $row
+  [ -s "$v/prepared/$1-probe.json" ] || exit 33
+  python3 -Bu bin/case.py "$@" >"logs/$1-$2-$tag.log" 2>&1 &
+  pids+=("$!")
+done
+for i in "${pids[@]}";do wait "$i" || echo failed;done

@@ -1,0 +1,4 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+while ! test -e logs/matched2.rc && ! test -e logs/suite.rc;do sleep 9;done
+python3 -Bu cpu7/run.py 'pw8 8 is24 pwxr ss 0 6 power' 'pw7 7 is24 pwxr ss 0 6 power' 'sb7 7 ow24 p2s tproxy 0 6 power' 'sb8 8 ow24 p2s tproxy 0 6 power'

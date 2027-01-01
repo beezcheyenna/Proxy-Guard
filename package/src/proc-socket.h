@@ -17,6 +17,15 @@ static inline const char *pg_next_column(const char *s)
     return s;
 }
 
+// UID is column eight in /proc/net/{tcp,udp}{,6}. The kernel records
+// the socket owner separately from the daemon's current credentials.
+static inline bool pg_root_socket(const char *line)
+{
+    while (pg_column_space(*line)) ++line;
+    for (int i=0; i<7; ++i) line=pg_next_column(line);
+    return line[0]=='0' && pg_column_space(line[1]);
+}
+
 static inline unsigned pg_hex_digit(unsigned char c)
 {
     if (c >= '0' && c <= '9') return c - '0';
@@ -27,7 +36,7 @@ static inline unsigned pg_hex_digit(unsigned char c)
 
 // /proc/net/{tcp,udp}{,6}. Most TCP rows on a busy proxy are connections.
 // Reject them by state before converting any address or inode.
-static bool pg_socket_row(const char *line, bool tcp, uint64_t filter,
+static inline bool pg_socket_row(const char *line, bool tcp, uint64_t filter,
                           char addr[33], unsigned *port, char inode[24])
 {
     while (pg_column_space(*line)) ++line;

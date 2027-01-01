@@ -1,0 +1,14 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+export tag=$1
+cd "$W"
+export v=$W/vm/$tag out=$W/artifacts/$tag
+mkdir -p "$v"/{run,prepared,base} "$out"/{setup,runs}
+for release in 24 25; do
+ driver_source="$W/vm/base/driver-$release-$tag.raw"
+ driver_target="$v/base/driver-$release.raw"
+ if ! test -L "$driver_target";then
+  ln -s "$driver_source" "$driver_target" 2>/dev/null || test -L "$driver_target" || exit 1
+ fi
+ test "$(readlink "$driver_target")" = "$driver_source" && test -f "$driver_source" || exit 1
+done
+unset driver_source driver_target

@@ -1,0 +1,12 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+umask 077
+sha256sum -c inventory/ipk.sha256
+sha256sum -c inventory/code.sha256 >/dev/null
+d=host/"$2"
+test ! -e "$d.log"
+nohup setsid python3 -Bu program/pair.py "$1" "$2" >"$d.log" 2>&1 </dev/null &
+echo $! >"$d.pid"
+sleep 1
+cat "$d.log"

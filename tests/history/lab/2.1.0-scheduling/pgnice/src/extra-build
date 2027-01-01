@@ -1,0 +1,7 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+. src/cc-env
+python3 -B src/extra.py
+"$CC" -std=gnu17 -Wall -Wextra -Werror -O2 src/watch-extra.c -o vm/extra/client/watch-time
+"$CC" -std=gnu17 -Wall -Wextra -Werror -O2 src/events.c -o vm/extra/client/bench
+sha256sum vm/extra/client/{bench,watch-time,measure.py}

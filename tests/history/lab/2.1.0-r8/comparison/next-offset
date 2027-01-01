@@ -1,0 +1,7 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+until [ "$(find net/logs -name '[GHIJ]*.rc' |wc -l)" -ge 2 ];do sleep 2;done
+for n in 0 4;do
+ (rc=0;python3 -Bu vm/offset/route.py 6 16 "$n" >logs/o$n.log 2>&1 ||rc=$?;echo $rc >logs/o$n.rc;echo "offset$n $rc $(date -u)") &
+done
+wait

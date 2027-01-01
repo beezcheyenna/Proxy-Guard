@@ -154,7 +154,7 @@ static bool important(enum role r, const char *n)
     if (!strcmp(n,"native-loss") || !strcmp(n,"clock-epoch") || !strcmp(n,"recovery-hold.json") ||
         !strcmp(n,"update-guard.active") || !strcmp(n,"fast-poll") ||
         !strcmp(n,"schedule-poll")) return true;
-    if (r == BEAT) return !strcmp(n,"firewall.json");
+    if (r == BEAT) return !strcmp(n,"firewall.json") || !strcmp(n,"pw-heartbeat-wake");
     return !strcmp(n,"heartbeat.json") || !strcmp(n,"pw-set-change") || !strcmp(n,"pw-decision.json") ||
            !strcmp(n,"api-requests.json") || !strcmp(n,"pw-scope-change");
 }
@@ -351,8 +351,44 @@ static int child_status(pid_t task)
     return result;
 }
 
-static int dispatch(lua_State *L, enum role r)
+// Closing NETLINK_NETFILTER can hold the kernel commit mutex while it
+// waits for old transactions. Do not put a close after every health tick.
+// The pidfd reader and its single-use emergency socket remain independent.
+static void tick_close(struct pg_tick_io *io)
 {
+    if (io->inventory.fd>=0) close(io->inventory.fd);
+    if (io->permit.fd>=0) close(io->permit.fd);
+    *io=(struct pg_tick_io){.inventory.fd=-1,.permit.fd=-1};
+}
+
+static void tick_begin(struct pg_tick_io *io, enum role r)
+{
+    if (io->limit>UINT32_MAX-PG_TICK_SPAN) tick_close(io);
+    io->scope=r==BEAT ? PG_HEARTBEAT : PG_HEALTH;
+    io->inventory.serial=io->permit.serial=io->limit;
+    io->limit+=PG_TICK_SPAN;
+    if (io->inventory.fd<0)
+        io->inventory.fd=socket(AF_NETLINK,SOCK_RAW|SOCK_CLOEXEC|SOCK_NONBLOCK,NETLINK_NETFILTER);
+    if (io->permit.fd<0)
+        io->permit.fd=socket(AF_NETLINK,SOCK_RAW|SOCK_CLOEXEC|SOCK_NONBLOCK,NETLINK_NETFILTER);
+}
+
+// Only the serial runner can keep pristine read contexts across workers.
+// Activate them after a successful policy read, never for the supervisor.
+static void tick_queries(lua_State *L, bool enable)
+{
+    lua_getfield(L,LUA_REGISTRYINDEX,PG_TICK_QUERIES);
+    if (!lua_iscfunction(L,-1)) { lua_pop(L,1); return; }
+    lua_pushboolean(L,enable);
+    if (lua_pcall(L,1,0,0)) lua_pop(L,1);
+}
+
+static int dispatch(lua_State *L, enum role r, struct pg_tick_io *io)
+{
+    if (r!=SUPERVISOR) {
+        if (io->limit>UINT32_MAX-PG_TICK_SPAN) tick_queries(L,false);
+        tick_begin(io,r);
+    }
     pid_t parent = getpid(), task = fork();
     if (task < 0) return 1;
     if (task == 0) {
@@ -363,35 +399,107 @@ static int dispatch(lua_State *L, enum role r)
         if (fd < 0) _exit(1);
         if (flock(fd, LOCK_EX | LOCK_NB)) _exit(errno == EWOULDBLOCK ? 75 : 1);
         if (stopped()) _exit(75);
+        struct pg_tick_io *child=NULL;
+        if (r!=SUPERVISOR) {
+            child=lua_newuserdata(L,sizeof(*child));
+            *child=*io;
+            child->worker=getpid();
+            lua_setfield(L,LUA_REGISTRYINDEX,PG_TICK_IO);
+        }
         if (lua_pcall(L, 0, 0, 0)) {
             syslog(LOG_ERR, "Proxy Guard %s worker failed", roles[r].name);
             _exit(1);
         }
-        _exit(0);
+        // A failed transaction can leave an unread kernel reply. Drop
+        // the parent's copies as well, even if Lua recovered on a fresh fd.
+        if (child && child->failed) _exit(76);
+        _exit(child && child->warm_queries ? 77 : 0);
     }
-    return child_status(task);
+    int rc=child_status(task);
+    if (r!=SUPERVISOR && rc==77) {
+        if (io->inventory.fd>=0 && io->permit.fd>=0) tick_queries(L,true);
+        return 0;
+    }
+    if (rc && rc!=75) {
+        if (r!=SUPERVISOR) tick_queries(L,false);
+        tick_close(io);
+    }
+    return rc==76 ? 0 : rc;
 }
+
+struct path_task {
+    pid_t pid;
+    char epoch[37];
+    int64_t obsolete;
+    bool terminating;
+};
 
 static void reap(pid_t *pid)
 {
-    if (*pid > 0 && waitpid(*pid, NULL, WNOHANG) == *pid) *pid = 0;
+    if (*pid <= 0) return;
+    pid_t done = waitpid(*pid, NULL, WNOHANG);
+    if (done == *pid || (done < 0 && errno == ECHILD)) *pid = 0;
 }
-static void maintain(pid_t *pid, bool watch)
+
+// A request always starts with the policy epoch. Ignore changes in
+// counters and DNS memberships within one epoch, even on slow routers.
+static bool requested_epoch(bool watch, char epoch[37])
 {
-    struct stat st;
-    reap(pid);
-    if (*pid || stat(watch ? PG_RUN "pw-watch-request" : PG_RUN "pw-full-request", &st) ||
-        !S_ISREG(st.st_mode) || !st.st_size) return;
+    char text[1024];
+    const char *path = watch ? PG_RUN "pw-watch-request" : PG_RUN "pw-full-request";
+    if (pg_read(path, text, sizeof(text)) < 37 || text[36] != '\n' ||
+        strspn(text, "0123456789abcdef-") != 36) return false;
+    memcpy(epoch, text, 36);
+    epoch[36] = '\0';
+    return true;
+}
+
+// Only target a child that we forked and have not reaped. It creates
+// its own process group before exec, including any private FIFO helpers.
+static void signal_task(pid_t pid, int sig)
+{
+    if (getpgid(pid) != pid || kill(-pid, sig)) kill(pid, sig);
+}
+
+static void maintain(struct path_task *task, bool watch)
+{
+    char epoch[37];
+    reap(&task->pid);
+    bool requested = requested_epoch(watch, epoch);
+    if (task->pid) {
+        // An old reader or audit can be stuck during PassWall reload.
+        // Give it time to exit normally. Never wait synchronously here:
+        // the other helper and supervision must continue to make progress.
+        if (!task->terminating && (!requested || !strcmp(epoch, task->epoch))) {
+            task->obsolete = 0;
+            return;
+        }
+        int64_t now = pg_ms(CLOCK_BOOTTIME);
+        if (now <= 0) return;
+        if (!task->obsolete) task->obsolete = now;
+        if (now - task->obsolete >= (task->terminating ? 1000 : 2000)) {
+            signal_task(task->pid, task->terminating ? SIGKILL : SIGTERM);
+            task->terminating = true;
+            task->obsolete = now;
+        }
+        return;
+    }
+    *task = (struct path_task){0};
+    if (!requested) return;
     pid_t parent = getpid(), child = fork();
-    if (child > 0) { *pid = child; return; }
+    if (child > 0) {
+        task->pid = child;
+        memcpy(task->epoch, epoch, sizeof(epoch));
+        return;
+    }
     if (child < 0) return;
     child_init(parent, SIGTERM);
     if (watch) {
         char buf[32];
         snprintf(buf, sizeof(buf), "%d", parent);
-        execl("/bin/sh", "sh", PG_LIB "passwall-events.sh", buf, (char *)NULL);
+        execl("/bin/sh", "sh", PG_LIB "passwall-events.sh", buf, epoch, (char *)NULL);
     } else {
-        execl("/usr/bin/ucode", "ucode", PG_LIB "passwall-path-sync.uc", "requested", (char *)NULL);
+        execl("/usr/bin/ucode", "ucode", PG_LIB "passwall-path-sync.uc", "requested", epoch, (char *)NULL);
     }
     _exit(1);
 }
@@ -399,13 +507,13 @@ static void maintain(pid_t *pid, bool watch)
 static void finish_subtask(pid_t pid)
 {
     if (pid <= 0) return;
-    if (kill(-pid, SIGTERM)) kill(pid, SIGTERM);
+    signal_task(pid, SIGTERM);
     for (int i = 0; i < 50; ++i) {
         reap(&pid);
         if (!pid) return;
         usleep(20000);
     }
-    kill(-pid, SIGKILL);
+    signal_task(pid, SIGKILL);
     while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {}
 }
 
@@ -435,7 +543,8 @@ static int run(enum role r)
     snprintf(pid, sizeof(pid), "%ld\n", (long)getpid());
     if (!pg_write(pidfile, pid, strlen(pid))) return 1;
     int bad = 0;
-    pid_t reader = 0, full = 0;
+    struct pg_tick_io io={.inventory.fd=-1,.permit.fd=-1};
+    struct path_task reader = {0}, full = {0};
     while (!stopped()) {
         if (r == SUPERVISOR) {
             maintain(&reader, true);
@@ -449,12 +558,13 @@ static int run(enum role r)
             watch = in >= 0;
             retry_watch = watch ? 0 : pg_ms(CLOCK_BOOTTIME) + 5000;
         }
-        int rc = dispatch(L, r);
+        int rc = dispatch(L, r, &io);
         if (stopped()) break;
         if (rc && rc != 75 && ++bad >= 3 && r == SUPERVISOR) break;
         if (!rc) bad = 0;
         bool idle = false;
         int delay = delay_ms(L, r, rc, watch, nf >= 0, &idle);
+        if ((reader.obsolete || full.obsolete) && delay > 250) delay = 250;
         int64_t start = pg_ms(CLOCK_BOOTTIME);
         int64_t end = start + delay;
         for (;;) {
@@ -490,8 +600,10 @@ static int run(enum role r)
         }
     }
 done:
-    finish_subtask(reader);
-    finish_subtask(full);
+    finish_subtask(reader.pid);
+    finish_subtask(full.pid);
+    if (r!=SUPERVISOR) tick_queries(L,false);
+    tick_close(&io);
     if (timer >= 0) close(timer);
     if (nf >= 0) close(nf);
     if (in >= 0) close(in);

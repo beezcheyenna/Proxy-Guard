@@ -1,0 +1,18 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v11
+python3 - <<'PY'
+import json,time,pathlib,os
+o=pathlib.Path(os.environ['out'])
+for _ in range(240):
+ running=0
+ for f in o.glob('campaigns/*/progress.json'):
+  if f.parent.name in ['compat','endurance','procdRecheck','ipv6Repeat','pinRecheck']:continue
+  running+=sum(v['state']=='running' for v in json.loads(f.read_bytes()))
+ if running<=4:break
+ time.sleep(2)
+else: raise RuntimeError('no capacity')
+PY
+test ! -e logs/applyControl-v11.log
+python3 -Bu bin/setupguard11_campaign.py custom 1 applyControl 'ow25 procd_budget' 'ow24 procd_budget' >logs/applyControl-v11.log 2>&1
+tail -n3 logs/applyControl-v11.log

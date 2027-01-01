@@ -1,0 +1,20 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+cd "$W";. lab/env v13
+test ! -e logs/isolated-tool-checks-v13.log
+python3 -B bin/test-docs-offline.py >logs/isolated-tool-checks-v13.log 2>&1
+echo TOOLS
+bash lab/net13 >logs/net-v13.log 2>&1
+echo NET
+bash lab/check-policy13 >logs/check-policy-v13.log 2>&1
+echo POLICY
+
+bash lab/port-local13 >logs/port-local13.log 2>&1
+echo PORTS
+mkdir -m 700 "$W/build/net-check13"
+cd "$W/net-v13"
+for i in 1 2 3;do
+ PYTHONPATH=tests python3 -B check_descriptors.py > "$W/build/net-check13/$i.log" 2>&1 || exit 1
+ grep -F 'ERROR SUMMARY: 0 errors' "$W/build/net-check13/$i.log" | cut -c1-67
+done
+echo REPEATED

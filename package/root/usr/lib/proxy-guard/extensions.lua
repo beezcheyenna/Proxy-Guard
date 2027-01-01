@@ -316,7 +316,7 @@ function M.public_probe(c,options)
  local version=verified_response and code>0 and fields and fields.tls=='TLSv1.3' and '1.3' or nil
  return {ok=good,reason=why,rc=rc,code=code,public=true,
    milliseconds=math.floor(math.max(0,completed-started)*1000+0.5),
-   timings=timings,request_ms=ms,received_http_status=received_status or (code>0 and code or nil),
+   timings=timings,request_ms=ms,ech=response.ech,received_http_status=received_status or (code>0 and code or nil),
    metadata=not options.full and parser.metadata(fields) or nil,
    headers=raw_headers and #raw_headers>0 and raw_headers or nil,
    observed=fields and fields.ip,ip_reason=ip_reason,nonce_verified=nonce_verified,
@@ -473,9 +473,23 @@ function M.heartbeat()
  end
  local next_probe,interval,strict=next_heartbeat_probe(c,s,fast)
  local up=now()
+ -- Only advance the next request after a verified path change. A request
+ -- already started after this point consumes the hint, even if it failed.
+ -- Repeated reloads cannot trigger starts faster than the 1s minimum.
+ local after=snapshot.passwall_probe_after
+ local path_recheck=c.mode=='guard' and c.passwall_path and c.heartbeat_enabled and
+    snapshot.phase=='recovering' and snapshot.blocked and not snapshot.passwall_path_pending and
+    snapshot.control_generation==gen and type(after)=='number' and after>0 and after<=up and
+    s.allowed and s.last_ok and type(s.started_uptime)=='number' and s.started_uptime<after
+ if path_recheck then next_probe=math.min(next_probe,s.started_uptime+1) end
  local edited=c.mode=='guard' and s.raw_stamp~=c._raw_stamp and
     W().only_observation_changed(raw,s.raw_stamp,s.observer_values)
  if up<next_probe and not edited then
+  -- A covered grant has its own renewal time. An early notification
+  -- must not replace either pending timer with the default polling delay.
+  if path_recheck and not strict and s.pending=='grant' and s.retry_uptime then
+   return waiting('interval',math.min(next_probe,s.retry_uptime))
+  end
   return waiting('interval',not strict and s.allowed and s.last_ok and not s.pending and next_probe or nil)
  end
  -- Give a grant already carrying fresh evidence a short independent lock

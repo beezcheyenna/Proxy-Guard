@@ -1,0 +1,14 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+cd "$W"
+. lab/env v13
+export PG_LAB_ENDPOINT=sing-box
+test ! -e "$out/retention"
+mkdir "$out/retention"
+rc=0
+jobs=()
+for period in 3 15;do
+ (export PG_OBS_PERIOD=$period;python3 -Bu bin/retention1.py ow25 steady_state pwx >"logs/rss$period-v13.log" 2>&1) & jobs+=($!)
+done
+for j in "${jobs[@]}";do wait "$j"||rc=1;done
+exit "$rc"

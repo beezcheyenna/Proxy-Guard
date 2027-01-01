@@ -1,0 +1,47 @@
+#ifndef PG_HISTORY_DISCONNECTED
+#error "Isolated historical fixture required"
+#endif
+#include <lua.h>
+#include <lualib.h>
+#include <lauxlib.h>
+static void query(lua_State *L){
+ lua_getglobal(L,"qa_policy");
+ if(lua_pcall(L,0,1,0)){
+  fprintf(stderr,"query failed %s\n",lua_tostring(L,-1));abort();
+ }
+ const char *text=lua_tostring(L,-1);assert(text&&strstr(text,"service_ifaces"));
+ lua_pop(L,1);
+}
+static void *worker(void *unused){
+ (void)unused;
+ lua_State *L=luaL_newstate();assert(L);
+ luaL_openlibs(L);
+ const char *body=
+ "local n=require 'proxy_guard_native'; assert(n.version=='2.1.0');"
+ "local first=n.nft_query('policy');"
+ "if first then io.stderr:write('native policy query\\n'); function qa_policy() return n.nft_query('policy') end "
+ "else io.stderr:write('nft CLI fallback\\n'); function qa_policy() local f=assert(io.popen('TZ=UTC0 nft -j list table inet proxy_guard')); local t=f:read('*a');f:close();return t end end";
+ if(luaL_dostring(L,body)){fprintf(stderr,"Lua init: %s\n",lua_tostring(L,-1));abort();}
+ query(L);
+ permit(PG_HEALTH,&grant,&healthy);
+ for(;;){
+  take(start);if(kind<0)break;
+  int fd=-1;
+  if(kind==1||kind==7){permit(PG_SERVICE,&renew,&service);other_a=ev.a;other_b=ev.b;}
+  if(kind==2||kind==3||kind==5||kind==6){permit(PG_HEALTH,&grant,&healthy);other_a=ev.a;other_b=ev.b;}
+  origin=now();give(ready);
+  if(kind==3||kind==4||kind==7){
+   close_a=now();query(L);close_b=now();
+  }else if(kind==5||kind==6){
+   struct pg_inventory state;
+   close_a=now();assert(pg_inventory_open(&state,false,&fd));assert(fd>=0&&state.main);
+   if(kind==5){assert(!close(fd));fd=-1;}
+   close_b=now();
+  }
+  take(finish);
+  if(fd!=-1)close(fd);
+  give(done);
+ }
+ lua_close(L);return NULL;
+}
+

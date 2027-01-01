@@ -1,0 +1,13 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+cd "$W";. lab/env v12
+test ! -e logs/isolated-tool-checks-v12.log
+python3 -B bin/test-docs-offline.py >logs/isolated-tool-checks-v12.log 2>&1
+echo TOOLS
+bash lab/net12 >logs/net-v12.log 2>&1
+echo NET
+bash lab/check-policy12 >logs/check-policy-v12.log 2>&1
+echo POLICY
+
+bash lab/port-local12 >logs/port-local12.log 2>&1
+echo PORTS

@@ -1,0 +1,20 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+src=$1
+dst=$2
+# Only create a new fixture inside an explicitly marked lab directory.
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+case "$dst" in "$PG_LAB_ROOT"/*) ;; *) exit 99 ;; esac
+[ "$(cd "$(dirname "$dst")" && pwd -P)" = "$(dirname "$dst")" ] || exit 99
+for f in "$dst" "$dst.part"; do [ ! -e "$f" ] && [ ! -L "$f" ] || exit 99; done
+set -C
+gzip -dc "$src" >"$dst.part" || { rc=$?; [ "$rc" = 2 ] || exit "$rc"; }
+if [ "$(basename "$dst")" != arm24.raw ]; then sfdisk --json "$dst.part" | jq -e '.partitiontable.partitions|length>=2' >/dev/null; fi
+chmod 400 "$dst.part"
+mv "$dst.part" "$dst"

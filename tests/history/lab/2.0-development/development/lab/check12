@@ -1,0 +1,10 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+cd "$W"
+bin="${PG_UCODE_PREFIX:?Set the ucode tools directory}"
+export LD_LIBRARY_PATH="$bin/lib"
+cc -fPIC -shared -D_GNU_SOURCE -DPG_VERSION='"2.0.0"' -g -Wall -O2 -I"$bin/include" src/package/src/{observe,common,permit}.c -L"$bin/lib" -lucode -o builds/proxy_guard_observe.so
+export PATH="$bin/bin:$PATH"
+cd "$W"/src/package/root/usr/lib/proxy-guard
+for i in *.lua;do luac5.1 -p "$i";done
+for i in fast-watch quiesce setup-watch setup-rollback; do ucode -L "$W/builds/*.so" -c -o "$W/builds/t.uc" "$i.uc" || exit; done

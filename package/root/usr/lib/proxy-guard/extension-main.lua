@@ -17,4 +17,6 @@ local ok,result=pcall(function()
 end)
 if arg[1]=='heartbeat' then pcall(function() require('proxy-guard.extensions').note_completion(ok and (type(result)~='table' or result.ok~=false),result) end) end
 print(json.stringify(ok and result or {ok=false,error=tostring(result):match('([a-z_]+)$') or 'operation_failed'}))
-os.exit(ok and (type(result)~='table' or result.ok~=false) and 0 or 1)
+-- Return normally on success so the native runner can retire any failed
+-- netlink channel before the next child is started.
+if not ok or (type(result)=='table' and result.ok==false) then os.exit(1) end

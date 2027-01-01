@@ -1,0 +1,43 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+. ${PG_LAB_ROOT}/projects/proxy-guard-lab/arm/bin/env
+name=$1
+seed=$2
+cpu=$5
+test ! -e "$lab/PAUSE"
+[[ "$name" = case-* ]] || exit 6
+case "$name" in ''|*[!a-z0-9-]*) exit 7 ;; esac
+if [ "$(df -B1 --output=avail /data|tail -1)" -lt 12884901888 ];then echo disklow;exit 63;fi
+python3 -B conf/generate.py "$@"
+d=$vms/$name
+e=$art/$name
+truncate -s 32M "$d/media.raw"
+truncate -s 96M "$d/evidence.raw"
+mkfs.ext4 -Fq -L ARMCASE -d "$d/media" "$d/media.raw"
+mkfs.ext4 -Fq -L ARMRECORD "$d/evidence.raw"
+sha256sum "$d/media.raw" "$d"/media/* >"$d/media.sha256"
+bin/boot-case "$name" 1800 "$cpu"
+mkdir "$e/guest"
+debugfs -R "rdump / $e/guest" "$d/evidence.raw" >"$e/export.log" 2>&1
+test -s "$e/clean-poweroff"
+test ! -e "$tmp/$name"
+grep -q 'ARM_CASE EXIT rc=0' "$e/console.log" || { echo "driver incomplete $name"; tail -20 "$e/console.log"; exit 10; }
+grep -q ' SAVED' "$e/guest/progress.log"
+test ! -s "$e/guest/watch.log"
+test ! -s "$e/guest/client.err"
+test -s "$e/guest/late/status.json"
+cmp "$e/guest/checked" "$e/guest/checked-final"
+cmp "$e/guest/config" "$e/guest/config-final"
+cat "$e/guest/observer.log"
+cat "$e/guest/progress.log"
+test "$d" = "${PG_LAB_ROOT}/vm/proxy-guard/arm/$name"
+test "$(realpath "$d")" = "$d"
+test "$(findmnt -no UUID -T "$d")" = "${PG_LAB_VOLUME_UUID:?Specify the disposable lab volume UUID}"
+rm "$d/router.raw" "$d/media.raw" "$d/evidence.raw"
+date -u -Ins >"$e/completed"

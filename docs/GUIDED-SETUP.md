@@ -30,7 +30,7 @@ Selecting a device by IPv4 does not include its IPv6 traffic. If you choose **Le
 
 Keep **Enable Proxy Guard** checked. The **Monitor only** preset logs failures without blocking Internet access. Check the selected client and the proxy and DNS ports, especially if you switched clients.
 
-1. On the **Review settings** screen, select **Save & Apply**. The router checks the new settings for up to 120 seconds.
+1. On the **Review settings** screen, check whether the local control API will be enabled after you apply the settings. Then select **Save & Apply**. The router checks the new settings for up to 120 seconds.
 2. Once the checks pass, you have 30 seconds to select **Keep new settings**. In protection mode, test access from a protected device first. If access is blocked unexpectedly, select **Restore previous settings now**.
 
 If the router needs to verify the rules again, the button to keep the settings is temporarily unavailable. The countdown continues even if you close LuCI. If the checks fail or you miss the deadline, the router restores the previous settings.
@@ -49,7 +49,7 @@ To discard changes made in the wizard, choose **Exit without saving**. You can s
 
 1. In **Monitor only** mode, select **Test proxy settings in this form** under **Configuration and diagnostics**. This checks HTTPS through SOCKS5 using the settings in the form. It skips UDP and leaves protection unchanged.
 2. Under **General settings**, keep **Enable Proxy Guard** checked and set **Operating mode** to **Protect Internet access**. Select **Save & Apply**. Check that the device can get online before selecting **Keep new settings**.
-3. In an isolated test network, keep a separate way to manage the router and pause the test proxy. Wait for **Internet access blocked** in the overview. For each IP version you chose to protect, check that both new and existing Internet connections are blocked. Allowed LAN, DNS and management access should still work.
+3. Keep a separate way to manage the router on the isolated test network. If the routing rules allow direct access to any Internet destination, check that it is reachable. Stop the test proxy. Once the overview shows **Internet access blocked**, verify that both new and existing connections are blocked for each protected IP version, including any normally direct traffic. Allowed LAN, DNS and management access should still work.
 4. Restore the proxy. Compare the client’s connectivity with the overview and event log. A proxy outage alone can interrupt traffic, so loss of access by itself does not confirm blocking.
 
 <a id="test-startup-protection"></a>

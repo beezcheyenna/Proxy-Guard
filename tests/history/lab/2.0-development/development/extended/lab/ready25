@@ -1,0 +1,44 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+test "$W" = "$PRIOR/opt/ship17";test -s opt/configured14 || test -f opt/configured14
+export KEEP_CURRENT_DRIVER=1
+test ! -e build/src-v14
+cp -a src build/src-v14
+test ! -e builds/proxy_guard_observe.so
+bash lab/check13 > logs/check-v14.log 2>&1 || { tail -n7 logs/check-v14.log;exit 1; }
+echo "$(date -u +%T) parser"
+for a in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72 aarch64_cortex-a76;do
+ for rel in 24 25;do
+  name="$rel-$a"
+  { bash lab/build-c "$rel" "$a" && bash lab/test-load "$rel" "$a"; } >"logs/build-$name.log" 2>&1 || { tail -n7 "logs/build-$name.log";exit 1; }
+  test "$(grep -c -- '-std=gnu17' builds/C-$name/build.log)" -eq 11
+  for f in proxy-guard-core proxy_guard_observe.so;do cmp "$PRIOR/builds/C-$name/stripped/$f" "builds/C-$name/stripped/$f";done
+  if cmp -s "$PRIOR/builds/C-$name/stripped/proxy_guard_native.so" "builds/C-$name/stripped/proxy_guard_native.so";then exit 3;fi
+  diff -r "$SOLID/builds/C-$name/stripped" "builds/C-$name/stripped" || exit 11
+  bash lab/pack "$rel" "$a" "pkg/$name" >"logs/pack-$name-v14.log" 2>&1||{ tail -n6 "logs/pack-$name-v14.log";exit 1; }
+  python3 -B - "$name" <<'PY'
+import os,json,sys,pathlib
+def manifest(w):return json.loads((pathlib.Path(w)/'pkg'/sys.argv[1]/'files.json').read_bytes())['luci-app-proxy-guard']['files']
+old,new=manifest(os.environ['SOLID']),manifest('.')
+assert len(old)==103 and set(old)==set(new)
+assert {k for k in old if old[k]!=new[k]}=={'usr/lib/proxy-guard/'+n+'.uc'for n in ('fast-watch','fast-state','services')}|{'usr/lib/proxy-guard/extensions.lua'}
+PY
+  if [ "$a" = x86_64 ];then bash lab/media "$rel" v14;fi
+  bash lab/load-pack "$rel" "$a" v14 >"logs/load-$name-v14.log" 2>&1||{ tail -n6 "logs/load-$name-v14.log";exit 1; }
+  echo "$(date -u +%T) $name ok"
+ done
+done
+bash lab/artifacts >logs/release-tools-v14.log 2>&1||{ tail -n6 logs/release-tools-v14.log;exit 1; }
+. lab/env v14
+mkdir -p "$out"/{results,ui,ui-cross,repairsub,unit}
+diff -qr src build/src-v14
+python3 -B bin/verify_payload13.py >logs/packall-v14-verify_payload.py.log 2>&1||{ tail -n6 logs/packall-v14-verify_payload.py.log;exit 1; }
+cp -a pkg build/pkg-v14
+diff -qr pkg build/pkg-v14
+python3 -B bin/assemble.py gnu17-set >logs/assemble-v14.log 2>&1||{ tail -n9 logs/assemble-v14.log;exit 1; }
+sha256sum "$out/gnu17-set/SHA256SUMS"
+echo "packaging verified"
+bash lab/reproduce v14d "$out/gnu17-set/proxy-guard-source-2.0.0-r1.tar.gz" >logs/archive-rebuild-v14d.log 2>&1||{ tail -n6 logs/archive-rebuild-v14d.log;exit 1; }
+echo "archive OK"
+bash lab/contracts13 >logs/contracts-v14.log 2>&1||{ tail -n6 logs/contracts-v14.log;exit 1; }
+echo "contracts OK"

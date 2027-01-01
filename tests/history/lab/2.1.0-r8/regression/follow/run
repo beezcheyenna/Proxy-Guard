@@ -1,0 +1,8 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+while test "$(grep -c ' end ' logs/jobs.log||:)" -lt 44 && ! test -s logs/suite.rc;do sleep 10;done
+for rev in 7 8;do
+ (r=0; env PGLABVER=2.1.0-r$rev python3 -Bu vm/fwagain/route.py ow24 p2s candidate tproxy 4 >logs/follow$rev.log 2>&1 ||r=$?;echo $r>logs/follow$rev.rc) &
+done
+(r=0;python3 -Bu vm/loadagain/route.py ow24 p2s candidate tproxy 10 >logs/loadagain.log 2>&1 ||r=$?;echo $r >logs/loadagain.rc) &
+wait

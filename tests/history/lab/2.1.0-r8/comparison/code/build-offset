@@ -1,0 +1,8 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+python3 -B code/offset-builder.py
+export R="$R8" W="$W8"
+. "$N/src/cc-env"
+for f in common.c permit.c;do cmp "$R7/src/package/src/$f" "$R8/src/package/src/$f";done
+"$CC" $CFLAGS -o offsets/revoke code/offset.c "$R8"/src/package/src/common.c -pthread
+sha256sum offsets/revoke "$R8/src/package/src/permit.c"

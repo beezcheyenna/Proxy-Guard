@@ -1,0 +1,28 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+set -eu
+source ${PG_LAB_ROOT}/projects/proxy-guard-lab/bin/env
+exec python3 -B - <<'PY'
+import sys,tempfile
+sys.path.insert(0,'bin')
+from report import *
+mf=latest('soak','ow24-day-*/manifest.json')
+m=read(mf);img=P(m['evidence_disk']);data(img)
+with tempfile.TemporaryDirectory(dir=os.environ["TMPDIR"]) as tmp:
+ for name in ['samples.jsonl','actions.jsonl']:
+  f=P(tmp)/name
+  if (mf.parent/'evidence'/name).is_file():shutil.copy(mf.parent/'evidence'/name,f)
+  else:f.write_bytes(sp.run(['debugfs','-R','cat /'+name,img],capture_output=True,timeout=15).stdout.rstrip(b'\0'))
+ a=analyze(P(tmp))
+ print(brief(a,'samples malformed steady steady_stream_flags flow_flags events'))
+ print(a['steady_latency_ms'])
+ print({k:(x['identities_changed'],x['missing'],x['rss_kib'].get('median')) for k,x in a['resources'].items()})
+ r=summarize();r['soak']['analysis']=a
+ assert '身份变更次数' in render(r)
+PY

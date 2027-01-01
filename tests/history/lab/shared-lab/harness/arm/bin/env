@@ -1,0 +1,24 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+# Source before use. Abort before writing if the data disk is not mounted.
+set -euo pipefail
+umask 077
+test "$(findmnt -n -o TARGET -T "${PG_LAB_ROOT}")" = "${PG_LAB_ROOT}"
+test "$(findmnt -n -o UUID -T "${PG_LAB_ROOT}")" = "${PG_LAB_VOLUME_UUID:?Specify the disposable lab volume UUID}"
+base=${PG_LAB_ROOT}
+lab=$base/projects/proxy-guard-lab/arm
+cache=$base/cache/proxy-guard/arm
+sdk=$base/sdk/proxy-guard/arm
+vms=$base/vm/proxy-guard/arm
+art=$base/artifacts/proxy-guard/arm
+tmp=$base/tmp/proxy-guard/arm
+fw=$base/cache/proxy-guard/fw/arm24
+export base lab cache sdk vms art tmp fw
+for d in "$lab" "$cache" "$sdk" "$vms" "$art" "$tmp"; do test "$(realpath "$d")" = "$d"; test "$(findmnt -no UUID -T "$d")" = "${PG_LAB_VOLUME_UUID:?Specify the disposable lab volume UUID}"; done
+export HOME=$tmp/home TMPDIR=$tmp XDG_CACHE_HOME=$tmp/xdg-cache XDG_CONFIG_HOME=$tmp/xdg-config XDG_DATA_HOME=$tmp/xdg-data XDG_STATE_HOME=$tmp/state XDG_RUNTIME_DIR=$tmp/runtime TMP=$tmp TEMP=$tmp PYTHONDONTWRITEBYTECODE=1
+cd "$lab"

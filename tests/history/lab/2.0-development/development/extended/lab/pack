@@ -1,0 +1,11 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+cd "$W"
+v=$1; arch=$2; dest=$3
+apk=$W/builds/25-x86-64/staging_dir/host/bin/apk
+args=(--arch "$arch" --native "$W/builds/C-$v-$arch/stripped" --output "$dest")
+case "$v" in
+24) python3 src/tools/build_ipk.py "${args[@]}";;
+25) python3 src/tools/build_apk.py "${args[@]}" --apk-tool "$apk" --sign-key "$PRIOR/keys/v2.pem" --keys-dir "$W/public";;
+*) exit 2;;
+esac

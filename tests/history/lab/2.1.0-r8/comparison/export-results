@@ -1,0 +1,21 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+umask 077
+grep -qx VERIFIED logs/verified
+dest="$W/delivery"
+mkdir "$dest"
+mkdir -p "$dest"/{tests,logs,raw,net,continuous,qbench,offsets}
+cp -Rp prior analysis "$dest/"
+cp net/report/*.tsv "$dest/net/"
+for q in continuous qbench offsets;do cp "$q"/*.tsv "$dest/$q/";done
+cp logs/* "$dest/logs/"
+cp -R net/logs "$dest/logs/guest"
+cp vm/logs/vm.jsonl "$dest/logs/"
+cp --parents vm/{cross,continuous,shift}/client/measure.py vm/{cross,continuous,shift,cost,offset}/{runtime,route,vmguard}.py net/{run,validate.py} continuous/check.py qbench/{build,cost.c,execute,verify.py} offsets/verify.py code/* launch next-* {metric,old,verify-all}.py assess-all export-results "$dest/tests/"
+cp "$R8"/src/package/src/permit.c "$dest/tests/"
+cp "$N"/src/bench-close.c "$dest/tests/code/"
+cp -R setup-only "$dest/logs/preflight"
+(cd "$W"; find net continuous qbench offsets -type f -print0|LC_ALL=C sort -z|xargs -0 sha256sum >delivery/raw/run-files.sha256;tar cf - net continuous qbench offsets|xz -T2 -2 >delivery/raw/runs.tar.xz)
+test -z "$(find "$dest" -type l -print -quit)"
+(cd "$dest";find . -type f -print0|LC_ALL=C sort -z|xargs -0 sha256sum >../transfer.sha256;mv ../transfer.sha256 .;sha256sum --quiet -c transfer.sha256;wc -l raw/run-files.sha256 transfer.sha256;tar cf "$R/test-results.tar" .)
+sha256sum test-results.tar

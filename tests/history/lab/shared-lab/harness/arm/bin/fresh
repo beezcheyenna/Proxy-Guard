@@ -1,0 +1,36 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+. ${PG_LAB_ROOT}/projects/proxy-guard-lab/arm/bin/env
+name=$1
+rcname=$2
+case "$name:$rcname" in *[!a-z0-9:-]*|:|:*|*:) exit 4 ;; esac
+img=$vms/$name/router.raw
+test ! -e "$vms/$name"
+mkdir "$vms/$name"
+(cd "$fw";grep 'generic-ext4-rootfs.img.gz$' sha256sums | sha256sum -c -)
+gzip -dc "$fw"/openwrt-24.10.5-armsr-armv8-generic-ext4-rootfs.img.gz | cmp - "$base/vm/proxy-guard/base/arm24.raw"
+cp --sparse=always "$base/vm/proxy-guard/base/arm24.raw" "$img"
+chmod 600 "$img"
+truncate -s 768M "$img"
+e2fsck -pf "$img" || test "$?" = 1
+resize2fs "$img"
+e2fsck -pf "$img" || test "$?" = 1
+e2fsck -fn "$img"
+debugfs -w -f - "$img" <<DATA
+rm /etc/rc.local
+write $lab/guest/$rcname /etc/rc.local
+set_inode_field /etc/rc.local mode 0100755
+set_inode_field /etc/rc.local uid 0
+set_inode_field /etc/rc.local gid 0
+write $lab/inputs/marker /.pg-arm-lab
+set_inode_field /.pg-arm-lab uid 0
+set_inode_field /.pg-arm-lab gid 0
+DATA
+debugfs -R 'cat /etc/rc.local' "$img" 2>/dev/null | cmp - "$lab/guest/$rcname"
+e2fsck -fn "$img"

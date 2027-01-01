@@ -1,0 +1,14 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+cd "$W";. lab/env v11
+ver=$1;shift;rc=0
+for profile in "$@";do
+ l=logs/reduced-$ver-$profile-$LABEL-v11.log
+ test ! -e "$l"
+ if PG_LAB_ENDPOINT=sing-box python3 -Bu bin/x86_reduced.py "ow$ver" client_pair "$profile" >"$l" 2>&1; then
+  echo "$(date -u +%T) $ver $profile $LABEL OK"
+ else
+  tail -n2 "$l"|cut -c1-168;rc=1
+ fi
+done
+exit "$rc"

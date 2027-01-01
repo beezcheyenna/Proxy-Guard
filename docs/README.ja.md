@@ -16,19 +16,21 @@ Proxy Guard は OpenWrt、ImmortalWrt、iStoreOS 向けの LuCI キルスイッ�
 
 <a id="guide-editions"></a>
 
-## バージョン 2.0.1
+## 2.1.0 の主な変更点
 
-opkg では IPK（`2.0.1-2`）、apk では APK（`2.0.1-r2`）を使用します。
+PassWall の[再読み込み時の漏えい防止](COMPATIBILITY.ja.md#passwall-reload)に対応しました。保護モードでサービスの監視を有効にし、既定の「いずれかのサービス」を選んでおくと、[監視対象の TUN インターフェースが停止したときも接続を遮断します](USER-GUIDE.ja.md#process-exits)。
 
-[GitHub リリース](https://github.com/beezcheyenna/Proxy-Guard/releases) · [更新履歴](CHANGELOG.ja.md) · [更新時の注意点](USAGE.ja.md#upgrade)
+[ダウンロード · IPK `2.1.0-8` · APK `2.1.0-r8`](https://github.com/beezcheyenna/Proxy-Guard/releases) · [更新履歴](CHANGELOG.ja.md) · [更新時の注意点](USAGE.ja.md#upgrade)
 
 <a id="guide-setup"></a>
 
-## インストールと初期設定
+## 初期設定
 
-初期状態では無効です。LuCI の「プロキシ接続保護」で「Proxy Guard を有効にする」にチェックを入れます。まず「監視のみ」で対象端末とプロキシ接続を確認してから「保護モード」に切り替えます。
+**保護を有効にする前に**、ソフトウェアとハードウェアのフローオフロードを無効にし、稼働中の nft flowtable がないことを確認してください。
 
-有効にした状態で「保存して適用」を押します。自己診断に合格したら、30 秒以内に通信状態を確認して「新しい設定を維持」を押してください。期限を過ぎると元の設定に戻ります。無効にして適用する場合は確認不要です。
+初期状態では無効です。LuCI で「監視のみ」を選び、対象端末とプロキシ接続を確認してから「保護モード」に切り替えます。
+
+自己診断に合格したら、30 秒以内に通信状態を確認して「新しい設定を維持」を押します。時間が過ぎると元の設定に戻ります。
 
 [保護の動作確認](GUIDED-SETUP.ja.md#verify)
 
@@ -37,7 +39,7 @@ opkg では IPK（`2.0.1-2`）、apk では APK（`2.0.1-r2`）を使用しま�
 - **プロキシ保護。** 起動時、指定時間帯、またはプロキシ障害を確認したときにインターネット接続を遮断します。
 - **接続確認。** 既定は公式 HTTPS です。外部サイトの HTTPS への切り替えと、出口 IPv4 の確認もできます。
 - **状態と復旧。** 遮断理由やイベントログを確認できます。適用前にフォームのプロキシ設定をテストできます。
-- **LAN 制御 API。** 状態の確認と診断ができます。保護モードでは時間を指定した遮断の開始と解除もできます。 [API の使い方](API.ja.md)
+- **LAN 制御 API。** 状態の確認と診断ができます。保護モードでは時間を指定した遮断の開始と解除もできます。 [API の使い方](API.ja.md#api-access)
 
 <a href="images/luci-overview-ja.png"><img src="images/luci-overview-ja.png" alt="LuCI のプロキシ接続保護の概要。インターネットのアクセス状態、基本設定、イベントログを表示" width="640"></a>
 
@@ -48,12 +50,12 @@ opkg では IPK（`2.0.1-2`）、apk では APK（`2.0.1-r2`）を使用しま�
 
 LuCI と firewall4/nftables が必要です。保護対象はこのルーターを通る IPv4・IPv6 の新規および既存の TCP・UDP 接続です。このルーターを経由しない通信は遮断できません。
 
-[保護モードの前提条件](COMPATIBILITY.ja.md#requirements) · [PassWall と PassWall2 のノード切り替え](COMPATIBILITY.ja.md#passwall--passwall2)
+[テストマトリックス](TEST-MATRIX.ja.md) · [保護モードの前提条件](COMPATIBILITY.ja.md#requirements) · [PassWall と PassWall2 のノード切り替え](COMPATIBILITY.ja.md#passwall--passwall2)
 
 <a id="guide-docs"></a>
 
 ## ドキュメント
 
-[ユーザーガイド](USER-GUIDE.ja.md) · [ソースからのビルド](BUILDING.ja.md) · [プライバシー](PRIVACY.ja.md) · [PGHB ハートビートと診断](PGHB.ja.md) · [テストマトリクス](TEST-MATRIX.ja.md)
+[ユーザーガイド](USER-GUIDE.ja.md) · [ソースからのビルド](BUILDING.ja.md) · [プライバシー](PRIVACY.ja.md) · [PGHB ハートビートと診断](PGHB.ja.md)
 
 [MIT ライセンス](../LICENSE) · [第三者ソフトウェアの表示](THIRD_PARTY_NOTICES.ja.md) · [免責事項](DISCLAIMER.ja.md) · [貢献方法](CONTRIBUTING.ja.md)

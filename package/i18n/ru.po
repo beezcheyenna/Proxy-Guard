@@ -158,6 +158,9 @@ msgstr "Действующие временные блокировки API пр�
 msgid "Active timed block requests: %s"
 msgstr "Активные запросы временной блокировки: %s"
 
+msgid "Add entry"
+msgstr "Добавить запись"
+
 msgid "Advanced API diagnostics"
 msgstr "Расширенные настройки диагностики через API"
 
@@ -233,6 +236,9 @@ msgstr "Любая служба"
 msgid "Apply failed"
 msgstr "Не удалось применить настройки"
 
+msgid "Apply unchecked"
+msgstr "Применить без проверки"
+
 msgid "Applying the settings was interrupted."
 msgstr "Применение настроек было прервано."
 
@@ -258,7 +264,7 @@ msgid "Automatic client detection is ambiguous or unavailable. Select the client
 msgstr "Не удалось однозначно определить прокси-клиент. Выберите клиент и проверьте порты прослушивания."
 
 msgid "Automatic detection"
-msgstr "Автоматическое обнаружение"
+msgstr "Автоопределение"
 
 msgid "Automatic plugin restart is off"
 msgstr "Автоперезапуск плагина отключён"
@@ -322,9 +328,6 @@ msgstr "Мостовая фильтрация"
 
 msgid "Bridged traffic enters the IP firewall and may affect switching; blocking is not enabled"
 msgstr "Мостовой трафик входит в брандмауэр IP и может повлиять на переключение; блокировка не включена"
-
-msgid "By default, checks use the official heartbeat service at hb.pghb.app. No URL is needed. The official heartbeat, official exit checks and detailed diagnostics require TLS 1.3 with X25519MLKEM768. Incompatible connections fail these checks. Try Monitor only first."
-msgstr "По умолчанию связь проверяется через официальный сервис hb.pghb.app. Указывать URL не нужно. Для официальных проверок связи и выходного IP-адреса, а также подробной диагностики требуется TLS 1.3 с X25519MLKEM768. При несовместимом подключении проверки завершатся ошибкой. Сначала попробуйте режим «Только мониторинг»."
 
 msgid "CPU (total)"
 msgstr "CPU (всего)"
@@ -457,9 +460,6 @@ msgstr "Процессы Proxy Guard проверяются каждые 5 се�
 
 msgid "Check current settings"
 msgstr "Проверить текущие настройки"
-
-msgid "Check details are listed below. Hide any API UUIDs before sharing the event log."
-msgstr "Подробности проверок приведены ниже. Прежде чем делиться журналом событий, скройте в нём UUID для доступа к API."
 
 msgid "Check interval"
 msgstr "Интервал проверки"
@@ -2041,6 +2041,9 @@ msgstr "Дистанционное техническое обслуживани
 
 msgid "Remote service unavailable"
 msgstr "Удалённая служба недоступна"
+
+msgid "Remove entry"
+msgstr "Удалить запись"
 
 msgid "Remove hb.pghb.app/f from routine checks. On the Proxy Guard overview, select “Test proxy settings in this form”, then “Run official HTTPS diagnostics”. Official diagnostics use the applied proxy settings."
 msgstr "Удалите hb.pghb.app/f из адресов регулярных проверок. На странице обзора Proxy Guard нажмите «Проверить настройки прокси из формы», затем в открывшемся окне выберите «Запустить подробную диагностику через официальный HTTPS-сервис». Официальная диагностика использует уже применённые настройки прокси."

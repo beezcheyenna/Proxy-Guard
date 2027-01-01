@@ -1,0 +1,11 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu;umask 077;export PGVER=r9 CAP7=8
+one_rate(){
+ local job="$1";shift;local rc=0
+ GROUP7="$job" python3 -Bu vm/rate/runner.py ow24 pwxr rate vless tcp guard 2 3 "$@" >"logs/$job.log" 2>&1 || rc=$?
+ echo "$job $rc" >>logs/rates.out
+ return "$rc"
+}
+one_rate repeat-rate & p=$!
+one_rate repeat-fixed fixed & q=$!
+res=0;wait "$p" || res=1;wait "$q" || res=1;exit "$res"

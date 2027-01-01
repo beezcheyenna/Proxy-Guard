@@ -1,0 +1,18 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+umask 077
+for p in net/logs/{A,B,C,D,E,F,G,H,I,J}{7,8}.rc logs/{q7,q8,o0,o4}.rc;do test -s "$p" && test "$(cat "$p")" = '0' || { echo "$p";exit 1;};done
+python3 -B continuous/check.py --final >logs/cpu-results
+python3 -B net/validate.py --final >logs/network-results
+python3 -B metric.py --final >logs/compare-results
+python3 -B qbench/verify.py --final >logs/ab-results
+python3 -B offsets/verify.py --final >logs/offset-results
+python3 -B verify-all.py --final >logs/verification
+cat logs/verification
+for p in "$R7" "$R8";do
+ (cd "$p/ipk";sha256sum -c SHA256SUMS;cat SHA256SUMS)
+ cmp "$p"/ipk/*.ipk "$p"/candidate/*.ipk
+done
+cmp "$R8"/ipk/*.ipk candidate/*.ipk
+for folder in "$W"/{net,continuous,qbench,offsets};do test -z "$(find "$folder" -type l -print -quit)";done
+echo VERIFIED

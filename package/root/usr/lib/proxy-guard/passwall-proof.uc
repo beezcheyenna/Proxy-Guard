@@ -8,13 +8,15 @@ function dispatch(text, family, second) {
     // entire line containing that literal so the anchored grammar is exact.
     let start=rindex(substr(text,0,first),'\n')+1;
     for (let line in split(substr(text,start),'\n')) {
-        let head=index(line,'chain ')>=0 && match(line,/^\s*chain (PSW2?_(MANGLE|MANGLE_V6|NAT|RULE|DNS)|mangle_prerouting|dstnat) \{$/);
+        // Include the target body in the proof even if all parent jumps are unchanged.
+        let head=index(line,'chain ')>=0 && match(line,/^\s*chain (PSW2?_(MANGLE|MANGLE_V6|NAT|RULE|DNS)|PSW_SINK_[A-Za-z0-9_]+|mangle_prerouting|dstnat) \{$/);
         if (head) {
             name=head[1];
             if (substr(name,0,3)=='PSW') {
                 if ((substr(name,0,5)=='PSW2_')!=!!second) { name=null;continue; }
                 if (second) name='PSW_'+substr(name,5);
             }
+            if (name in out) die('duplicate PassWall chain');
             out[name]=[];
             continue;
         }
@@ -48,6 +50,8 @@ export function dispatch_matches(saved, live, family, local_wan, second) {
     for (let name,a in previous) {
         let b=current[name];
         if (!b || length(a)!=length(b)) return false;
+        if (!second && (name=='PSW_RULE' || index(name,'PSW_SINK_')==0) &&
+            (!length(a) || (length(a)==1 && match(a[0],/^(counter )?drop$/)))) return false;
         for (let i=0;i<length(a);i++) {
             if (a[i]==b[i]) continue;
             let ip=wan_address(b[i], name);

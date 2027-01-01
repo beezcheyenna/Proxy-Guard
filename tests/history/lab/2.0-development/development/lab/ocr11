@@ -1,0 +1,11 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v11
+rc=0
+test ! -e logs/clientRetryOcr-v11.log
+python3 -Bu bin/campaign.py custom 1 clientRetryOcr 'im25 client_guard ocr web' 'im25 client_guard ocr web' >logs/clientRetryOcr-v11.log 2>&1||rc=1
+tail -n3 logs/clientRetryOcr-v11.log
+test ! -e logs/ocr-alt11.log
+PG_LAB_ENDPOINT=sing-box python3 -Bu bin/ocr_alt11_campaign.py custom 1 ocrAlternate 'im25 client_guard ocr web' >logs/ocr-alt11.log 2>&1||rc=1
+tail -n2 logs/ocr-alt11.log
+exit "$rc"

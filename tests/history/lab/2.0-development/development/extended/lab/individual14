@@ -1,0 +1,62 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+ver=$1
+arch=$2
+case "$arch" in
+ x86_64) target=x86-64; x=x86;;
+ aarch64_generic) target=rockchip-armv8; x=armsr;;
+ aarch64_cortex-a53) target=mediatek-filogic; x=armsr;;
+ aarch64_cortex-a72) target=bcm27xx-bcm2711; x=armsr;;
+ aarch64_cortex-a76) target=bcm27xx-bcm2712; x=armsr;;
+ *) exit 2;;
+esac
+test "$ver" = 24 || test "$ver" = 25
+source="$W/builds/$ver-$target"
+d="${SDK14_DIR:?}"
+test -f "$3"
+test "$W" = "$PWD"
+export TOPDIR="$d" SDK=1 OPENWRT_BUILD=1 SOURCE_DATE_EPOCH=1792108800 LC_ALL=C LANG=C
+export PATH="$d/no-external:/usr/local/bin:/usr/bin:/bin"
+if [ "$#" = 3 ]; then
+ test ! -e "$d"
+ mkdir -m700 "$d"
+ tar --zstd -xf "$3" --no-same-owner --strip-components=1 --exclude='*/staging_dir/host/bin/git' --exclude='*/staging_dir/host/bin/wget' --exclude='*/staging_dir/host/bin/curl' -C "$d"
+ cd "$d"
+ mkdir no-external tmp
+ export TMPDIR="$d/tmp"
+ for tool in git git-remote-https curl wget hg svn ssh scp;do
+  printf '#!/bin/sh\nprintf "%%s\\n" "$0" >>"$TOPDIR/no-external/blocked"\nexit 127\n' >"no-external/$tool"
+  chmod 700 "no-external/$tool"
+ done
+ test ! -e staging_dir/host/bin/git
+ export HOME="$d/tmp"
+ cp -a "$W/build/rebuild-v14d/src/package" package/luci-app-proxy-guard
+ cmp package/luci-app-proxy-guard/Makefile "$W/src/package/Makefile"
+ stage=$(echo staging_dir/target-*)
+ test -d "$stage/usr/include"
+ mkdir -p "$stage/usr/lib" "$stage/pkginfo" staging_dir/packages
+ cp -a "$W/builds/include/." "$stage/usr/include/"
+ cp -a "$W/builds/uc$ver/include/." "$stage/usr/include/"
+ cp -a "$W/builds/link-$ver-$x/." "$stage/usr/lib/"
+ for lib in liblua libucode libcurl libjson-c;do
+  needed=$(readelf -d "$W/builds/root-$ver-$x/usr/lib/$lib.so"|sed -n 's/.*(SONAME).*: \[\([^]]*\)\].*/\1/p')
+  test -n "$needed"
+  echo "$needed" > "$stage/pkginfo/$lib.provides"
+  echo "$needed" |sed 's/^.*\.so\.//' > "$stage/pkginfo/$lib.version"
+ done
+ echo 1 > "$stage/pkginfo/libgcc.version"
+ echo libgcc_s.so.1 > "$stage/pkginfo/libgcc.provides"
+ echo libc.so > "$stage/pkginfo/libc.provides"
+ make -s -j1 -C scripts/config conf
+ scripts/config/conf --defconfig=/dev/null Config-build.in
+ grep '^CONFIG_TARGET_ARCH_PACKAGES=' .config
+ grep -q "CONFIG_TARGET_ARCH_PACKAGES=\"$arch\"" .config
+ printf '\nCONFIG_PACKAGE_luci-app-proxy-guard=m\n' >>.config
+fi
+cd "$d"
+export TMPDIR="$d/tmp" HOME="$d/tmp"
+test -s .config && test -x scripts/config/conf
+export PATH="$d/no-external:$d/staging_dir/host/bin:/usr/local/bin:/usr/bin:/bin"
+make -C package/luci-app-proxy-guard -j1 compile V=s
+find bin -name 'luci-app-proxy-guard*' -type f -printf '%f %s\n'

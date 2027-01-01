@@ -20,20 +20,18 @@ After a restart, check for a completion message from that restart. Access also r
 
 | Client | Log format | Recognized messages |
 | --- | --- | --- |
-| PassWall | `YYYY-MM-DD HH:MM:SS: message` | Fixed Chinese lifecycle messages and retained legacy identifiers. |
-| PassWall2 | `YYYY-MM-DD HH:MM:SS: message` | English, Simplified Chinese, Traditional Chinese, Russian and Persian lifecycle messages. |
-| OpenClash | `YYYY-MM-DD HH:MM:SS [level] message` | English lifecycle identifiers, with supported dynamic firewall-reload messages. |
-| Nikki | `[YYYY-MM-DD HH:MM:SS] [component] message` | English App/Core/Proxy/Profile lifecycle identifiers and delayed-start messages. |
-| HomeProxy | `YYYY-MM-DD HH:MM:SS [DAEMON] message` | English lifecycle identifiers and the versioned sing-box startup-completed message. |
+| PassWall | `YYYY-MM-DD HH:MM:SS: message` | Chinese messages for restarts, rule changes and startup completion, including older wording. |
+| PassWall2 | `YYYY-MM-DD HH:MM:SS: message` | Restart, rule change and startup completion messages in English, Simplified or Traditional Chinese, Russian and Persian. |
+| OpenClash | `YYYY-MM-DD HH:MM:SS [level] message` | English messages for startup, shutdown, restart, startup failure and firewall rule reloads. |
+| Nikki | `[YYYY-MM-DD HH:MM:SS] [component] message` | English App/Core/Proxy/Profile messages for startup, delayed start, shutdown, configuration errors and TUN timeouts. |
+| HomeProxy | `YYYY-MM-DD HH:MM:SS [DAEMON] message` | English messages for service reloads, stops and configuration errors, plus sing-box startup messages with the version number. |
 
-If a restart goes undetected, check the log path, timestamp and wording against the table. Forks and translations can change messages. A short interruption between polls can go unnoticed.
+If a restart goes undetected, check the log path, timestamps and message format. Forks and translations may change the wording. Brief interruptions between polls can go unnoticed.
 
 <details>
 <summary>Timestamp handling and read limits</summary>
 
-Timestamps are interpreted in the router's local time zone. The schedule's fixed UTC offset does not change log timestamp parsing. Delays use monotonic time.
-
-The reader processes at most 64 KiB per round and supports CRLF, partial lines, truncation and rotation. Unknown formats, invalid or future timestamps and missing logs require attention. Polling cannot observe rule deletion before its message is written, and short changes between samples can be missed.
+Log timestamps use the router’s local time zone, independent of the schedule’s fixed UTC offset. Each poll reads up to 64 KiB and handles CRLF, partial lines, truncation and rotation.
 
 </details>
 

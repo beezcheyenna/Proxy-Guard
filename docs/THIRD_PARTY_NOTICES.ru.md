@@ -6,7 +6,7 @@
 
 ## Собственный код
 
-Copyright (c) 2026 Proxy Guard contributors.
+Copyright (c) 2026-2027 Proxy Guard contributors.
 
 Оригинальный код и документация доступны по корневой [лицензии MIT](../LICENSE). Строки, патчи, библиотеки, интерпретаторы, инструменты, ядра и прошивки сохраняют свои условия.
 
@@ -36,10 +36,11 @@ PassWall: Copyright (C) 2018-2020 L-WRT Team, Copyright (C) 2021-2025 xiaorouji,
 
 ## Встроенные библиотеки HTTPS
 
-В пакетах IPK и APK модуль `proxy_guard_native.so` статически связан с libcurl 8.23.0 (лицензия curl) и OpenSSL 3.5.10 (Apache-2.0). Тексты обеих лицензий устанавливаются в `/usr/share/proxy-guard/LICENSES/UPSTREAM/`.
+В пакетах IPK и APK модуль `proxy_guard_native.so` статически связан с nghttp2 1.72.0 (MIT), libcurl 8.23.0 (лицензия curl) и OpenSSL 4.1.1 (Apache-2.0). Тексты всех трёх лицензий устанавливаются в `/usr/share/proxy-guard/LICENSES/UPSTREAM/`.
 
+- [nghttp2 1.72.0 · MIT](../LICENSES/UPSTREAM/nghttp2-COPYING.txt) — Copyright (c) 2012, 2014, 2015, 2016 Tatsuhiro Tsujikawa and nghttp2 contributors.
 - [libcurl 8.23.0 · curl](../LICENSES/UPSTREAM/curl-COPYING.txt) — Copyright (c) 1996 - 2026, Daniel Stenberg, <daniel@haxx.se>, and many contributors.
-- [OpenSSL 3.5.10 · Apache-2.0](../LICENSES/UPSTREAM/OpenSSL-LICENSE.txt) — Copyright (c) 1998-2026 The OpenSSL Project Authors. Copyright (c) 1995-1998 Eric A. Young, Tim J. Hudson. All rights reserved.
+- [OpenSSL 4.1.1 · Apache-2.0](../LICENSES/UPSTREAM/OpenSSL-LICENSE.txt) — Copyright (c) 1998-2026 The OpenSSL Project Authors. Copyright (c) 1995-1998 Eric A. Young, Tim J. Hudson. All rights reserved.
 
 ## Зависимости OpenWrt
 

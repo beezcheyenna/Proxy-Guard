@@ -10,7 +10,7 @@
 
 Use IPK for opkg or APK for apk. Match the full architecture name to your firmware and use its feeds for dependencies.
 
-**Available architectures**
+**Architecture names you may see**
 
 `x86_64` · `aarch64_generic` · `aarch64_cortex-a53` · `aarch64_cortex-a72` · `aarch64_cortex-a76`
 
@@ -20,11 +20,11 @@ Use IPK for opkg or APK for apk. Match the full architecture name to your firmwa
 
 Download the package and `SHA256SUMS` from the same release. For APK, also download `proxy-guard-local.pem`.
 
-These examples use the `x86_64` packages for 2.0.1. Use the filename you downloaded in both `PG_PACKAGE` and the install command.
+Use the downloaded filename in `PG_PACKAGE` and the install command. [Tested firmware and packages](TEST-MATRIX.md#r8)
 
 ```sh
-PG_PACKAGE=luci-app-proxy-guard_2.0.1-2_x86_64.ipk
-# PG_PACKAGE=luci-app-proxy-guard-2.0.1-r2_x86_64.apk
+PG_PACKAGE=luci-app-proxy-guard_2.1.0-8_x86_64.ipk
+# PG_PACKAGE=luci-app-proxy-guard-2.1.0-r8_x86_64.apk
 awk -v f="$PG_PACKAGE" '$2 == f { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.selected &&
 sha256sum -c SHA256SUMS.selected
 ```
@@ -51,7 +51,7 @@ Place the verified files in `/tmp` on the router. Run the command for your packa
 ### IPK (opkg)
 
 ```sh
-opkg install /tmp/luci-app-proxy-guard_2.0.1-2_x86_64.ipk
+opkg install /tmp/luci-app-proxy-guard_2.1.0-8_x86_64.ipk
 ```
 
 ### APK (apk)
@@ -62,7 +62,7 @@ Install the key first. For offline installation with all dependencies available 
 mkdir -p /etc/apk/keys &&
 cp /tmp/proxy-guard-local.pem /etc/apk/keys/proxy-guard-local.pem &&
 chmod 0644 /etc/apk/keys/proxy-guard-local.pem &&
-apk add /tmp/luci-app-proxy-guard-2.0.1-r2_x86_64.apk
+apk add /tmp/luci-app-proxy-guard-2.1.0-r8_x86_64.apk
 ```
 
 <a id="guide-setup"></a>
@@ -71,21 +71,23 @@ apk add /tmp/luci-app-proxy-guard-2.0.1-r2_x86_64.apk
 
 Open **Services → Proxy Guard** in LuCI to start the wizard.
 
-In the wizard, select **Enable Proxy Guard** and **Monitor only**, then click **Save & Apply**. Once verification passes, check Internet access on the selected device. If it works as expected, choose **Keep new settings** within 30 seconds. If Internet access is unexpectedly blocked, choose **Restore previous settings now** or let the timer expire.
+Select **Enable Proxy Guard** and **Monitor only**. Follow the [setup guide](GUIDED-SETUP.md) to choose the protected addresses and confirm the settings.
 
-Before enabling blocking, choose **Test proxy settings in this form** to check the settings shown on the page. In the test window, **Run official HTTPS diagnostics** uses the settings already applied on the router. Neither test releases a block.
-
-[Quick setup](GUIDED-SETUP.md) · [Check that protection works](GUIDED-SETUP.md#verify) · [Protection mode prerequisites](COMPATIBILITY.md#requirements)
+[Check that protection works](GUIDED-SETUP.md#verify) · [Protection mode prerequisites](COMPATIBILITY.md#requirements)
 
 **Stopping the Proxy Guard service can leave its firewall rules blocking traffic.** To remove the plugin’s blocks, open **General settings**, clear **Enable Proxy Guard** and click **Save & Apply**. If you cannot reach LuCI, follow the [recovery procedure](RECOVERY.md).
 
 ## Upgrade
 
+On OpenWrt 24.10.8 and iStoreOS 24.10.8 (`x86_64` IPK), upgrades from 2.1.0 r1 and r7 to r8 preserved custom settings. A direct upgrade from 2.0.1 to 2.1.0 r8 has not been tested. [Tested upgrade paths](TEST-MATRIX.md#install)
+
 Before upgrading, finish any pending confirmation or rollback and back up the router configuration. In **Raw UCI configuration**, **Download editor contents** includes unsaved edits and any secrets you typed. Hidden values remain placeholders, so this file alone may be insufficient for recovery.
 
 Install the matching package. Reopen Proxy Guard in LuCI and check your saved settings and protection scope.
 
-If you use [PGHB](PGHB.md) for connectivity or exit IPv4 checks, verify the heartbeat through your proxy in **Monitor only** before switching to **Protect Internet access**. PGHB checks in 2.0.1 r2 require TLS 1.3 with `X25519MLKEM768`. Repeated failures can block Internet access. [Test the proxy](USER-GUIDE.md#test-current-proxy).
+- **PassWall** — You can keep [Reload Leak Protection](COMPATIBILITY.md#passwall-reload) enabled. After a restart or reload, wait for the forwarding rules and the proxy connection to pass verification.
+- **API clients** — If [`GET /status`](API.md#api-access) returns `403 lan_required`, check the router’s return route to the caller. The same source restrictions now apply to all endpoints.
+- [PGHB](PGHB.md#validation) requires TLS 1.3 for both connectivity and exit IPv4 checks. If protection is active, leave it on and select **[Test proxy settings in this form](USER-GUIDE.md#test-current-proxy)**. Before enabling protection for the first time, test in **Monitor only**.
 
 ## Uninstall
 

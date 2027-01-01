@@ -1,0 +1,20 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v14
+test ! -e "$out"/sockets-followup
+cmp <(sed 's/sockets-settled/sockets-followup/' bin/socketsAB12E.py) bin/socketsFollow14.py
+test -z "$(ps -e -o comm=|grep '^qemu-system-'||:)"
+mkdir "$out/sockets-followup"
+for round in 2 3 4 5;do
+ if ((round%2==0));then order="ow25 ow24";else order="ow24 ow25";fi
+ for fw in $order;do
+  log=logs/port-follow-$round-$fw-v14.log;test ! -e "$log"
+  echo "$(date -u +%T)" "$round" "$fw" start
+  if python3 -Bu bin/socketsFollow14.py "$fw" setup >"$log" 2>&1; then
+   echo "$(date -u +%T)" "$round" "$fw" pass
+  else
+   tail -n9 "$log"|cut -c1-104
+   exit 1
+  fi
+ done
+done

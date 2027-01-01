@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #include "net.h"
+#include "proc-socket.h"
+#include <arpa/inet.h>
+#include <sys/socket.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <json-c/json.h>
@@ -9,9 +12,79 @@
 #include <time.h>
 #include <unistd.h>
 
-#ifndef PG_NET_RUNTIME
-#define PG_NET_RUNTIME "/var/run/proxy-guard"
-#endif
+// Authenticate the connected local TCP peer before presenting a reusable
+// SOCKS credential. A listener check before connect alone is racy. Require
+// the exact reversed tuple of this connection, an accepted socket (nonzero
+// inode), and the same kernel UID as the private credential reader.
+static int peer_row(const char *line, const char *src, const char *dst)
+{
+    while (pg_column_space(*line)) ++line;
+    const char *a=pg_next_column(line);
+    const char *b=pg_next_column(a);
+    const char *state=pg_next_column(b);
+    if (strncmp(state,"01",2) || !pg_column_space(state[2])) return 0;
+    size_t n=strlen(src);
+    if (strncmp(a,src,n) || !pg_column_space(a[n]) ||
+        strncmp(b,dst,n) || !pg_column_space(b[n])) return 0;
+    const char *owner=state;
+    for (int i=0;i<4;i++) owner=pg_next_column(owner);
+    const char *inode=pg_next_column(pg_next_column(owner));
+    if (*inode<'1' || *inode>'9') return 0;
+    char uid[24];
+    snprintf(uid,sizeof(uid),"%u",(unsigned)geteuid());
+    n=strlen(uid);
+    return !strncmp(owner,uid,n) && pg_column_space(owner[n]) ? 1 : -1;
+}
+
+bool pg_net_peer(int fd, int port, int64_t deadline)
+{
+    struct sockaddr_in here={0}, peer={0};
+    socklen_t n=sizeof(here);
+    if (getsockname(fd,(void *)&here,&n) || n!=sizeof(here) ||
+        getpeername(fd,(void *)&peer,&n) || n!=sizeof(peer) ||
+        here.sin_family!=AF_INET || peer.sin_family!=AF_INET ||
+        here.sin_addr.s_addr!=htonl(INADDR_LOOPBACK) ||
+        peer.sin_addr.s_addr!=here.sin_addr.s_addr ||
+        ntohs(peer.sin_port)!=port || !here.sin_port) return false;
+    char address[2][33];
+    snprintf(address[0],sizeof(address[0]),"%08X",(unsigned)here.sin_addr.s_addr);
+    snprintf(address[1],sizeof(address[1]),"%016X%08X%08X",0,
+             (unsigned)htonl(0xffff),(unsigned)here.sin_addr.s_addr);
+    char src[2][40], dst[2][40];
+    for (int j=0;j<2;j++) {
+        snprintf(src[j],sizeof(src[j]),"%.32s:%04X",address[j],(unsigned)port);
+        snprintf(dst[j],sizeof(dst[j]),"%.32s:%04X",address[j],(unsigned)ntohs(here.sin_port));
+    }
+    int64_t now=pg_net_now();
+    if (now<0) return false;
+    // A backlog entry has no accepted inode yet. Bound retries by the
+    // original request deadline and a short local scheduling allowance.
+    if (deadline>now+200000000) deadline=now+200000000;
+    for (int pass=0;pass<16 && now>=0 && now<deadline;pass++) {
+        for (int j=0;j<2;j++) {
+            FILE *file=fopen(j ? "/proc/net/tcp6" : "/proc/net/tcp","re");
+            if (!file) continue;
+            char row[512];
+            int result=0;
+            unsigned lines=0;
+            while (fgets(row,sizeof(row),file)) {
+                if (!(++lines%64)) {
+                    now=pg_net_now();
+                    if (now<0 || now>=deadline) break;
+                }
+                result=peer_row(row,src[j],dst[j]);
+                if (result) break;
+            }
+            fclose(file);
+            now=pg_net_now();
+            if (now<0 || now>=deadline) return false;
+            if (result) return result>0;
+        }
+        usleep(2000);
+        now=pg_net_now();
+    }
+    return false;
+}
 
 void pg_net_register(lua_State *L)
 {

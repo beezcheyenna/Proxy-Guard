@@ -1,0 +1,37 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v12
+cd "$W"
+rel=25
+export ARMCPU=cortex-a76
+raw=vm/base/arm-25-v12a76.raw
+d="$out/arm/arm25-fullv12a76-sample-afbd91"
+mkdir -p "$out/arm-initial"
+test ! -e "$out/arm-initial/arm25-fullv12a76-sample-afbd91"
+python3 -B - "$d" "$raw" <<'PY'
+from pathlib import Path as P
+import sys,json,hashlib
+x=P(sys.argv[1])
+m=json.loads((x/'manifest.json').read_bytes())
+assert not m.get('ok') and m['stopped'] and m['powered_off'] and m['status']==0 and m['sha256']==hashlib.sha256(P(sys.argv[2]).read_bytes()).hexdigest()
+assert 'stdin:18: assertion failed!' in (x/'install.log').read_text()
+PY
+mv "$d" "$out/arm-initial/"
+l=logs/arm-25-aarch64_cortex-a76-v12-retry.log
+test ! -e "$l"
+python3 -Bu bin/armboot.py "25" v12a76 >"$l" 2>&1 || { tail -n8 "$l"|cut -c1-118;exit 1; }
+echo "$(date -u +%T)" "$rel" aarch64_cortex-a76 OK
+for kind in active compact reduced;do
+ for f in g a53 a72 a76;do
+  l="logs/arm-$kind-$rel-$f-v12.log";test ! -f "$l"
+  python3 -Bu "bin/arm_$kind.py" "$rel" "$f" fh >"$l" 2>&1 || { tail -5 "$l"|cut -c1-121;exit 1; }
+  echo "$(date -u +%T)" "$rel" "$kind" "$f" OK
+ done
+done
+
+ver=$rel
+for profile in p2s pws; do
+ l=logs/x86-reduced-$ver-$profile-v12.log;test ! -e "$l"
+ PG_LAB_ENDPOINT=sing-box python3 -Bu bin/x86_reduced.py "ow$ver" client_pair "$profile" >"$l" 2>&1 || { tail -c 300 "$l";exit 1; }
+ echo "$(date -u +%T)" "$ver" "$profile" OK
+done

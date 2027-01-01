@@ -1,0 +1,36 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+cd "$W"
+ref="$W/build/ref1"
+mkdir "$ref"
+cp "$cost/snapshot-materials"/{runtime-manifest.json,runtime.py} "$ref/"
+cp -a baseline/src/package/root "$ref/"
+cp -a src/tests "$ref/"
+sed -i 's/@PROXY_GUARD_VERSION@/1.0.2/g' "$ref/root/www/luci-static/resources/view/proxy-guard/overview.js"
+python3 - <<'PY'
+from pathlib import Path as P
+import json,hashlib
+d=P('build/ref1')
+manifest=json.load((d/'runtime-manifest.json').open())['files']
+assert len(manifest)==97
+for k,h in manifest.items():
+ assert k.startswith('/') and '..'not in k.split('/')
+ p=d/'root'/k[1:]
+ assert p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest()==h, k
+print('PASS',len(manifest),'reference runtime files matched')
+p=P('bin/prepare.py')
+s=p.read_text().replace("base=PREP/(fw+'-guard.qcow2')","base=P(os.environ['VROOT'])/'prepared'/(fw+'-guard.qcow2')")
+s=s.replace(" step(g,'client-deps'", " step(g,'overlay','python3 -B /mnt/pg-test/runtime.py',120)\n step(g,'client-deps'")
+assert 'VROOT' in s and 'runtime.py' in s
+P('bin/prepare_ref.py').write_text(s)
+PY
+img="$W/vm/base/driver-24-ref1.raw";test ! -e "$img"
+truncate -s 32M "$img";mkfs.ext4 -Fq -m0 -d "$ref" "$img";chmod 400 "$img"
+cp -p "$img" "$W/vm/base/driver-25-ref1.raw"
+for era in ref1 v7;do
+ target=$W/bench-$era;mkdir "$target"
+ cp -p bench/*.py "$target"/
+ if [ "$era" = ref1 ];then sed -i 's/len(fs)==101/len(fs)==97/' "$target/bench.py";fi
+ sed -i 's/window(\x27disabled\x27+str(n),20,setup)/window(\x27disabled\x27+str(n),60 if cpu==2 else 35,setup)/;s/window(tag+str(i),22,setup)/window(tag+str(i),60 if cpu==2 else 36,setup)/' "$target/bench.py"
+ grep -n 'window(' "$target/bench.py"
+done

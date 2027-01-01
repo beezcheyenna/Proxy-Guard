@@ -1,0 +1,6 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+. src/cc-env
+python3 -B src/rnpp.py
+for v in longwatch renewals; do out=watch-time;test "$v" != renewals || out=bench; "$CC" -std=gnu17 -O2 -Werror -Wall -Wextra src/"$v".c -o vm/renewals/client/"$out";done
+sha256sum vm/renewals/client/{bench,measure.py,watch-time}

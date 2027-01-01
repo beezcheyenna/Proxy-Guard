@@ -1,0 +1,13 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+export HOME="$r/home" TMPDIR="$r/tmp"
+set -o pipefail
+(cd src; find . -type f -print0|LC_ALL=C sort -z|xargs -0 sha256sum)>logs/server.sha256;cmp logs/{server,source}.sha256
+bash release.sh >logs/compile.log 2>&1 || { tail -12 logs/compile.log|cut -c1-189;tail -n8 logs/prepare.log|cut -c1-136;exit 1; }
+mkdir -p native; cp -a out/24-x86_64/native/. native/
+cmp logs/libs.initial logs/libs.final
+bash build.sh candidate >logs/build.log 2>&1 || { tail -n9 logs/build.log|cut -c1-189;exit 1; }
+cmp candidate/*.ipk out/24-x86_64/*.ipk
+cp -a out/24-x86_64/{files.json,result.json} candidate/
+python3 -B scripts/ipk.py|tee logs/ipk-check.log
+date -u;cat candidate/SHA256SUMS

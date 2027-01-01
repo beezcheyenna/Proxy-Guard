@@ -1,0 +1,8 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+export W="$W8" R="$R8"
+. "$N/src/cc-env"
+for v in 7 8;do
+ base="$R";[ "$v" = 7 ] && base="$R7"
+ "$CC" -I"$base"/src/package/src $CFLAGS -DREV=$v -I"$STAGING_DIR"/usr/include -L"$STAGING_DIR"/usr/lib -o qbench/query$v qbench/cost.c "$base"/src/package/src/common.c -pthread -llua
+done

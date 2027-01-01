@@ -15,7 +15,13 @@ Use the local API to read status or run diagnostics. Starting or cancelling a ti
 | POST | [`/block`](#api-block) | Start a timed Internet block |
 | POST | [`/cancel`](#api-cancel) | Cancel a timed block |
 
+<a id="api-access"></a>
+
 ## Connect to the router
+
+**Every endpoint, including `GET /status`, requires HTTPS and the current API UUID.** The router accepts requests from its loopback addresses (`127.0.0.1` or `::1`) or from a client it can reach directly through an interface in the `lan` firewall zone. If the return route uses another gateway, the router rejects the request with `403 lan_required`. This can affect routed VLANs and VPN clients.
+
+Use the router’s management hostname as listed on its certificate. For a private CA or a self-signed certificate, pass the trusted CA or certificate to curl with `--cacert`.
 
 In LuCI, open **Local control API**, select **Enable local control API**, then click **Save & Apply**. Confirm the settings if prompted. Use **Copy UUID** next to **API UUID** and send `Authorization: Bearer YOUR_UUID` with every request.
 
@@ -24,8 +30,6 @@ To change the UUID, select **Replace UUID** in LuCI and confirm. The old UUID st
 If you disable the API and apply the change, the UUID becomes invalid immediately. Rolling back the settings cannot restore it. Re-enabling the API or restarting the router with the API enabled generates a new UUID. Update every app that uses the API whenever the UUID changes.
 
 API calls require no LuCI login. Accepted requests return the UUID, which administrators can also see in the LuCI event log. **Redact it before sharing responses or logs.**
-
-**Use the router’s existing management HTTPS address.** The API allows loopback or a peer with a directly connected return route through a device in the firewall zone named `lan`. Sources reached through another gateway are rejected. Other LAN zones, routed VLANs and VPN clients may receive `403 lan_required`. Use a hostname covered by the router certificate. For a private CA or a self-signed router certificate, supply the trusted CA or certificate with curl’s `--cacert` option.
 
 Replace `router.example` with the router’s HTTPS hostname and `YOUR_UUID` with its current API UUID. The JSON below shows example responses with placeholder values. Call the POST endpoints only when you intend to change Internet access for the configured protection scope.
 
@@ -153,6 +157,10 @@ HTTP 200
         "value": "TLSv1.3"
       },
       {
+        "name": "x-pghb-kex",
+        "value": "X25519MLKEM768"
+      },
+      {
         "name": "x-pghb-nonce",
         "value": "0123456789abcdef0123456789abcdef"
       }
@@ -161,7 +169,9 @@ HTTP 200
 }
 ```
 
-`milliseconds` is the total diagnostic time. The values in `timings` are cumulative milliseconds from the start of the request to the TCP connection with the proxy (`proxy_tcp_ms`), completion of the TLS handshake (`tls_ready_ms`) and the first HTTP response byte (`first_http_byte_ms`). Do not add them together.
+`milliseconds` measures the entire diagnostic, including any ECH lookup and retries. The `timings` values measure elapsed milliseconds from the start of the final request attempt to the TCP connection with the proxy (`proxy_tcp_ms`), completion of the TLS handshake (`tls_ready_ms`) and the first byte of the HTTP response (`first_http_byte_ms`). Do not add them together.
+
+For `/f`, look for [`X-PGHB-KEX`](PGHB.md#pghb-kex) in `diagnostics.headers` to see the key exchange group negotiated with Cloudflare. Header names are case-insensitive. The field is optional.
 
 `diagnostics.headers` lists `X-PGHB-*` names and values in response order as strings. Repeated `X-PGHB-IP` or `X-PGHB-Nonce` headers fail validation. Other repeated headers can appear as separate entries. Non-UTF-8 values include `"encoding":"base64"`. `checked_at` is a Unix timestamp in seconds.
 
@@ -169,7 +179,11 @@ HTTP 200
 
 ### Start a timed block
 
-`POST /block` blocks Internet access for the configured scope. Enable the local API and run Proxy Guard in **Protect Internet access** mode. The default is 300 seconds and the initial maximum is 3,600 seconds. Omit `seconds` or use `0` for the configured default. The router generates an ID if you omit `request_id`. A supplied ID must be 8–64 characters using letters, digits, hyphens or underscores. Retrying an active ID with the same duration keeps its original expiry. A different duration returns `409 request_conflict`.
+`POST /block` blocks Internet access for the configured scope. Enable the local API and run Proxy Guard in **Protect Internet access** mode. The default is 300 seconds and the initial maximum is 3,600 seconds. Omit `seconds` or use `0` for the configured default.
+
+The router generates an ID if you omit `request_id`. A supplied ID must be 8–64 characters using letters, digits, hyphens or underscores. Retrying an active ID with the same duration keeps its original expiry. A different duration returns `409 request_conflict`.
+
+Applications using the same API UUID share a limit of **8 active blocks**. Replacing the UUID keeps existing blocks and their expiry times.
 
 ```sh
 curl -H 'Authorization: Bearer YOUR_UUID' \
@@ -223,10 +237,19 @@ HTTP 200
 
 | HTTP status and error | What to check |
 | --- | --- |
+| 400 `unexpected_query` | Remove the query string. Send POST parameters in the JSON body. |
+| 400 `invalid_request_id` | Use 8–64 letters, digits, hyphens or underscores for `request_id`. |
+| 400 `invalid_duration` | Use whole seconds up to the configured maximum, or `0` for the default. |
 | 401 `authentication_required` | The UUID is missing or invalid. Check the value shown in LuCI. |
-| 403 `https_required`, `api_disabled` or `lan_required` | Check HTTPS, the API switch or the peer’s route into the `lan` firewall zone. |
-| 409 `configuration_pending`, `configuration_changed`, `protection_not_active` or `request_conflict` | Confirm settings before retrying a diagnostic, verify protection mode for timed blocks, or use an ID with a matching duration. |
-| 429 | A diagnostic cooldown or active-request limit applies. Respect `Retry-After` when present. |
+| 403 `https_required` | Use the router’s HTTPS management address. |
+| 403 `api_disabled` | Enable the local API in LuCI and apply the settings. |
+| 403 `lan_required` | Check the [return route](#api-access) from the router to the caller, even for status queries. |
+| 409 `configuration_pending` | New settings await confirmation. Confirm them in LuCI or wait for rollback before retrying. |
+| 409 `configuration_changed` | Settings changed during the diagnostic check. Verify the active settings, then run the check again. |
+| 409 `protection_not_active` | For `/block` and `/cancel`, check that Proxy Guard is running in protection mode with the local API enabled. |
+| 409 `request_conflict` | This `request_id` is already active with a different duration. Retry with the original duration. Use a new ID for a separate block. |
+| 429 `diagnostic_cooldown` | Wait the number of seconds in `Retry-After` before running another diagnostic. |
+| 429 `too_many_requests` | Wait for a block to expire or [cancel one you no longer need](#api-cancel) before sending a new ID. |
 | 502 / 504 | The diagnostic request failed or timed out. Consult `diagnostics` for details when present. |
 | 503 `busy` | Another operation is in progress. Wait the number of seconds in `Retry-After` before retrying. |
 | 503 `policy_not_ready`, `request_state_unavailable` or `firewall_failed` | The firewall policy is not ready, request state is unavailable, or a rule update failed. Check protection status and the event log before retrying the same request ID. |

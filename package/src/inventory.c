@@ -55,7 +55,7 @@ static bool entry(struct pg_inventory *v, const struct nlmsghdr *n, bool flow)
     return true;
 }
 
-static bool dump(int fd, struct pg_inventory *v, bool flow, int64_t until)
+static bool dump(int fd, struct pg_inventory *v, bool flow, int64_t until, uint32_t serial)
 {
     const unsigned op = flow ? NFT_MSG_GETFLOWTABLE : NFT_MSG_GETTABLE;
     const struct sockaddr_nl kernel = { .nl_family = AF_NETLINK };
@@ -66,7 +66,7 @@ static bool dump(int fd, struct pg_inventory *v, bool flow, int64_t until)
         .msg = {
             .nlmsg_len = NLMSG_LENGTH(sizeof(struct nfgenmsg)),
             .nlmsg_type = (NFNL_SUBSYS_NFTABLES << 8) | op,
-            .nlmsg_seq = flow ? 2 : 1,
+            .nlmsg_seq = serial,
             .nlmsg_flags = NLM_F_REQUEST | NLM_F_DUMP
         },
         .gen = { .nfgen_family = AF_UNSPEC, .version = NFNETLINK_V0 }
@@ -103,13 +103,26 @@ static bool dump(int fd, struct pg_inventory *v, bool flow, int64_t until)
     }
 }
 
-bool pg_inventory(struct pg_inventory *v, bool flows)
+bool pg_inventory_query(struct pg_inventory *v, bool flows, struct pg_writer *reader)
 {
-    int fd = socket(AF_NETLINK,SOCK_RAW | SOCK_CLOEXEC | SOCK_NONBLOCK,NETLINK_NETFILTER);
-    if (fd < 0) return false;
+    if (reader->fd < 0 || reader->serial > UINT32_MAX-2) return false;
     *v = (struct pg_inventory){0};
     int64_t now = pg_ms(CLOCK_BOOTTIME);
-    bool ok = now >= 0 && dump(fd,v,false,now+350) && (!flows || dump(fd,v,true,now+350));
-    close(fd);
+    return now >= 0 && dump(reader->fd,v,false,now+350,++reader->serial) &&
+        (!flows || dump(reader->fd,v,true,now+350,++reader->serial));
+}
+
+bool pg_inventory_open(struct pg_inventory *v, bool flows, int *held)
+{
+    int fd = *held = socket(AF_NETLINK,SOCK_RAW | SOCK_CLOEXEC | SOCK_NONBLOCK,NETLINK_NETFILTER);
+    struct pg_writer reader = { .fd=fd };
+    return pg_inventory_query(v,flows,&reader);
+}
+
+bool pg_inventory(struct pg_inventory *v, bool flows)
+{
+    int fd;
+    bool ok = pg_inventory_open(v,flows,&fd);
+    if (fd >= 0) close(fd);
     return ok;
 }

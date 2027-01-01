@@ -1,0 +1,8 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+for dest in "$@";do
+ dir=$(find "$dest" -maxdepth 1 -name manifest.json |head -1)
+ if test ! -e "$dir";then continue;fi
+ disk=$(python3 -c "import json;print(json.load(open('$dir')).get('evidence_disk',''))")
+ if [ -f "$disk" ];then echo "$dir"; debugfs -R 'cat /metrics.jsonl' "$disk" 2>/dev/null |python3 -c 'import json,sys;[print(row["tag"],row["pg"],row["p"],row["nproc"],row["phases"],row["held"],row["rss"])for row in map(json.loads,sys.stdin)]';fi
+done

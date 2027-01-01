@@ -1,0 +1,9 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+bash qbench/build-offset
+while test "$(grep -c ' end ' logs/jobs.log||:)" -lt 32 && ! test -s logs/suite.rc;do sleep 15;done
+for v in 8 7;do
+ bash net/run "delayed$v" "$v" qoffset 12 plain 0 &
+ sleep 0.65
+done
+wait

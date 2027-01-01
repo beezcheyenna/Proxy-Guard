@@ -1,0 +1,14 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v11
+mkdir -p "$out/activity"
+rc=0
+for spec in "$@";do 
+ fw=${spec%%-*};app=${spec#*-};app=${app%%-*}
+ f="logs/activity-$spec-v11.log"
+ test ! -e "$f"
+ if python3 -Bu bin/activity11.py "$fw" client_pair "$app" >"$f" 2>&1;then
+ echo "$(date -u +%T)" "$spec" PASS
+ else tail -n4 "$f"|cut -c1-139;rc=1;fi
+done
+exit "$rc"

@@ -40,5 +40,45 @@ struct pg_permit {
     bool continuous;
 };
 bool pg_permit_name(struct pg_permit *p, size_t i, const char *s, size_t len);
+__attribute__((visibility("hidden"))) bool pg_service_revoke(void);
+// Both reads transfer socket ownership to the caller, even on failure.
+// Close every nonnegative fd after the time-critical withdrawal.
+__attribute__((visibility("hidden"))) uint32_t pg_nft_generation(int *held);
+__attribute__((visibility("hidden"))) bool pg_inventory_open(struct pg_inventory *v, bool flows, int *held);
+__attribute__((visibility("hidden"))) bool pg_service_revoke_at(uint32_t generation);
+// The owner must finish every submission, including failures. Only the
+// service writer needs to separate submission from confirmation/close.
+// One owner, at most one request in flight. An idle writer only keeps
+// a socket after all ACKs for the previous batch have been verified.
+struct pg_writer {
+    int fd;
+    uint32_t serial;
+};
+// Only one child of a given role can run at a time. The parent owns the
+// file descriptions. Each child gets separate read/write sequence ranges
+// and must finish all its own replies. No policy or grant is cached here.
+#define PG_TICK_IO "proxy_guard.private.tick.io"
+#define PG_TICK_QUERIES "proxy_guard.private.queries"
+#define PG_TICK_SPAN 4096U
+struct pg_tick_io {
+    struct pg_writer inventory, permit;
+    uint32_t limit;
+    pid_t worker;
+    enum pg_set scope;
+    bool failed, warm_queries;
+};
+__attribute__((visibility("hidden"))) bool pg_inventory_query(struct pg_inventory *v, bool flows, struct pg_writer *reader);
+__attribute__((visibility("hidden"))) bool pg_tick_permit(enum pg_set which, const struct pg_permit *p, struct pg_writer *writer);
+
+struct pg_pending {
+    struct pg_writer *writer;
+    int fd;
+    uint32_t base;
+    unsigned last;
+    int64_t until;
+    bool sent;
+};
+__attribute__((visibility("hidden"))) struct pg_pending pg_permit_submit(enum pg_set which, const struct pg_permit *p, struct pg_writer *writer);
+__attribute__((visibility("hidden"))) bool pg_permit_finish(struct pg_pending pending);
 bool pg_permit(enum pg_set which, const struct pg_permit *p);
 #endif

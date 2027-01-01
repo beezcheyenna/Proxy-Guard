@@ -7,6 +7,9 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/file.h>
+#include <sys/socket.h>
+#include <linux/netlink.h>
+#include <poll.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -224,11 +227,28 @@ static bool load_nft(struct nft_api *n)
     return true;
 }
 
+// Other callers (including LuCI and CLI processes) have no tick context.
+// Never lend a channel to a descendant or another permission scope.
+static struct pg_tick_io *tick_io(lua_State *L)
+{
+    lua_getfield(L,LUA_REGISTRYINDEX,PG_TICK_IO);
+    struct pg_tick_io *io = lua_type(L,-1)==LUA_TUSERDATA &&
+        lua_objlen(L,-1)==sizeof(*io) ? lua_touserdata(L,-1) : NULL;
+    lua_pop(L,1);
+    return io && io->worker==getpid() && !io->failed && io->limit>=PG_TICK_SPAN ? io : NULL;
+}
+
 static int inventory(lua_State *L)
 {
     struct pg_inventory v;
     bool flows=lua_toboolean(L,1);
-    if (!pg_inventory(&v,flows)) return 0;
+    struct pg_tick_io *io=tick_io(L);
+    if (io && io->inventory.fd>=0 && io->inventory.serial<=io->limit-2) {
+        if (!pg_inventory_query(&v,flows,&io->inventory)) {
+            io->failed=true;
+            return 0;
+        }
+    } else if (!pg_inventory(&v,flows)) return 0;
     lua_createtable(L,0,4);
     lua_pushboolean(L,v.update); lua_setfield(L,-2,"update");
     if (flows) { lua_pushboolean(L,v.offload); lua_setfield(L,-2,"offload"); }
@@ -241,33 +261,94 @@ static int inventory(lua_State *L)
     return 3;
 }
 
+// Every worker gets a private, never-used copy of each context. Only the
+// socket survives in the runner. A context is used for exactly one dump per
+// fork, so neither cached rules nor expiring set elements can cross reads.
+static struct nft_api nftlib;
+static struct {
+    pid_t owner;
+    unsigned count;
+    struct { struct nft_ctx *ctx; int fd; } slots[4];
+} queries;
+
+static bool quiet_socket(int fd)
+{
+    struct pollfd p = { .fd=fd, .events=POLLIN };
+    return poll(&p,1,0)==0;
+}
+
+// libnftables has no public descriptor accessor. The single-threaded
+// runner can verify the first free fd around nft_ctx_new(). If this
+// convention changes, keep the original one-shot reader.
+static int nft_channels(lua_State *L)
+{
+    if (queries.owner && queries.owner!=getpid()) return 0;
+    while (queries.count) nftlib.destroy(queries.slots[--queries.count].ctx);
+    queries.owner=0;
+    if (!lua_toboolean(L,1) || !load_nft(&nftlib)) return 0;
+    queries.owner=getpid();
+    for (unsigned i=0; i<sizeof(queries.slots)/sizeof(queries.slots[0]); ++i) {
+        int fd=fcntl(STDERR_FILENO,F_DUPFD_CLOEXEC,3);
+        if (fd<0) break;
+        close(fd);
+        struct nft_ctx *ctx=nftlib.create(0);
+        if (!ctx) break;
+        int domain=0, protocol=0;
+        socklen_t size=sizeof(int);
+        if (getsockopt(fd,SOL_SOCKET,SO_DOMAIN,&domain,&size) || domain!=AF_NETLINK ||
+            getsockopt(fd,SOL_SOCKET,SO_PROTOCOL,&protocol,&size) || protocol!=NETLINK_NETFILTER ||
+            fcntl(fd,F_SETFD,FD_CLOEXEC) || !quiet_socket(fd)) {
+            nftlib.destroy(ctx);
+            break;
+        }
+        queries.slots[i].ctx=ctx;
+        queries.slots[i].fd=fd;
+        ++queries.count;
+    }
+    return 0;
+}
+
 static int nft_query(lua_State *L)
 {
-    static struct nft_api n;
     const char *name = luaL_checkstring(L,1);
     const char *query = !strcmp(name,"tables") ? "list tables\n" :
                         !strcmp(name,"flows") ? "list flowtables\n" :
                         !strcmp(name,"policy") ? "list table inet proxy_guard\n" : NULL;
     if (!query) return luaL_error(L,"invalid query");
-    if (!load_nft(&n)) return 0;
-    struct nft_ctx *ctx = n.create(0);
-    if (!ctx) return 0;
-    n.flags(ctx,1U << 4); // NFT_CTX_OUTPUT_JSON
-    if (n.out(ctx) || n.err(ctx)) { n.destroy(ctx); return 0; }
+    if (!load_nft(&nftlib)) return 0;
+    struct pg_tick_io *io=!strcmp(name,"policy") ? tick_io(L) : NULL;
+    struct nft_ctx *ctx;
+    int fd=-1;
+    if (io && queries.count && queries.owner==getppid()) {
+        unsigned i=--queries.count;
+        ctx=queries.slots[i].ctx;
+        fd=queries.slots[i].fd;
+        // No previous or partial response may be mistaken for this dump.
+        io->failed=true;
+        if (!quiet_socket(fd)) { nftlib.destroy(ctx); return 0; }
+    } else {
+        ctx=nftlib.create(0);
+        if (!ctx) return 0;
+    }
+    nftlib.flags(ctx,1U << 4); // NFT_CTX_OUTPUT_JSON
+    if (nftlib.out(ctx) || nftlib.err(ctx)) { nftlib.destroy(ctx); return 0; }
     const char *tz = getenv("TZ");
     char *previous = tz ? strdup(tz) : NULL;
     if ((tz && !previous) || setenv("TZ","UTC0",1)) {
-        free(previous); n.destroy(ctx); return 0;
+        free(previous); nftlib.destroy(ctx); return 0;
     }
     tzset();
-    int result = n.exec(ctx,query);
+    int result = nftlib.exec(ctx,query);
     if (previous) { setenv("TZ",previous,1); free(previous); }
     else unsetenv("TZ");
     tzset();
-    const char *data = result ? NULL : n.buffer(ctx);
-    if (data && *data && strlen(data) <= 4*1024*1024) lua_pushstring(L,data);
-    else lua_pushnil(L);
-    n.destroy(ctx);
+    const char *data = result ? NULL : nftlib.buffer(ctx);
+    if (data && *data && strlen(data) <= 4*1024*1024 && (fd<0 || quiet_socket(fd))) {
+        lua_pushstring(L,data);
+        if (fd>=0) io->failed=false;
+        else if (io && !queries.owner) io->warm_queries=true;
+    } else lua_pushnil(L);
+    nftlib.destroy(ctx);
     return 1;
 }
 
@@ -313,7 +394,15 @@ static int permit(lua_State *L)
         if (!pg_permit_name(&p,i,name,len)) return luaL_error(L,"invalid interface");
         lua_pop(L,1);
     }
-    lua_pushboolean(L,pg_permit(lua_toboolean(L,1) ? PG_HEARTBEAT : PG_HEALTH,&p));
+    enum pg_set scope=lua_toboolean(L,1) ? PG_HEARTBEAT : PG_HEALTH;
+    struct pg_tick_io *io=tick_io(L);
+    if (io && io->scope==scope && io->permit.fd>=0 && io->permit.serial<=io->limit-8) {
+        bool ok=pg_tick_permit(scope,&p,&io->permit);
+        if (!ok) io->failed=true;
+        lua_pushboolean(L,ok);
+    } else {
+        lua_pushboolean(L,pg_permit(scope,&p));
+    }
     return 1;
 }
 
@@ -326,6 +415,8 @@ int luaopen_proxy_guard_native(lua_State *L)
         { "with_firewall", with_firewall }, { "permit", permit },
         { NULL, NULL }
     };
+    lua_pushcfunction(L,nft_channels);
+    lua_setfield(L,LUA_REGISTRYINDEX,PG_TICK_QUERIES);
     lua_newtable(L);
     luaL_register(L,NULL,api);
     lua_pushliteral(L,PG_VERSION); lua_setfield(L,-2,"version");

@@ -15,7 +15,13 @@ LAN 制御 API で状態の取得と診断ができます。一時遮断の開�
 | POST | [`/block`](#api-block) | 一時遮断を開始 |
 | POST | [`/cancel`](#api-cancel) | 一時遮断を取り消す |
 
+<a id="api-access"></a>
+
 ## ルーターへの接続
+
+**`GET /status` を含むすべてのエンドポイントで、HTTPS と現在有効な API UUID が必要です。** ルーター自身のループバック（`127.0.0.1` または `::1`）、またはファイアウォールゾーン `lan` のインターフェースから直接応答できる端末に限りアクセスできます。戻り経路に別のゲートウェイが必要な場合は `403 lan_required` が返ります。ルーティングされた VLAN や VPN からの接続も対象になることがあります。
+
+ルーターの管理用証明書に記載されたホスト名を使用してください。プライベート CA や自己署名証明書を使う場合は、curl の `--cacert` で信頼する CA または証明書を指定します。
 
 LuCI の「LAN 制御 API」タブで「LAN 制御 API を有効にする」にチェックを入れ、「保存して適用」を選びます。確認画面が表示されたら設定を確定してください。「API UUID」の横にある「UUID をコピー」を選び、各リクエストに `Authorization: Bearer YOUR_UUID` を付けます。
 
@@ -24,8 +30,6 @@ UUID を変更するには、LuCI で「UUID を再発行」を選び、確認�
 API を無効にして設定を適用すると、UUID は直ちに無効になり、設定を元に戻しても復元できません。API を再び有効にしたときや、API が有効な状態でルーターを再起動したときも、新しい UUID が生成されます。UUID が変わるたびに、API を使うすべてのアプリの設定を更新してください。
 
 API の呼び出しに LuCI へのログインは不要です。認証と送信元の確認を通過した応答と管理者向けの LuCI イベントログには UUID が含まれます。共有前に **UUID を伏せてください**。
-
-**ルーターで既に使っている管理用 HTTPS アドレスにアクセスします。** ループバック、または `lan` という名前のファイアウォールゾーンに属するデバイスから送信元へ直接戻れる通信を受け付けます。戻り経路に別のゲートウェイが必要な送信元は拒否されます。別の LAN ゾーン、ルーティングされた VLAN、VPN からの通信には `403 lan_required` が返る場合があります。証明書に記載されたホスト名を使ってください。プライベート CA または自己署名証明書を使う場合は、curl の `--cacert` で信頼する CA またはルーターの証明書を指定できます。
 
 `router.example` をルーターの管理用 HTTPS ホスト名、`YOUR_UUID` を現在の API UUID に置き換えます。以下の JSON は例です。POST は設定した保護範囲のインターネット接続を変更するため、必要なときだけ実行してください。
 
@@ -153,6 +157,10 @@ HTTP 200
         "value": "TLSv1.3"
       },
       {
+        "name": "x-pghb-kex",
+        "value": "X25519MLKEM768"
+      },
+      {
         "name": "x-pghb-nonce",
         "value": "0123456789abcdef0123456789abcdef"
       }
@@ -161,7 +169,9 @@ HTTP 200
 }
 ```
 
-`milliseconds` は診断全体の所要時間です。`timings` の各値はリクエスト開始から、プロキシへの TCP 接続完了（`proxy_tcp_ms`）、TLS ハンドシェイク完了（`tls_ready_ms`）、HTTP 応答の先頭バイト受信（`first_http_byte_ms`）までの累積ミリ秒です。合算する必要はありません。
+`milliseconds` は ECH 設定の取得や再試行を含む診断全体の所要時間です。`timings` は最後のリクエスト試行の開始からプロキシへの TCP 接続完了（`proxy_tcp_ms`）、TLS ハンドシェイク完了（`tls_ready_ms`）、HTTP 応答の先頭バイト受信（`first_http_byte_ms`）までの経過時間をミリ秒で示します。合算する必要はありません。
+
+`/f` では `diagnostics.headers` の [`X-PGHB-KEX`](PGHB.ja.md#pghb-kex) で Cloudflare と合意した鍵交換グループを確認できます。ヘッダー名の大文字と小文字は区別されません。この項目がなくても検証結果には影響しません。
 
 `diagnostics.headers` は `X-PGHB-*` の名前と値を応答の順序で返します。値は文字列です。`X-PGHB-IP` または `X-PGHB-Nonce` が重複すると検証に失敗します。その他の重複ヘッダーは別の項目として返せます。UTF-8 以外の値には `"encoding":"base64"` が付きます。`checked_at` は Unix 時刻（秒）です。
 
@@ -169,7 +179,11 @@ HTTP 200
 
 ### 一時遮断を開始する
 
-`POST /block` は設定した保護範囲のインターネット通信を一時的に遮断します。LAN 制御 API を有効にし、Proxy Guard サービスを「保護モード」で実行してください。既定は 300 秒、初期上限は 3600 秒です。`seconds` の省略または `0` で設定済みの既定値を使います。`request_id` の省略時はルーターが ID を生成します。指定する場合は英数字、ハイフン、アンダースコアの 8〜64 文字を使います。有効な ID を同じ時間で再送しても期限は変わりません。時間が異なると `409 request_conflict` になります。
+`POST /block` は設定した保護範囲のインターネット通信を一時的に遮断します。LAN 制御 API を有効にし、Proxy Guard サービスを「保護モード」で実行してください。既定は 300 秒、初期上限は 3600 秒です。`seconds` の省略または `0` で設定済みの既定値を使います。
+
+`request_id` の省略時はルーターが ID を生成します。指定する場合は英数字、ハイフン、アンダースコアの 8〜64 文字を使います。有効な ID を同じ時間で再送しても期限は変わりません。時間が異なると `409 request_conflict` になります。
+
+同じ API UUID を使うアプリ全体で、同時に有効にできる一時遮断の要求は **8 件まで**です。UUID を変更しても既存の要求は元の期限まで件数に含まれます。
 
 ```sh
 curl -H 'Authorization: Bearer YOUR_UUID' \
@@ -223,10 +237,19 @@ HTTP 200
 
 | HTTP ステータスとエラー | 確認項目 |
 | --- | --- |
+| 400 `unexpected_query` | URL のクエリを削除し、POST のパラメーターは JSON 本文に入れてください。 |
+| 400 `invalid_request_id` | `request_id` には半角英数字、ハイフン、アンダースコアを使い、8〜64 文字で指定してください。 |
+| 400 `invalid_duration` | `seconds` は設定した上限以下の正の整数にします。`0` で既定値を使います。 |
 | 401 `authentication_required` | UUID がないか無効です。LuCI に表示される現在の値を確認してください。 |
-| 403 `https_required`、`api_disabled`、`lan_required` | HTTPS、API の有効化、または `lan` ゾーンへの経路を確認してください。 |
-| 409 `configuration_pending`、`configuration_changed`、`protection_not_active`、`request_conflict` | 設定を確定してから診断をやり直すか、保護モードと要求 ID に対応する遮断時間を確認してください。 |
-| 429 | 診断の間隔制限か有効な要求数の上限です。`Retry-After` があれば指定された時間だけ待ってください。 |
+| 403 `https_required` | ルーターの管理用 HTTPS アドレスを使用してください。 |
+| 403 `api_disabled` | LuCI で LAN 制御 API を有効にして設定を適用してください。 |
+| 403 `lan_required` | ルーターから呼び出し元への[戻り経路](#api-access)を確認してください。状態の取得にも送信元の制限が適用されます。 |
+| 409 `configuration_pending` | 新しい設定は確定待ちです。LuCI で確定するか、ロールバックの完了後に再試行します。 |
+| 409 `configuration_changed` | 診断中に設定が変更されました。有効な設定を確認して診断をやり直します。 |
+| 409 `protection_not_active` | `/block` や `/cancel` を呼び出すには、LAN API が有効で Proxy Guard が保護モードで動作している必要があります。 |
+| 409 `request_conflict` | 同じ `request_id` で時間の異なる遮断が有効です。再試行には元の時間を指定し、別の遮断には新しい ID を使います。 |
+| 429 `diagnostic_cooldown` | `Retry-After` に示された秒数だけ待ってから再度診断してください。 |
+| 429 `too_many_requests` | 既存の要求が期限切れになるのを待つか、[不要な要求を取り消して](#api-cancel)から新しい ID で要求してください。 |
 | 502 / 504 | 診断の検査に失敗したかタイムアウトしました。`diagnostics` があれば詳細を確認してください。 |
 | 503 `busy` | 別の処理を実行中です。`Retry-After` で指定された秒数を待ってから再試行してください。 |
 | 503 `policy_not_ready`、`request_state_unavailable`、`firewall_failed` | ファイアウォールのポリシーが未準備、要求の状態が取得不能、またはルールの更新に失敗しました。保護状態とイベントログを確認してから、同じ要求 ID で再試行してください。 |

@@ -1,0 +1,50 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+rel=$1; tag=$2
+case "$rel" in 24|25) ;;*)exit 5;;esac
+cd "$W"
+dest="$W/build/media-$rel-$tag"
+mkdir "$dest"; cd "$dest"
+cp -r "$W/src/tests" .
+mkdir -p package/root
+cp "$W/src/package/Makefile" package/
+cp "$p/guest/"* .
+cp "$W/pkg/24-x86_64/"*.ipk .
+cp "$W/public/"*.pem .
+cp -r "$p/packages/old101" .
+mkdir old102;cp "$p/packages/"*.{ipk,apk,pem} old102/
+if [ "$rel" = 25 ]; then
+ cp "$W/pkg/25-x86_64/"*.apk .
+ "$apk" --keys-dir "$W/public" --no-network extract --no-chown --destination package/root ./*.apk
+else
+ tar xzOf ./*.ipk ./data.tar.gz | tar xz -C package/root
+fi
+sed -i -e 's/1\.0\.2-r1\.apk/2.0.0-r2_x86_64.apk/g' -e 's/1\.0\.2-1_all/2.0.0-2_x86_64/g' -e 's/1\.0\.2-r1/2.0.0-r2/g' -e 's/1\.0\.2-1/2.0.0-2/g' check.py install.sh
+sha256sum *.pem *.ipk >local.sha256
+if [ "$rel" = 25 ]; then sha256sum *.apk >>local.sha256; fi
+python3 - "$rel" <<'PY'
+from pathlib import Path as P
+import hashlib,json,os,sys
+root=P('package/root')
+items={'/'+str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob('*')) if p.is_file() and not str(p.relative_to(root)).startswith('lib/apk/')}
+assert len(items)>=100 and all(('/'+x in items) for x in ['usr/libexec/proxy-guard-core','usr/lib/lua/proxy_guard_native.so','usr/lib/ucode/proxy_guard_observe.so'])
+assert {k.lstrip('/'):v for k,v in items.items()}==json.load(open(P(os.environ['W'])/('pkg/'+sys.argv[1]+'-x86_64/files.json')))['luci-app-proxy-guard']['files']
+P('files.json').write_text(json.dumps({'luci-app-proxy-guard':{'files':items}},indent=1))
+del items['/etc/config/proxy_guard']
+P('runtime-manifest.json').write_text(json.dumps({'files':items},indent=1))
+P('check.py').write_text(P('check.py').read_text().replace('len(info)==94',f'len(info)=={len(items)}'))
+PY
+cat >>verify.sh <<'TEST'
+test -x /usr/lib/pm-utils/sleep.d/99proxy-guard
+test "$(/usr/libexec/proxy-guard-core check)" = 2.0.0
+ucode -e 'let n=require("proxy_guard_observe");assert(n.uptime_ms()>0);print("observe OK\n");'
+lua -e 'local n=require "proxy_guard_native";assert(n.version=="2.0.0");local j=n.nft_query("tables");assert(j and j:find("nftables"));print("nft OK")'
+TEST
+img="$v/base/driver-$rel-$tag.raw"
+test ! -e "$img"
+truncate -s 56M "$img.part"
+mkfs.ext4 -Fq -m0 -L PGLAB200 -d "$PWD" "$img.part"
+chmod 400 "$img.part"
+mv "$img.part" "$img"
+sha256sum "$img" >"$out/setup/driver-$rel-$tag.sha256"
+if [ -z "${KEEP_CURRENT_DRIVER:-}" ];then ln -sfn "$(basename "$img")" "$v/base/driver-$rel.raw";fi

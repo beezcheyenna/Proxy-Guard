@@ -1,0 +1,31 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+cd "$W"
+test "$(cat opt/current)" = 6ef01c117b17fc8b333e10096ee8d662615bf770cd3a092d57fce3d1ebf212cb
+test ! -d opt/out12
+test ! -d build/src-v13
+test ! -d vm/v13
+test ! -d artifacts/v13
+diff -qr src/package/src build/src-v12/package/src
+diff -qr -x passwall-path-sync.uc -x passwall-scope.uc src/package/root build/src-v12/package/root
+cmp src/package/Makefile build/src-v12/package/Makefile
+cmp src/tests/native_procd_budget.py opt/pg13/procd2.py
+cmp src/tests/native_permit.sh opt/before-final13/tests/native_permit.sh
+mkdir -m 700 opt/out12
+mkdir -p opt/out12/{builds,logs}
+cp -a src build/src-v13
+mv builds/C-* opt/out12/builds/
+mv logs/build-*.log opt/out12/logs/
+mv pkg opt/out12/pkg
+mkdir pkg
+export KEEP_CURRENT_DRIVER=1
+bash lab/compile-base13 v13 >logs/compile-v13.log 2>&1
+for vrs in 24 25;do
+ cmp "builds/C-$vrs-x86_64/stripped/proxy-guard-core" "opt/events-e12/C-$vrs-x86_64/stripped/proxy-guard-core"
+ for arch in aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72 aarch64_cortex-a76; do
+  bash lab/pack "$vrs" "$arch" "pkg/$vrs-$arch" >"logs/pack-$vrs-$arch-v13.log" 2>&1
+ done
+done
+bash lab/load-all v13 >logs/loadall-v13.log 2>&1
+bash lab/artifacts >logs/release-tools-v13.log 2>&1
+echo "v13 ready"

@@ -1,0 +1,17 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+. lab/env v13
+for release in 24.10.8 25.12.6;do
+ for target in x86-64 rockchip-armv8 mediatek-filogic bcm27xx-bcm2711 bcm27xx-bcm2712; do
+  case "$target" in
+    x86-64) a=x86_64;;rockchip-armv8) a=aarch64_generic;;mediatek-filogic) a=aarch64_cortex-a53;;bcm27xx-bcm2711) a=aarch64_cortex-a72;; bcm27xx-bcm2712) a=aarch64_cortex-a76;;
+  esac
+  sdk=$(echo "$W/cache/openwrt-sdk-$release-${target}_gcc-"*.tar.zst)
+  test -f "$sdk"
+  (cd cache; grep -F "*$(basename "$sdk")" "$release-$target.sha" |sha256sum --check - )
+  f=logs/sdk17-$release-$a.log;test ! -e "$f"
+  bash lab/individual17 "${release%%.*}" "$a" "$sdk" >"$f" 2>&1 || { tail -3 "$f"|cut -c1-124;exit 1; }
+  echo "$(date -u +%T)" "$release" "$a" PASS
+ done
+done
+python3 -B bin/sdk_direct17.py

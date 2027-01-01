@@ -11,6 +11,8 @@ ready="$run/pw-watch-ready"
     IFS= read -r epoch || exit 1
     IFS= read -r native || native=passwall
 } <"$request"
+# The policy can change between the supervisor's read and exec.
+[ "$#" -lt 2 ] || [ "$epoch" = "$2" ] || exit 1
 case "$native" in passwall) prefix=PSW ;; passwall2) prefix=PSW2 ;; *) exit 1 ;; esac
 # Legacy PassWall owns the one-line marker; PassWall2 owns its two-line marker.
 matches() {
@@ -122,12 +124,14 @@ previous=
 retry_at=0
 retry_delay=1
 scope_pending=
+scope_sent=
 last=
 while kill -0 "$owner" 2>/dev/null && kill -0 "$child" 2>/dev/null && kill -0 "$reader" 2>/dev/null &&
     same_request && [ ! -e "$run/stopped" ] && [ ! -e "$run/removing" ]; do
     matches "$ready" || break
     if IFS= read -r -t 1 line <&8; then
         case "$line" in
+            batch) scope_sent=; continue ;;
             'flush ruleset'|'add table inet proxy_guard_path'|'delete table inet proxy_guard_path'|'flush table inet proxy_guard_path')
                 scope_pending=1 ;;
             *' inet proxy_guard_path '*)
@@ -153,6 +157,9 @@ while kill -0 "$owner" 2>/dev/null && kill -0 "$child" 2>/dev/null && kill -0 "$
                 case "$kind" in
                     rule|chain)
                         case "$object" in
+                            PSW_SINK_*)
+                                # The jump can survive a reload while its target becomes a drop.
+                                if [ "$native" = passwall ]; then scope_pending=1; fi ;;
                             dstnat|"${prefix}_DNS"|"${prefix}_NAT"|mangle_prerouting|"${prefix}_RULE"|"${prefix}_MANGLE"|"${prefix}_MANGLE_V6")
                                 scope_pending=1 ;;
                         esac
@@ -167,16 +174,20 @@ while kill -0 "$owner" 2>/dev/null && kill -0 "$child" 2>/dev/null && kill -0 "$
                 ;;
         esac
     fi
-    [ -n "$pending$scope_pending" ] || continue
+    # Rules, hooks and scope changes invalidate the old proof immediately.
+    # Only membership updates use the one-second writer throttle below.
+    if [ -n "$scope_pending" ]; then
+        if [ -z "$scope_sent" ]; then
+            invalidate pw-scope-change
+            scope_sent=1
+        fi
+        scope_pending=
+    fi
+    [ -n "$pending" ] || continue
     read -r up other </proc/uptime
     tick=${up%.*}
     [ "$last" != "$tick" ] || continue
     last=$tick
-    if [ -n "$scope_pending" ]; then
-        invalidate pw-scope-change
-        scope_pending=
-    fi
-    [ -n "$pending" ] || continue
     # No incremental baseline exists during the first bulk import.
     if [ ! -s "$run/pw-decision.json" ]; then
         invalidate

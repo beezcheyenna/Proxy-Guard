@@ -1,0 +1,29 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+. ${PG_LAB_ROOT}/projects/proxy-guard-lab/arm/bin/env
+name=$1
+flavor=$2
+case "$name" in ''|*[!a-z0-9-]*) exit 2 ;; esac
+case "$flavor" in modern|legacy|legacy101) ;; *) exit 2 ;; esac
+test ! -e "$vms/$name"
+test ! -e "$art/$name"
+bin/fresh "$name" rc-media
+python3 -B bin/medium.py "$name" "$flavor"
+img=$vms/$name
+truncate -s 64M "$img/media.raw"
+mkfs.ext4 -Fq -L ARMENV -d "$img/media" "$img/media.raw"
+sha256sum "$img/media.raw" "$img/router.raw" >"$img/initial.sha256"
+bin/boot "$name" 1000
+e=$art/$name
+grep -q 'ARM_LAB INSTALL END rc=0' "$e/console.log"
+grep -q 'ARM_LAB .* COMPLETE' "$e/console.log"
+test -e "$e/clean-poweroff"
+chmod 400 "$img/router.raw" "$img/media.raw"
+sha256sum "$img/router.raw" >"$e/seed.sha256"
+echo "ARM ready $name"

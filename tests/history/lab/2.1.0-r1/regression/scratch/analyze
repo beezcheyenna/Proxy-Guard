@@ -1,0 +1,23 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+base=$PWD
+inc=$(echo "$PWD"/sdk-24-x86_64/staging_dir/target-*/usr/include)
+cd src
+n=package/src
+for f in observe permit inventory common net-udp;do
+ clang --analyze -Xanalyzer -analyzer-output=text -D_GNU_SOURCE -DPG_VERSION='"2.1.0"' -std=gnu17 -I"$inc" "$n/$f.c" >"$base/logs/analyze-$f.log" 2>&1 || { tail -10 "$base/logs/analyze-$f.log";exit 1; }
+ echo "Static checks $f";wc -l "$base/logs/analyze-$f.log"
+done
+for c in native fallback stress; do
+  dir="$base/scratch/$c";mkdir -p "$dir"
+  flag=''; test "$c" != fallback || flag=-DPG_TEST_NO_PIDFD
+  test=tests/native_pidwatch_test.c;[ "$c" != stress ] || test="$base/scratch/lifecycle.c"
+  gcc -std=gnu17 -g -O1 -D_GNU_SOURCE -Wall -Wextra -Werror -I"$n" $flag "$test" "$n/common.c" -o "$dir/xray"
+  "$dir/xray" >"$base/logs/pid-$c.log" 2>&1 || { tail -8 "$base/logs/pid-$c.log";exit 1; }
+  cat "$base/logs/pid-$c.log"
+done
+dir="$base/scratch/sanitized"
+mkdir -p "$dir"
+gcc -D_GNU_SOURCE -std=gnu17 -O1 -Wall -Wextra -fno-omit-frame-pointer -g -fsanitize=address,undefined -fno-sanitize-recover=all -I"$n" tests/native_pidwatch_test.c "$n/common.c" -o "$dir/xray"
+ASAN_OPTIONS=detect_leaks=1 "$dir/xray" >"$base/logs/pid-sanitize.log" 2>&1
+cat "$base/logs/pid-sanitize.log"

@@ -1,0 +1,22 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+. src/cc-env
+python3 - <<'PY'
+import os
+from pathlib import Path as P
+n=(P(os.environ['R'])/'src/package/src/native.c').read_text()
+f=n[n.index('struct nft_ctx;'):n.index('// Never lend a channel')]
+assert f.count('load_nft')==1
+s=P("src/query.c").read_text()
+s=s[:s.index('#include <lua.h>')]+'#include <dlfcn.h>\n'+f+'\n'+P('src/split.cpart').read_text()+s[s.index('int main('):]
+s=s.replace('query_start query_end','free_start free_end').replace('vol invol ack_and_close','vol invol ack_and_close fetch_start fetch_end')
+s=s.replace(r'%ld %ld %lld\n",jobs',r'%ld %ld %lld %lld %lld\n",jobs').replace('ev.inv,end-ev.b);','ev.inv,end-ev.b,fetch1,fetch2);')
+assert 'end-ev.b,fetch1,fetch2' in s
+P('src/split.c').write_text(s)
+s=P('vm/qa/query.py').read_text().replace("pgnice-native","pgnice-split").replace("'query'+jobs","'split'+jobs").replace("'src/qa-query'","'src/qa-split'")
+P('vm/qa/split.py').write_text(s)
+PY
+"$CC" $CFLAGS -I"$STAGING_DIR"/usr/include -L"$STAGING_DIR"/usr/lib -o src/qa-split src/split.c "$R"/src/package/src/common.c -pthread -ldl
+sha256sum src/qa-split
+sed 's/query/split/g' query.sh >split.sh
+

@@ -1,0 +1,61 @@
+#ifndef PG_HISTORY_DISCONNECTED
+#error "Isolated historical fixture required"
+#endif
+#include <limits.h>
+static FILE *notes;
+static void dumpstate(int pid,int tid,ns when,char state,int call,long value,const char*comm){
+ fprintf(notes,"T %lld %d %d %c %d %ld %s\n",when,pid,tid,state,call,value,comm);
+}
+static void blocked_tasks(ns seen){
+ char path[240],line[1024],ptr[256];ns begin=tick();int total=0,bad=0;
+ DIR *p=opendir("/proc");if(!p)return;struct dirent *d;
+ while((d=readdir(p))){
+  int pid=atoi(d->d_name);if(pid<1)continue;
+  snprintf(path,sizeof path,"/proc/%d/task",pid);DIR*tree=opendir(path);if(!tree)continue;
+  struct dirent *e;while((e=readdir(tree))){
+   int tid=atoi(e->d_name);if(tid<1)continue;
+   snprintf(path,sizeof path,"/proc/%d/task/%d/stat",pid,tid);
+   if(!load(path,line,sizeof line)){bad++;continue;}
+   total++;char *s=strchr(line,'('),*t=strrchr(line,')');if(!s||!t||t<=s)continue;
+   char state=t[2];*t=0;
+   if(state!='D')continue;
+   snprintf(path,sizeof path,"/proc/%d/task/%d/syscall",pid,tid);
+   int call=-1;unsigned long arg=0;
+   if(load(path,ptr,sizeof ptr))sscanf(ptr,"%d %lx",&call,&arg);
+   dumpstate(pid,tid,tick(),state,call,(call==SYS_close||call==SYS_sendto)?(long)arg:-1,s+1);
+  }
+  closedir(tree);
+ }
+ closedir(p);fprintf(notes,"S %lld %lld %lld %d %d\n",seen,begin,tick(),total,bad);
+}
+static void snapshot_sockets(void){
+ FILE *f=fopen("/proc/net/netlink","r");if(!f)return;
+ char line[1024],path[220],txt[256],name[128];
+ unsigned long sockets[160],ports[160],nr=0;ns start=tick();
+ while(fgets(line,sizeof line,f)){
+  unsigned long proto=0,port=0,inode=0;
+  if(sscanf(line,"%*s %lu %lu %*s %*s %*s %*s %*s %*s %lu",&proto,&port,&inode)!=3||proto!=12||port==0||nr>=160)continue;
+  sockets[nr]=inode;ports[nr++]=port;
+ }
+ fclose(f);
+ DIR*p=opendir("/proc");if(!p)return;struct dirent *d;
+ while((d=readdir(p))){
+  int pid=atoi(d->d_name);if(pid<=0)continue;
+  snprintf(path,sizeof path,"/proc/%d/fd",pid);DIR *fs=opendir(path);if(!fs)continue;
+  struct dirent*e;while((e=readdir(fs))){
+   if(e->d_name[0]=='.')continue;
+   int fd=atoi(e->d_name);unsigned long id;
+   snprintf(path,sizeof path,"/proc/%d/fd/%d",pid,fd);int n=readlink(path,txt,sizeof(txt)-1);
+   if(n<=0)continue;
+   txt[n]=0;if(sscanf(txt,"socket:[%lu]",&id)!=1)continue;
+   for(unsigned long j=0;j<nr;j++)if(sockets[j]==id){
+    snprintf(path,sizeof path,"/proc/%d/comm",pid);if(!load(path,name,sizeof name))continue;
+    name[strcspn(name,"\r\n")]=0;
+    fprintf(notes,"F %lld %d %d %lu %lu %s\n",tick(),pid,fd,id,ports[j],name);
+   }
+  }
+  closedir(fs);
+ }
+ closedir(p);fprintf(notes,"M %lld %lld %lu\n",start,tick(),nr);
+}
+

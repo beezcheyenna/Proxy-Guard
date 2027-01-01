@@ -1,0 +1,360 @@
+'use strict';
+if (typeof process === 'undefined' || process.env.PG_HISTORY !== 'disconnected') throw new Error('Isolated historical fixture required');
+const fs=require('fs'),{chromium}=require('playwright')
+const root='http://10.77.0.1/cgi-bin/luci/',url=root+'admin/services/proxy-guard'
+const scene=process.argv[2],events=[], sleep=ms=>new Promise(r=>setTimeout(r,ms))
+let browser,p,ctx
+function mark(id,value,expected,detail){
+ const row={t:new Date().toISOString(),id,value,expected,detail}
+ if(expected!==undefined)row.result=JSON.stringify(value)===JSON.stringify(expected)?'match':'review'
+ events.push(row);fs.appendFileSync('ui.jsonl',JSON.stringify(row)+'\n')
+}
+async function screen(name){await p.screenshot({path:name+'.png',fullPage:true,timeout:14000})}
+async function openPage(lang='en-US',width=1440){
+ if(ctx)await ctx.close()
+ ctx=await browser.newContext({locale:lang,extraHTTPHeaders:{'Accept-Language':lang+','+lang.split('-')[0]},viewport:{width,height:940},ignoreHTTPSErrors:true})
+ p=await ctx.newPage();p.setDefaultTimeout(11000)
+ p.on('pageerror',e=>mark('js-error',e.message.slice(0,220)))
+ p.on('response',r=>{if(r.status()>=400)mark('http',r.status(),undefined,new URL(r.url()).pathname.slice(0,138))})
+ p.on('dialog',async d=>{mark('prompt',d.type());await d.dismiss()})
+ await p.goto(root,{waitUntil:'domcontentloaded',timeout:45000})
+ const login=p.locator('input[name=luci_username]')
+ await p.locator('input[name=luci_username],#maincontent .cbi-map,#view .cbi-section, #maincontent .cbi-section').first().waitFor({state:'visible',timeout:16000}).catch(()=>{})
+ if(await login.isVisible()){
+  await login.fill('root')
+  await p.locator('input[name=luci_password]').fill('')
+  await Promise.all([p.waitForNavigation({waitUntil:'domcontentloaded',timeout:32000}),p.locator('input[name=luci_password]').press('Enter')])
+  await p.waitForLoadState('domcontentloaded');await sleep(900)
+ }
+ await p.goto(url,{waitUntil:'domcontentloaded'})
+ await p.locator('#proxy-guard-status').waitFor({state:'attached',timeout:45000})
+ await sleep(2200)
+ mark('land-'+lang,[await p.locator('html').getAttribute('lang'),await p.title()])
+}
+const wizard=()=>p.locator('.pg-setup-wizard').last()
+async function later(){
+ if(await wizard().count()){
+  const b=wizard().locator('.pg-setup-footer button').first()
+  await b.click({timeout:4500});await sleep(880)
+  mark('wizard.dismiss',await b.evaluate(x=>{const r=x.getBoundingClientRect();return x.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}).catch(()=>false),false)
+ }
+}
+async function inspect(){
+ return p.evaluate(()=>({path:location.pathname,title:document.title,dir:getComputedStyle(document.body).direction,
+ tabs:[...document.querySelectorAll('.cbi-tabmenu [data-tab],.cbi-tabmenu li')].slice(0,14).map(x=>[x.id,x.dataset.tab,x.innerText]),
+ keys:[...document.querySelectorAll('.pg-guard .cbi-value[id],.cbi-tabcontainer .cbi-value[id]')].map(x=>x.id),
+ fields:[...document.querySelectorAll('input,select,textarea')].filter(e=>e.getClientRects().length&&e.type!='password').map(x=>[x.id,x.type]),
+ tools:[...document.querySelectorAll('#pg-tools button,#pg-tools a,.cbi-page-actions button,.pg-setup-wizard button')].map(x=>x.textContent.trim()),
+ modal:document.querySelector('.modal')?.innerText?.slice(0,220),state:document.querySelector('#pg-access-state')?.innerText,
+ width:[document.documentElement.clientWidth,document.documentElement.scrollWidth]}))
+}
+async function basic(){
+ await openPage()
+ mark('landing',await inspect())
+ await screen('landing');await later()
+ mark('overview',await inspect())
+ await screen('opened')
+}
+
+const item=k=>p.locator('#cbi-proxy_guard-main-'+k)
+const field=k=>item(k).locator('input:not([type=hidden]),select,textarea').first()
+const button=t=>p.getByRole('button',{name:t,exact:true}).first()
+const tab=async n=>{await p.locator('.cbi-tabmenu li[data-tab="'+n+'"]').first().click({timeout:5200});await sleep(190)}
+const visible=async(k,want,id='')=>{await sleep(140);mark('visibility.'+k+'.'+(id||String(want)),await item(k).isVisible(),want)}
+async function act(label,fn){
+ try{await fn();mark('action.'+label,true,true)}
+ catch(e){mark('action.'+label,false,true,String(e).slice(0,185));await screen('failure-'+label).catch(()=>{})}
+}
+async function flag(k,on){
+ const ctrl=field(k)
+ if((await ctrl.isChecked())!==on){
+  const by=await ctrl.getAttribute('id')
+  const label=item(k).locator('label[for="'+by+'"]')
+  if(await label.count()&&await label.last().isVisible())await label.last().click({timeout:4000})
+  else if(await ctrl.isVisible())await ctrl.click({timeout:4000})
+  else await item(k).locator('.cbi-checkbox,.cbi-value-field label').last().click({timeout:4000})
+ }
+ await sleep(180);mark('flag.'+k,await ctrl.isChecked(),on)
+}
+async function choose(k,v){
+ const e=field(k);await e.selectOption(v,{timeout:4000});await sleep(200);mark('choice.'+k,await e.inputValue(),v)
+}
+async function edit(k,v){
+ const e=field(k)
+ await e.fill(String(v),{timeout:3900});await e.press('Tab');await sleep(125)
+ return e.evaluate(x=>({bad:x.matches(':invalid,.cbi-input-invalid,[aria-invalid="true"]')||!!x.closest('.cbi-input-invalid')||!!x.closest('.cbi-value')?.querySelector('.cbi-input-invalid'),retained:x.value}))
+}
+async function limits(k,min,max,full){
+ const original=await field(k).inputValue({timeout:3700})
+ for(const z of (full?[min-1,min,max,max+1,'','abc','1.5',-2,' '+min+' ']:[min-1,min,max,max+1])){
+  const a=await edit(k,z)
+  const legal=typeof z==='number'&&Number.isInteger(z)&&z>=min&&z<=max
+  const norm=String(z).trim()
+  mark('validate.'+k+'.'+JSON.stringify(z),a.bad,(norm===''||norm!==String(z))?undefined:!legal,a.retained)
+ }
+ await edit(k,original)
+}
+async function forms(){
+ await openPage();await later()
+ mark('state',await p.locator('#pg-access-state').innerText(),'Protection is turned off')
+ const tabs=['general','scope','connection','schedule','fast','health','api']
+ mark('tab.list',(await inspect()).tabs.map(x=>x[1]),tabs)
+ for(const n of tabs)await act('show-'+n,async()=>{
+  await tab(n)
+  const visibleRows=await p.locator('.cbi-value:visible').evaluateAll(rows=>rows.map(x=>x.id.replace('cbi-proxy_guard-main-','')))
+  mark('shown.'+n,visibleRows);await screen('tab-'+n)
+ })
+ await act('general',async()=>{
+  await tab('general')
+  mark('initial.port',await field('socks_port').inputValue(),'1070')
+  await choose('mode','guard');await choose('mode','monitor')
+  await flag('enabled',true);await flag('enabled',false)
+  await limits('socks_port',1,65535,true)
+  await edit('socks_port',12301);await button('Reset').click();await sleep(900)
+  mark('reset.port',await field('socks_port').inputValue(),'1070')
+ })
+ await act('scope',async()=>{
+  await tab('scope');await visible('sources6',true)
+  await flag('ipv6_protect',false);await visible('sources6',false)
+  await flag('ipv6_protect',true);await visible('sources6',true,'restored')
+ })
+ await act('official',async()=>{
+  await tab('connection');await visible('targets',false)
+  for(const [name,m]of [['interval',300],['timeout',15],['fail',10],['recover',10],['sensitive_interval',5]])await limits('public_hb_'+name,1,m)
+ })
+ await act('web',async()=>{
+  await tab('connection');await choose('check_mode','web')
+  await visible('public_hb_interval',false);await visible('targets',true);await visible('_third_party_notice',true)
+  for(const [key,min,max]of [['interval',5,300],['timeout',1,15],['fail_threshold',1,10],['recover_threshold',1,10],['web_sensitive_interval',1,5],['min_success',1,4]])await limits(key,min,max)
+  await screen('third-party');await choose('check_mode','public')
+  await visible('public_hb_interval',true)
+ })
+ await act('exit',async()=>{
+  await tab('connection');await visible('expected_exit4',false)
+  await flag('exit_check',true);await visible('expected_exit4',true)
+  for(const v of ['9.9.9.9','300.1.1.1','1.2.3.4/24','::1'])mark('exit.ip.'+v,(await edit('expected_exit4',v)).bad,v!=='9.9.9.9')
+  await edit('expected_exit4','9.9.9.9')
+  await choose('exit_provider','text');await visible('exit_url',true);await visible('exit_fallback_url',true)
+  await choose('exit_provider','public');await visible('exit_url',false)
+  await flag('exit_check',false)
+ })
+ await act('schedule',async()=>{
+  await tab('schedule');await visible('schedule_repeat',false);await flag('schedule_enabled',true)
+  await visible('schedule_repeat',true);await choose('schedule_repeat','daily');await visible('schedule_weekdays',false)
+  await choose('schedule_repeat','weekdays');await visible('schedule_weekdays',true)
+  const zones=await field('schedule_utc_offset').locator('option').evaluateAll(a=>a.map(x=>x.value))
+  mark('offsets',zones);await choose('schedule_utc_offset','+08:00')
+  for(const v of ['00:00:00','23:59:59','24:00:00','12:60:00','00:00:60','11:02','00:00:00'])mark('clock.'+v,(await edit('schedule_start',v)).bad,undefined)
+  await screen('weekdays');await flag('schedule_enabled',false)
+ })
+ await act('service',async()=>{
+  await tab('fast')
+  for(const client of ['passwall','passwall2','homeproxy','nikki','openclash','auto'])await choose('proxy_client',client)
+  await visible('passwall_trigger',false);await flag('passwall_watch',true);await visible('passwall_trigger',true)
+  await choose('passwall_trigger','all');await choose('passwall_trigger','any')
+  await flag('passwall_log_watch',true);await visible('passwall_log_interval',true)
+  await limits('passwall_log_interval',1,10)
+  for(const s of ['wait','stable']){
+   await limits('fast_'+s+'_seconds',1,3600);await flag('fast_'+s+'_enabled',false);await visible('fast_'+s+'_seconds',false);await flag('fast_'+s+'_enabled',true)
+  }
+  await flag('boot_guard',true);await flag('client_auto_ports',true);await flag('passwall_watch',false)
+  for(const k of ['passwall_log_interval','fast_wait_seconds','fast_stable_seconds','boot_guard','client_auto_ports'])await visible(k,false)
+  await limits('startup_grace',0,600)
+ })
+ await act('udp',async()=>{
+  await tab('fast');await flag('udp_check',true);await visible('udp_server',true)
+  await limits('udp_timeout',1,10);await limits('udp_port',1,65535)
+  for(const s of ['example.com','a b','..','localhost'])mark('domain.'+s,(await edit('udp_query',s)).bad)
+  await flag('udp_check',false);await visible('udp_timeout',false)
+ })
+ await act('health',async()=>{
+  await tab('health')
+  for(const [k,min,max]of [['self_heal_stale',15,600],['self_heal_cooldown',30,3600],['self_heal_limit',1,10],['self_heal_window',60,3600],['log_kib',16,512]])await limits(k,min,max)
+  await flag('self_heal',false);await visible('self_heal_stale',false);await flag('self_heal',true)
+  for(const k of ['resource_monitor','debug']){await flag(k,true);await flag(k,false)}
+ })
+ await act('api',async()=>{
+  await tab('api');await flag('api_enabled',true);await visible('api_max_seconds',true)
+  await edit('api_default_seconds',3601);mark('api.duration-order',(await edit('api_default_seconds',3602)).bad,true)
+  await edit('api_default_seconds',1);await limits('api_max_seconds',1,86400)
+  await choose('diagnostics_enabled','1');await choose('diagnostics_enabled','0')
+  await flag('api_enabled',false);await visible('api_max_seconds',false)
+ })
+ await act('discard-all',async()=>{
+  await button('Reset').click();await sleep(680);await p.reload({waitUntil:'domcontentloaded'});await p.locator('#pg-access-state').waitFor({state:'attached'});await sleep(1900)
+  await later();await tab('general');mark('unsaved.port',await field('socks_port').inputValue(),'1070')
+  mark('unsaved.state',await field('enabled').isChecked(),false)
+  mark('discarded',await inspect())
+ })
+}
+async function run(){if(scene==='ui-forms')await forms();else await more()}
+
+async function messages(){
+ const result=await p.locator('#maincontent .alert-message,.alert-message.error,.alert-message.danger,.notifications .alert-message,.modal,.cbi-input-invalid,[data-indicator]').evaluateAll(nodes=>nodes.map(e=>[e.className,(e.innerText||e.title||'').trim().slice(0,210)]).filter(x=>x[1]).slice(-8))
+ return result
+}
+const applyButton=async()=>{await p.locator('.cbi-page-actions').getByText('Save & Apply',{exact:true}).first().click({timeout:5500});await sleep(2500)}
+async function bounds(){
+ const k=process.argv[3]||'socks_port'
+ await openPage();await later()
+ if(k=='udp_port'){await tab('fast');await flag('udp_check',true);await edit('udp_server','9.9.9.9')}
+ else if(k==='same-time'){
+  await tab('schedule');await flag('schedule_enabled',true);await choose('schedule_repeat','daily')
+  await edit('schedule_start','10:10:10');await edit('schedule_end','10:10:10')
+ }else await tab('general')
+ if(k!=='same-time')mark('field.zero',await edit(k,0))
+ await screen('before');await button('Save').click();await sleep(1800)
+ mark('save.feedback',await messages());await screen('staged')
+ await applyButton()
+ mark('apply.feedback',await messages());await screen('attempt')
+ await p.reload({waitUntil:'domcontentloaded'});await p.locator('#pg-access-state').waitFor({state:'attached',timeout:32000});await sleep(1600);await later()
+ if(k!=='same-time'){
+  await tab(k==='udp_port'?'fast':'general')
+  mark('after-reload',await field(k).inputValue());await screen('reopened')
+  if(scene==='ui-enable'){
+   await tab('general')
+   await flag('enabled',true)
+   await applyButton()
+   await sleep(2700)
+   mark('enable.feedback',await messages())
+   mark('enable.errors',await p.locator('.alert-message.error,.alert-message.danger,.modal .error').allInnerTexts())
+   await screen('enabled_attempt')
+   return
+  }
+  if(k==='udp_port'&&!(await field('udp_check').isChecked()))await flag('udp_check',true)
+  await edit(k,k==='udp_port'?'53':'1070')
+  if(k==='udp_port')await flag('udp_check',false)
+  await applyButton();mark('corrected.feedback',await messages());await screen('corrected')
+ }
+}
+async function locale(){
+ const langMap=[['en-US','ltr'],['zh-CN','ltr'],['ja-JP','ltr'],['ru-RU','ltr'],['fa-IR','rtl']]
+ for(const [lang,dir] of langMap)await act('locale-'+lang,async()=>{
+  await openPage(lang);await later()
+  for(const width of [1360,390]){
+   await p.setViewportSize({width,height:940});await sleep(450)
+   const d=await inspect()
+   const sample=await p.evaluate(()=>{
+    let el=document.querySelector('.pg-guard')
+    return {dir:getComputedStyle(el).direction,heading:document.querySelector('#pg-access-state')?.innerText,over:[...el.querySelectorAll('button,a.cbi-button,.cbi-tabmenu li a,.cbi-value-title')].filter(x=>x.offsetWidth&&x.scrollWidth>x.clientWidth+8&&getComputedStyle(x).display!=='inline').map(x=>x.innerText).slice(0,6)}
+   })
+   const key='lang.'+lang+'-'+width
+   mark(key+'.text',[d.tabs.map(x=>x[2]),d.tools.slice(0,7),sample.heading])
+   mark(key+'.dir',sample.dir,dir);mark(key+'.tabs',d.tabs.length,7)
+   mark(key+'.overflow',d.width[1]>d.width[0]+6,false,[d.width,sample.over])
+   await screen(lang+'-'+width)
+  }
+ })
+}
+async function rawCheck(){
+ await openPage();await later()
+ await p.locator('#pg-tools a').click()
+ const editor=p.locator('#pg-raw-editor');await editor.waitFor({timeout:24000})
+ const original=await editor.inputValue()
+ mark('raw.initial',original.includes('proxy_guard')&&original.includes('socks_port'),true)
+ await editor.fill(original+"\n\toption qa_local_extra 'example'\n")
+ await button('Validate configuration').click();await sleep(1700)
+ mark('raw.extra',await p.locator('[role=status]').allInnerTexts());await screen('extra')
+ await button('Load default template').click();await button('Cancel').click();await sleep(700)
+ mark('raw.cancel', (await editor.inputValue()).includes('qa_local_extra'),true)
+ await editor.fill(original+'\nno-such-directive\n')
+ await button('Validate configuration').click();await sleep(1400)
+ mark('raw.malformed',await messages());await screen('invalid')
+ await editor.fill(original);await button('Validate configuration').click();await sleep(1400)
+ mark('raw.restored',await p.locator('[role=status]').allInnerTexts());await screen('restored')
+ const download=p.waitForEvent('download',{timeout:10000})
+ await button('Download configuration').click()
+ const content=fs.readFileSync(await (await download).path(),'utf8')
+ mark('raw.download',content===original,true)
+}
+async function wizardCase(){
+ const finish=process.argv[3]||'keep'
+ await openPage();await p.locator('#pg-setup-if-br-lan').waitFor()
+ await screen('first')
+ const forward=async()=>{await wizard().locator('.pg-setup-footer button').last().click();await sleep(1000)}
+ await forward()
+ const preset=p.locator('#pg-setup-mode'),port=p.locator('#pg-setup-socks')
+ mark('preset.initial',[await preset.inputValue(),await port.inputValue(),await p.locator('#pg-setup-client').inputValue()])
+ if(scene!=='ui-live'){
+  await port.fill('0');mark('wizard.port0.valid',await port.evaluate(e=>e.validity.valid),false);await forward()
+  mark('wizard.port0.next',!(await port.isVisible()));await screen('afterzero')
+  if(!(await port.isVisible())){await button('Previous step').click();await sleep(450)}
+  await port.fill('1070');await preset.selectOption('monitor')
+ }else{
+  await preset.selectOption('guard')
+  await p.locator('#pg-setup-enabled').check()
+  await p.locator('#pg-setup-client').selectOption('passwall')
+  await sleep(1450)
+  if(!(await p.locator('#pg-setup-watch').isChecked()))await p.locator('#pg-setup-watch').check()
+ }
+ await screen('second');await forward()
+ const scope=p.locator('#pg-setup-ipv6-scope')
+ await scope.waitFor();await scope.selectOption('custom')
+ await p.locator('#pg-setup-sources4').fill('10.77.0.0/24')
+ await p.locator('#pg-setup-sources6').fill('fd77:88::/64')
+ await p.locator('#pg-setup-ipv6-confirm').check()
+ await screen('scope');await forward()
+ await screen('review')
+ if(scene!=='ui-live'){
+  await button('Previous step').click();await sleep(500)
+  mark('wizard.keep-scope',await p.locator('#pg-setup-sources6').inputValue(),'fd77:88::/64')
+  await later();await tab('general')
+  mark('wizard.cancelled',await field('enabled').isChecked(),false)
+  return
+ }
+ await forward()
+ const keep=button('Keep these settings')
+ await keep.waitFor({state:'visible',timeout:80000});await screen('trial')
+ if(finish==='close'){
+  await p.close();await sleep(37300);await openPage()
+ }else{
+  await (finish==='cancel'?button('Restore previous settings'):keep).click({timeout:19000})
+  await sleep(6500)
+  await p.reload({waitUntil:'domcontentloaded'})
+  await p.locator('#pg-access-state').waitFor({timeout:24000})
+ }
+ await sleep(1800);await screen('final');mark('wizard.finish.'+finish,await field('enabled').isChecked(),finish==='keep')
+ mark('state.after',await p.locator('#pg-access-state').innerText())
+ if(finish==='keep'){for(let i=1;i<=12;i++){await sleep(10000);mark('state.sample'+i,await p.locator('#pg-access-state').innerText())};await screen('settled')}
+}
+async function tools(){
+ await openPage();await later()
+ for(const [i,k]of ['Check settings and runtime environment','Test current proxy','View sanitized diagnostic report','Restore defaults and set up again'].entries()){
+  await act('tool'+i,async()=>{
+   await button(k).click();await sleep(i===1?6000:2500)
+   const modal=p.locator('.modal').last()
+   const names=await modal.locator('button').allInnerTexts()
+   mark('dialog.'+i,[names,(await modal.innerText()).slice(0,145)])
+   await screen('tool'+i)
+   if(i===3)await button('Cancel').click()
+   else if(names.some(s=>s.trim()==='Close'))await button('Close').click()
+   else await modal.locator('button').last().click()
+   await sleep(750)
+  })
+ }
+ for(const id of ['pg-check-details','pg-recovery-history'])await act(id,async()=>{
+  await p.locator('#'+id+' summary').click()
+  mark('open.'+id,await p.locator('#'+id).evaluate(x=>x.open),true)
+ })
+ await button('Clear logs and recovery history').click();await sleep(2200)
+ await screen('logs')
+}
+async function more(){
+ if(scene==='ui-lang')return locale()
+ if(scene==='ui-bounds'||scene==='ui-enable')return bounds()
+ if(scene==='ui-raw')return rawCheck()
+ if(scene==='ui-tools')return tools()
+ if(scene==='ui-wizard'||scene==='ui-live')return wizardCase()
+ throw Error('unknown scene')
+};(async()=>{
+ browser=await chromium.launch({executablePath:process.env.PG_CHROMIUM,headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--disable-component-update','--disable-sync']})
+ mark('browser',browser.version())
+ try{
+  if(scene==='ui-inventory')await basic()
+  else await run()
+  mark('complete',true)
+ }catch(e){
+  mark('driver-error',String(e).slice(0,450));console.error(e.stack?.slice(0,650));process.exitCode=2
+  if(p){try{mark('at-error',await inspect());await screen('at-error')}catch{}}
+ }finally{await browser.close()}
+})()

@@ -10,7 +10,7 @@
 
 opkg 使用 IPK，apk 使用 APK。架构名须与固件完整匹配，依赖从对应固件的软件源安装。
 
-**可选架构**
+**架构名称示例**
 
 `x86_64` · `aarch64_generic` · `aarch64_cortex-a53` · `aarch64_cortex-a72` · `aarch64_cortex-a76`
 
@@ -20,11 +20,11 @@ opkg 使用 IPK，apk 使用 APK。架构名须与固件完整匹配，依赖从
 
 从同一发行页下载安装包和 `SHA256SUMS`。使用 APK 时还需下载 `proxy-guard-local.pem`。
 
-以下以 2.0.1 的 `x86_64` 安装包为例。请将 `PG_PACKAGE` 和安装命令中的文件名换成实际下载的文件名。
+请将 `PG_PACKAGE` 和安装命令中的文件名替换为实际下载的文件名。[实测固件与安装包](TEST-MATRIX.zh-CN.md#r8)
 
 ```sh
-PG_PACKAGE=luci-app-proxy-guard_2.0.1-2_x86_64.ipk
-# PG_PACKAGE=luci-app-proxy-guard-2.0.1-r2_x86_64.apk
+PG_PACKAGE=luci-app-proxy-guard_2.1.0-8_x86_64.ipk
+# PG_PACKAGE=luci-app-proxy-guard-2.1.0-r8_x86_64.apk
 awk -v f="$PG_PACKAGE" '$2 == f { print; n++ } END { if (n != 1) exit 1 }' SHA256SUMS > SHA256SUMS.selected &&
 sha256sum -c SHA256SUMS.selected
 ```
@@ -51,7 +51,7 @@ sha256sum -c SHA256SUMS.key
 ### IPK (opkg)
 
 ```sh
-opkg install /tmp/luci-app-proxy-guard_2.0.1-2_x86_64.ipk
+opkg install /tmp/luci-app-proxy-guard_2.1.0-8_x86_64.ipk
 ```
 
 ### APK (apk)
@@ -62,7 +62,7 @@ opkg install /tmp/luci-app-proxy-guard_2.0.1-2_x86_64.ipk
 mkdir -p /etc/apk/keys &&
 cp /tmp/proxy-guard-local.pem /etc/apk/keys/proxy-guard-local.pem &&
 chmod 0644 /etc/apk/keys/proxy-guard-local.pem &&
-apk add /tmp/luci-app-proxy-guard-2.0.1-r2_x86_64.apk
+apk add /tmp/luci-app-proxy-guard-2.1.0-r8_x86_64.apk
 ```
 
 <a id="guide-setup"></a>
@@ -71,11 +71,9 @@ apk add /tmp/luci-app-proxy-guard-2.0.1-r2_x86_64.apk
 
 在 LuCI 的「服务」或「服务规则」菜单中打开「代理连接保护」，启动设置引导。
 
-在向导中勾选「启用 Proxy Guard」，选择「仅监测」，再点击「保存并应用」。核验通过后，请先检查设备能否正常上网。确认符合预期后，在 30 秒内点击「保留新配置」。如果设备意外断网，请点击「立即恢复原配置」或等待倒计时结束，路由器会自动回退。
+勾选「启用 Proxy Guard」，选择「仅监测」。按[首次设置](GUIDED-SETUP.zh-CN.md)选择保护范围并确认配置。
 
-启用阻断前，点击「测试表单中的代理设置」检查页面上填写的参数。测试窗口中的「运行官方 HTTPS 详细诊断」使用路由器上已生效的设置。两项测试都不会解除阻断。
-
-[快速配置](GUIDED-SETUP.zh-CN.md) · [检查保护是否生效](GUIDED-SETUP.zh-CN.md#verify) · [保护模式的环境条件](COMPATIBILITY.zh-CN.md#requirements)
+[检查保护是否生效](GUIDED-SETUP.zh-CN.md#verify) · [保护模式的环境条件](COMPATIBILITY.zh-CN.md#requirements)
 
 **停止 Proxy Guard 服务后，防火墙规则可能仍在阻断。** 如需解除本插件的阻断，请在「基本设置」中取消勾选「启用 Proxy Guard」，再点击「保存并应用」。如果无法访问 LuCI，请按[恢复步骤](RECOVERY.zh-CN.md)操作。
 
@@ -83,11 +81,15 @@ apk add /tmp/luci-app-proxy-guard-2.0.1-r2_x86_64.apk
 
 ## 升级
 
+在 OpenWrt 24.10.8 和 iStoreOS 24.10.8（`x86_64` IPK）上，从 2.1.0 r1 或 r7 升级到 r8 后，自定义配置均保留。从 2.0.1 直接升级到 2.1.0 r8 尚未验证。 [实测升级路径](TEST-MATRIX.zh-CN.md#install)
+
 升级前，请先完成待确认的操作或等待回退结束，再备份路由器配置。「原始 UCI 配置」中的「下载当前编辑内容」会导出未保存的修改和你输入的敏感信息。已隐藏的值仍为占位符，单靠此文件可能无法完整恢复配置。
 
 安装与固件匹配的新包后，回到 LuCI 核对已保存的设置和保护范围。
 
-如果使用 [PGHB](PGHB.zh-CN.md) 检测连通性或校验出口 IPv4，升级后请先在「仅监测」模式下[测试代理](USER-GUIDE.zh-CN.md#test-current-proxy)，确认官方心跳通过后再切换到「保护模式」。2.0.1 r2 的官方检测要求 TLS 1.3 和 `X25519MLKEM768`，连续检测失败可能触发断网。
+- **PassWall** 可保留[「重载防泄漏」](COMPATIBILITY.zh-CN.md#passwall-reload)。重启或重载后，等待转发规则和代理连通性通过核验。
+- **API** 现在也会检查状态查询的来源。若 [`GET /status`](API.zh-CN.md#api-access) 返回 `403 lan_required`，请核对路由器到调用端的回程路由。
+- 用 [PGHB](PGHB.zh-CN.md#validation) 检测连通性或校验出口 IPv4 都需要 TLS 1.3。已开启保护时，直接点击「[测试表单中的代理设置](USER-GUIDE.zh-CN.md#test-current-proxy)」即可。首次启用保护前，先在「仅监测」模式下测试。
 
 ## 卸载
 

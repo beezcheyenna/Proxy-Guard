@@ -1,0 +1,15 @@
+#!/bin/sh
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+test -f /.pg-arm-lab || exit 0
+[ "$1" = boot ] || exit 0
+(
+while [ ! -e /mnt/pg-evidence/opened ]; do
+ read -r up rest </proc/uptime
+ echo "$up"
+ if nft -t list table inet proxy_guard >/tmp/pg-early-table 2>/dev/null;then
+  read -r up rest </proc/uptime; echo "seen $up";break
+ fi
+ sleep 1
+done
+) </dev/null >/tmp/pg-early-times 2>&1 &
+exit 0

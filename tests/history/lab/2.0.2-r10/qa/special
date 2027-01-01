@@ -1,0 +1,12 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu;umask 077
+export PGVER=r10 CAP7=8
+while [ "$(wc -l <logs/start.out)" -lt 6 ];do sleep 12;done
+(
+ for s in api expiry newapi; do rc=0;python3 -Bu vm/life/r9api.py "$s" >logs/api-"$s".log 2>&1||rc=$?;echo "$s $rc" >>logs/special.out;done
+)& a=$!
+(
+ rc=0;GROUP7=network-protocols python3 -Bu vm/protocol/runner.py ow24 pwxr extras >logs/proto.log 2>&1||rc=$?; echo "protocols $rc" >>logs/special.out
+ for mode in normal trial swap;do rc=0;bash one "paired-$mode" ow24 pwxr bootpair "$mode"||rc=$?;echo "paired-$mode $rc" >>logs/special.out;done
+)& b=$!
+wait "$a";wait "$b"

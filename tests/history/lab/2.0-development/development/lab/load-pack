@@ -1,0 +1,24 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+cd "$W"
+ver=$1; arch=$2; tag=$3
+d="$W/build/loaded-$ver-$arch-$tag"
+case $arch in
+ x86_64) sys=x86;qemu=qemu-x86_64;cpu=max;;
+ aarch64_generic) sys=armsr;qemu=qemu-aarch64;cpu=cortex-a53;;
+ aarch64_cortex-a*) sys=armsr;qemu=qemu-aarch64;cpu=${arch#aarch64_};;
+esac
+mkdir "$d";cp -a "$W/builds/root-$ver-$sys"/. "$d"/
+pkg=$W/pkg/$ver-$arch
+if [ "$ver" = 24 ];then
+ tar xzOf "$pkg/"*.ipk ./data.tar.gz |tar xz -C "$d" --no-same-owner
+else
+ "$apk" --keys-dir "$W/public" --no-network extract --no-chown --destination "$d" "$pkg/"*.apk
+fi
+cd "$d"
+q=("$qemu" -cpu "$cpu" -L "$d" -E LD_LIBRARY_PATH=/lib:/usr/lib)
+"${q[@]}" ./usr/libexec/proxy-guard-core check
+"${q[@]}" ./usr/bin/lua -e 'local n=require "proxy_guard_native";assert(n.version=="2.0.0");print("lua",n.version,n.uptime());assert(not n.valid_dns("x",1,"offline.test")); assert(n.https_batch({"http://plain.test/"},{socks_port=1234,timeout_ms=500})[1].rc~=0);'
+"${q[@]}" ./usr/bin/ucode -e 'let n=require("proxy_guard_observe");print("ucode ", n.uptime_ms(),"\n"); assert(type(n.sockets())=="object");'
+"${q[@]}" ./usr/bin/ucode -c -o "$d/watch.uc" usr/lib/proxy-guard/fast-watch.uc
+printf 'PASS %s %s %s\n' "$ver" "$arch" "$cpu"

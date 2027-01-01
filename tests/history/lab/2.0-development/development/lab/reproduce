@@ -1,0 +1,26 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+cd "$W"
+label=$1
+[[ $label =~ ^[a-z0-9]{2,9}$ ]]
+export proof="$W/build/rebuild-$label"
+mkdir "$proof"
+if [ "$#" -ge 2 ];then
+ mkdir "$proof/src";tar -xzf "$2" --strip-components=1 -C "$proof/src"
+else
+ cp -a src "$proof/src"
+fi
+sed -e 's@$W/builds/C-@$proof/C-@g' -e 's@$W/src/@$proof/src/@g' -e 's/-j6/-j3/g' lab/build-c >"$proof/build-c"
+sed -e 's@$W/builds/C-@$proof/C-@g' -e 's@python3 src/@python3 "$proof"/src/@g' lab/pack >"$proof/pack"
+cd "$W"
+failed=0
+for arch in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72 aarch64_cortex-a76;do
+ for ver in 24 25;do
+  name=$ver-$arch
+  bash "$proof/build-c" "$ver" "$arch" >>"$proof/$name.log" 2>&1
+  diff -r "builds/C-$name/stripped" "$proof/C-$name/stripped" || failed=1
+  bash "$proof/pack" "$ver" "$arch" "$proof/pkg/$name" >>"$proof/$name.log" 2>&1
+  if diff -qr "pkg/$name" "$proof/pkg/$name";then echo "PASS $name";else failed=1;fi
+ done
+done
+exit "$failed"

@@ -1,0 +1,13 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+mode=$1; shift
+pids=''
+for spec in "$@";do
+ job=${spec%:*};pair=${spec#*:}; script=run
+ if [ "$job" = reload ];then script=fwrun; fi
+ bash client/$script "$job" candidate "$pair" >"logs/$mode-$job-$pair.log" 2>&1 &
+ pids="$pids $!"
+done
+rc=0; for p in $pids;do wait "$p" || rc=1;done
+for spec in "$@";do tail -n1 "logs/$mode-${spec%:*}-${spec#*:}.log"|cut -c1-139;done
+date -u;exit "$rc"

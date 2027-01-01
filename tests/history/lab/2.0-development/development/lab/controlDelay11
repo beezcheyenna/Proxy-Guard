@@ -1,0 +1,6 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v11
+test ! -e logs/delayControl-v11.log
+PG_LAB_ENDPOINT=sing-box python3 -Bu bin/checkDelay11_campaign.py custom 2 delayControl 'is24 steady_state pwx' 'ow25 steady_state pwx' >logs/delayControl-v11.log 2>&1
+tail -n3 logs/delayControl-v11.log

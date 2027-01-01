@@ -1,0 +1,24 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v14
+dest="$W/build/evt-targets17"
+mkdir "$dest"
+for rel in 24 25;do
+ for arch in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72 aarch64_cortex-a76;do
+  key=$rel-$arch
+  d="$W/build/loaded-$key-v14"
+  export STAGING_DIR="$PRIOR/build/sdk13-$key/staging_dir"
+  cc=( "$STAGING_DIR"/toolchain-*/bin/*-openwrt-linux-musl-gcc )
+  test "${#cc[@]}" = 1 && test -x "$cc"
+  cpu=cortex-a53;qemu=qemu-aarch64;flags=()
+  case "$arch" in
+   x86_64) cpu=max;qemu=qemu-x86_64;;
+   *cortex*) cpu=${arch#aarch64_};flags=("-mcpu=$cpu");;
+  esac
+  "$cc" -std=gnu17 -Wall -Wextra -Werror -Os -fstack-protector-strong -D_FORTIFY_SOURCE=2 "${flags[@]}" -o "$dest/$key" src/tests/native_events_test.c
+  readelf -l "$dest/$key"|grep 'Requesting program interpreter:' >"$dest/$key.interp"
+  "$qemu" -cpu "$cpu" -L "$d" -E LD_LIBRARY_PATH=/lib:/usr/lib "$dest/$key" >"$dest/$key.log" 2>&1
+  grep -q '^PASS 60 client and path combinations, loss handling and datagram framing$' "$dest/$key.log"
+  echo "$key" "$(cat "$dest/$key.log")"
+ done
+done

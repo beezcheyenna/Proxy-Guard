@@ -1,0 +1,54 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+rel=$1;tag=$2;dir=$W/build/arm-$rel-$tag
+mkdir -p "$dir/deps"
+if [ "$rel" = 24 ];then
+ cp "$c"/arm/ipk/{liblua5.1.5,libnghttp2-14,lua,libuci-lua,luci-lib-jsonc,luci-lib-nixio,zlib,libcurl4}_*.ipk "$dir/deps/"
+ cp "$W/pkg/24-aarch64_generic/"*.ipk "$dir"
+else
+ cp "$W"/cache/arm25/*.apk "$dir/deps"
+ cp "$W/pkg/25-aarch64_generic/"*.apk "$dir"
+ cp "$W"/public/*.pem "$dir/"
+fi
+cd "$dir"
+python3 - <<'PY'
+import os,hashlib,json
+from pathlib import Path as P
+w=P(os.environ['W']);checks=json.load(open(w/'evidence/dependencies.json'))
+for f in P('deps').iterdir():
+ d=hashlib.sha256(f.read_bytes()).hexdigest()
+ if f.name.startswith('zlib'):
+  assert 'SHA256sum: '+d in (P(os.environ['c'])/'arm/indices/openwrt_base').read_text()
+ else:
+  assert d==checks[('25' if f.suffix=='.apk' else '24')+'-armsr/'+f.name]
+PY
+cat >install.sh <<'ARM'
+set -eu
+cd /mnt/pg
+sha256sum -c checksums
+test "$(uname -m)" = aarch64
+test -z "$(ip -4 route show default)"
+test -z "$(ip -6 route show default)"
+if command -v apk >/dev/null; then
+ cp proxy-guard-local.pem /etc/apk/keys/
+ apk --no-network --repositories-file /dev/null --allow-untrusted add /mnt/pg/deps/*.apk
+ apk --no-network --repositories-file /dev/null verify /mnt/pg/*.apk
+ apk --no-network --repositories-file /dev/null add /mnt/pg/*.apk
+else
+ opkg install /mnt/pg/deps/*.ipk
+ opkg install /mnt/pg/*.ipk
+fi
+test "$(/usr/libexec/proxy-guard-core check)" = '2.0.0'
+echo 'PASS core check'
+/etc/init.d/proxy-guard start
+for i in $(seq 1 50);do [ -e /var/run/proxy-guard/worker-health.json ] && break; sleep 1;done
+lua -e 'local n=require "proxy_guard_native";assert(n.session(true));assert(n.nft_query("tables"));local s=n.resources();assert(s.process_count>=4);print(n.version,s.process_count)'
+ucode -e 'let n=require("proxy_guard_observe");assert(n.uptime_ms()>1 && n.session(true));print("PASS Observe\n")'
+ubus -t 20 call proxy_guard status >/tmp/status
+grep -E 'enforcement|version' /tmp/status
+grep -q '"off"' /tmp/status
+echo 'PASS disabled'
+ARM
+sha256sum deps/* *.ipk *.apk *.pem 2>/dev/null >checksums || true
+img="$W/vm/base/arm-$rel-$tag.raw"
+test ! -e "$img"; truncate -s 24M "$img";mkfs.ext4 -Fq -m0 -d "$dir" "$img";chmod 400 "$img"

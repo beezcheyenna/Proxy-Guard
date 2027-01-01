@@ -1,0 +1,10 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+test ! -e "build/media$1.raw"
+(
+cd build/labmedia
+sha256sum *.ipk *.apk *.py *.sh >checksums
+)
+truncate -s 12M "build/media$1.raw"
+mkfs.ext4 -Fq -m0 -L PGMIX31 -d "$PWD/build/labmedia" "build/media$1.raw"
+chmod 400 "build/media$1.raw"

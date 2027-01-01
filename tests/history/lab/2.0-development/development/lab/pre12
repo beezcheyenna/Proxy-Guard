@@ -1,0 +1,16 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+. lab/env v12
+rel=$1; fw=ow$rel
+for name in modopt lucifile prepare wakebase;do
+ l=logs/$name-$fw-v12.log;test ! -e $l
+ python3 -Bu bin/$name.py "$fw" >"$l" 2>&1||{ tail -4 "$l"|cut -c1-145;exit 1; }
+ echo "$(date -u +%T)" $name "$fw" PASS
+done
+bash lab/arm12 "$rel"
+ver=$rel
+for profile in p2s pws; do
+ l=logs/x86-reduced-$ver-$profile-v12.log;test ! -e "$l"
+ PG_LAB_ENDPOINT=sing-box python3 -Bu bin/x86_reduced.py "ow$ver" client_pair "$profile" >"$l" 2>&1 || { tail -c 300 "$l";exit 1; }
+ echo "$(date -u +%T)" "$ver" "$profile" OK
+done

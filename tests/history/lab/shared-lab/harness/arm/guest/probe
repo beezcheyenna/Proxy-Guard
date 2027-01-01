@@ -1,0 +1,21 @@
+#!/bin/sh
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+if [ -f /.pg-arm-lab ] && [ ! -e /sys/class/net/eth0 ]; then
+ (
+    exec >/dev/ttyAMA0 2>&1
+    echo "LAB BEGIN"
+    uname -a
+    cat /etc/openwrt_release
+    ls /sys/class/net
+    cat /proc/cmdline
+    [ ! -e /proc/config.gz ] || zcat /proc/config.gz | grep '^CONFIG_\(VETH\|NET_NS\|NETFILTER\|NFT_TPROXY\|VIRTIO_BLK\)='
+    ls -d /lib/modules/*
+    test -e /proc/self/ns/net && echo netns-present
+    opkg print-architecture
+    ls /dev/vd*
+    echo "LAB END"
+    sync
+    poweroff
+ ) </dev/null &
+fi
+exit 0

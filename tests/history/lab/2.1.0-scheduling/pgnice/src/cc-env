@@ -1,0 +1,4 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+export STAGING_DIR=$(echo "$W"/sdk-24-x86_64/staging_dir/target-*)
+export CC=$(echo "$W"/sdk-24-x86_64/staging_dir/toolchain-*/bin/*-musl-gcc)
+export CFLAGS="-std=gnu17 -D_GNU_SOURCE -Wall -Wextra -Werror -Os -ffunction-sections -fdata-sections -Wl,--gc-sections -I$R/src/package/src"

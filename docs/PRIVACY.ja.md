@@ -12,6 +12,7 @@
 | `https://hb.pghb.app/f` | 定期検査で第三者のサイトを使っていても、LuCI で「公式 HTTPS の詳細診断を実行」を選ぶとアクセスします。API では「詳細診断」を選んだ場合のみ使用します。 |
 | `https://www.gstatic.com/generate_204` · `https://connectivity-check.ubuntu.com/` | 外部 HTTPS 検査を選んだ場合の既定の宛先です。変更できます。 |
 | `https://api.ipify.org/` · `https://4.ident.me/` | 外部の出口 IPv4 取得を選択した場合の既定値です。最初の宛先がタイムアウトしたときだけ次を使います。 |
+| <a id="ech"></a>`https://cloudflare-dns.com/dns-query` | ECH 設定を取得するため、同じ SOCKS プロキシ経由で接続先の HTTPS レコードを問い合わせることがあります。Cloudflare DNS にはプロキシの出口 IP と問い合わせたドメイン名が分かります。独自の接続先や、実際に利用した予備の IP 取得サービスも対象です。 |
 
 接続先にはプロキシの出口アドレス、時刻、パスが見えます。
 

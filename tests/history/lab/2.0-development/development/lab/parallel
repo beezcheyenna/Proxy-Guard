@@ -1,0 +1,13 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+prefix=$1;shift
+pids=()
+for row in "$@";do
+ read -r -a args <<<"$row"
+ python3 -Bu bin/case.py "${args[@]}" >"logs/$prefix-${row// /-}.log" 2>&1 &
+ pids+=("$!")
+done
+rc=0; for i in "${pids[@]}";do wait "$i"||rc=1;done
+for row in "$@";do tail -n 1 "logs/$prefix-${row// /-}.log";done
+exit "$rc"

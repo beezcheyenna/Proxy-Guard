@@ -1,0 +1,27 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+. ${PG_LAB_ROOT}/projects/proxy-guard-lab/arm/bin/env
+name=$1
+case "$name" in ''|*[!a-z0-9-]*) exit 4 ;; esac
+python3 -B - "$tmp/$name/serial" "$2" <<'PY'
+import select,socket,sys,secrets,time
+s=socket.socket(socket.AF_UNIX);s.settimeout(3);s.connect(sys.argv[1]);tag=secrets.token_hex(6)
+def rd(dt,mark):
+ b=b'';limit=time.monotonic()+dt
+ while time.monotonic()<limit:
+  if select.select([s],[],[],.2)[0]:
+   part=s.recv(32768)
+   if not part:break
+   b+=part
+   if mark and mark in b:break
+ return b
+s.sendall(b'\r');rd(1,None)
+s.sendall(("printf '\\nGO%s\\n' "+tag+"; ( "+sys.argv[2]+" ); printf '\\nEND%s\\n' "+tag+"\r").encode())
+print(rd(15,('END'+tag).encode()).split(('GO'+tag).encode())[-1].decode(errors='replace').strip())
+PY

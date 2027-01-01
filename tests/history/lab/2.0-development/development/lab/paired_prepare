@@ -1,0 +1,32 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+ag=$1
+shift
+dd="$W/artifacts/$ag/measure"
+mkdir -p "$dd"
+srcs=()
+for mode in "$@";do
+ case "$mode" in prepare|1|2|4) ;; *) exit 2;;esac
+ batch=()
+ for profile in ref1 "$ag";do
+  for fw in "$PREPARE_FW";do
+   (
+    . lab/env "$profile"
+    export S=$W/bench-$profile
+    log="$dd/$profile-$fw-$mode.log"
+    test ! -e "$log"
+    if [ "$mode" = prepare ];then
+      script=prepare;[ "$profile" != ref1 ] || script=prepare_ref
+      python3 -Bu bin/$script.py "$fw" >"$log" 2>&1 || { tail -c 310 "$log"; exit 1; }
+    else
+      python3 -Bu bin/runbench.py "$fw" "$mode" repeat >"$log" 2>&1 || { tail -c 310 "$log";exit 1; }
+    fi
+    echo "$(date -u +%T) PASS $profile $fw $mode"
+   ) & batch+=($!)
+  done
+ done
+ rc=0
+ for j in "${batch[@]}";do wait "$j" || rc=1;done
+ [ "$rc" = 0 ] || { if [ "$mode" = prepare ];then exit 1;else srcs+=("$mode");fi; }
+done
+if [ "${#srcs[@]}" -gt 0 ];then echo "Review ${srcs[*]}";exit 1;fi

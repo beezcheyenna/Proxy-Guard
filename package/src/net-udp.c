@@ -156,6 +156,11 @@ static bool ready(struct probe *p, int fd, short events)
     if (wait_until(p, fds, retry ? 2 : 1, p->deadline) <= 0)
         return false;
     if (retry && (fds[1].revents & POLLIN)) {
+        /* Drain a ready control reply before considering the old datagram.
+           A queued refusal or truncated frame must win. Never wait here
+           for an idle retry when the first relay has already answered. */
+        if (events == POLLIN && (fds[0].revents & (POLLIN | POLLHUP | POLLERR)))
+            return true;
         p->first_only = true;
         return false;
     }
@@ -254,6 +259,8 @@ static bool associate(struct probe *p, struct relay *relay)
                        (const struct sockaddr *)&addr, sizeof(addr)))
         return false;
     int fd = relay->control;
+    if (p->proxy.username[0] && !pg_net_peer(fd,p->proxy.port,p->deadline))
+        return false;
     if (!authenticate(p, fd))
         return false;
 

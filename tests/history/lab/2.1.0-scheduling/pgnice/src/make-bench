@@ -1,0 +1,4 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+. src/cc-env
+"$CC" $CFLAGS -o src/bench-close src/bench-close.c "$R"/src/package/src/common.c -pthread
+sha256sum src/bench-close

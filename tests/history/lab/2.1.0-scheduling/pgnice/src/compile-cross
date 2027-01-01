@@ -1,0 +1,6 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+. src/cc-env
+python3 -B src/combine.py
+"$CC" -std=gnu17 -O2 -Werror -Wall -Wextra -pthread -I"$R/src/package/src" src/cross.c "$R"/src/package/src/common.c -o vm/cross/client/bench
+sha256sum vm/cross/client/{bench,measure.py,watch-time}

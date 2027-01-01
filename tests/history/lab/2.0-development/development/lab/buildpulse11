@@ -1,0 +1,10 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+. lab/env v11
+for rel in 24 25; do
+ export STAGING_DIR="$W/build/sdk11-$rel-x86_64/staging_dir"
+ cc=$(echo "$STAGING_DIR"/toolchain-*/bin/x86_64-openwrt-linux-musl-gcc)
+ test -x "$cc"
+ "$cc" -std=gnu11 -Wall -Wextra -Werror -Os -s -o "opt/proto/pulse-$rel" opt/proto/pulse11.c
+ ls -l "opt/proto/pulse-$rel"
+done

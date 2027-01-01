@@ -1,0 +1,37 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+cd "$W"
+test "$(cat opt/current)" = a044d2c5a25b0b936c23d769d68907230d44bf0373c87485b8d584966d68cc24
+test ! -d opt/out11
+test ! -d build/src-v12
+test ! -d vm/v12
+test ! -d artifacts/v12
+diff -qr -x observe.c -x runtime.c -x proc-socket.h src/package/src build/src-v11/package/src
+diff -B src/package/src/runtime.c opt/events-e12/package/src/runtime.c
+diff -B src/package/src/observe.c opt/proto/ports12-b/package/src/observe.c
+diff -B src/package/src/proc-socket.h opt/proto/ports12-b/package/src/proc-socket.h
+diff -B src/package/root/usr/lib/proxy-guard/services.uc opt/proto/ports12-b/tests/services.uc
+diff -B src/tests/native_socket_test.c opt/proto/ports12-b/tests/native_socket_test.c
+diff -B src/package/root/usr/lib/proxy-guard/setup-lock.uc opt/proto/nextlock.uc
+cmp src/package/Makefile build/src-v11/package/Makefile
+diff -B src/package/root/usr/lib/proxy-guard/setup.lua opt/proto/setup.lua
+diff -B src/package/root/usr/lib/proxy-guard/setup-rollback.uc opt/proto/setup-rollback.uc
+cmp src/tests/native_events_test.c opt/events-c/tests/native_events_test.c
+mkdir -m 700 opt/out11
+mkdir -p opt/out11/{builds,logs}
+cp -a src build/src-v12
+mv builds/C-* opt/out11/builds/
+mv logs/build-*.log opt/out11/logs/
+mv pkg opt/out11/pkg
+mkdir pkg
+export KEEP_CURRENT_DRIVER=1
+bash lab/compile-base12 v12 >logs/compile-v12.log 2>&1
+for vrs in 24 25;do
+ cmp "builds/C-$vrs-x86_64/stripped/proxy-guard-core" "opt/events-e12/C-$vrs-x86_64/stripped/proxy-guard-core"
+ for arch in aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72 aarch64_cortex-a76; do
+  bash lab/pack "$vrs" "$arch" "pkg/$vrs-$arch" >"logs/pack-$vrs-$arch-v12.log" 2>&1
+ done
+done
+bash lab/load-all v12 >logs/loadall-v12.log 2>&1
+bash lab/artifacts >logs/release-tools-v12.log 2>&1
+echo "v12 ready"

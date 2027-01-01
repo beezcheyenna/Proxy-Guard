@@ -1,0 +1,42 @@
+#ifndef PG_HISTORY_DISCONNECTED
+#error "Isolated historical fixture required"
+#endif
+#include <pthread.h>
+#include "peer-permit.c"
+static int pgo[2],pdone[2],pfinal[2],pstage[2],mode;
+static ns prepstart,prepend,closebegin,closeend;
+static pthread_t worker_thread;
+static void hand(int *p){OK(write(p[1],"z",1)==1);}
+static void hold(int *p){char x;OK(read(p[0],&x,1)==1);}
+static void *other_table(void *arg){
+ (void)arg;
+ struct pg_permit rule={.name={"test0"},.count=1,.seconds=15};
+ struct pg_writer wr={.fd=socket(AF_NETLINK,SOCK_RAW|SOCK_CLOEXEC|SOCK_NONBLOCK,NETLINK_NETFILTER)};
+ int query=-1;
+ OK(wr.fd>=0&&pg_tick_permit(PG_HEALTH,&rule,&wr));
+ OK(pg_nft_generation(&query)>0&&query>=0);
+ hand(pstage);
+ hold(pgo);prepstart=time_ns();
+ if(mode!=0)OK(pg_tick_permit(PG_HEALTH,&rule,&wr));
+ prepend=time_ns();hand(pdone);
+ if(mode==2||mode==3){
+  int *f=mode==2?&wr.fd:&query;
+  closebegin=time_ns();OK(!close(*f));closeend=time_ns();*f=-1;
+ }
+ hold(pfinal);
+ if(query>=0)close(query);
+ if(wr.fd>=0)close(wr.fd);
+ return NULL;
+}
+static void begin_scenario(void){
+ OK(!access("/etc/pgvm-fixture",F_OK)&&!access("/.proxy-guard-test-root",F_OK));
+ const char *s=getenv("QA_COLLISION");OK(s&&strlen(s)==1);mode=atoi(s);OK(mode>=0&&mode<=3);
+ OK(!pipe(pgo)&&!pipe(pdone)&&!pipe(pfinal)&&!pipe(pstage));
+ OK(!pthread_create(&worker_thread,NULL,other_table,NULL));hold(pstage);
+}
+static void collect_scenario(int pid){
+ hand(pfinal);OK(!pthread_join(worker_thread,NULL));
+ char fn[96];snprintf(fn,sizeof fn,"/mnt/out/peer-%d.tsv",pid);FILE *f=fopen(fn,"w");OK(f);
+ fprintf(f,"mode write_start write_end close_start close_end\n%d %lld %lld %lld %lld\n",mode,prepstart,prepend,closebegin,closeend);fclose(f);
+}
+

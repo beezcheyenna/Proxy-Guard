@@ -1,0 +1,16 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+cd "$W"
+. lab/env v10
+ver=$1
+[[ $ver == 24 || $ver == 25 ]]
+for family in g a53 a72 a76; do
+ l=logs/arm-reduced-$ver-$family-v10.log;test ! -e "$l"
+ python3 -Bu bin/arm_reduced.py "$ver" "$family" fh >"$l" 2>&1 || { tail -c 300 "$l";exit 1; }
+ echo "$(date -u +%T)" "$ver" "$family" OK
+done
+for profile in p2s pws; do
+ l=logs/x86-reduced-$ver-$profile-v10.log;test ! -e "$l"
+ python3 -Bu bin/x86_reduced.py "ow$ver" client_pair "$profile" >"$l" 2>&1 || { tail -c 300 "$l";exit 1; }
+ echo "$(date -u +%T)" "$ver" "$profile" OK
+done

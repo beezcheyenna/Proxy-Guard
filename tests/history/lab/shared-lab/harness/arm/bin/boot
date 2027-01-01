@@ -1,0 +1,51 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+. ${PG_LAB_ROOT}/projects/proxy-guard-lab/arm/bin/env
+name=$1
+case "$name" in ''|*[!a-z0-9-]*) exit 4 ;; esac
+interval=$2
+test "$interval" -ge 90 && test "$interval" -le 1800 || exit 4
+exec 9>"$tmp/exclusive.lock"
+flock -n 9 || exit 29
+rootdir=$vms/$name
+e=$art/$name
+sock=$tmp/$name
+test -s "$rootdir/router.raw"
+test ! -e "$e"
+test ! -e "$sock"
+mkdir -m 700 "$e" "$sock"
+test "$(findmnt -no UUID -T "$rootdir")" = "${PG_LAB_VOLUME_UUID:?Specify the disposable lab volume UUID}"
+test "$(realpath "$rootdir/router.raw")" = "$rootdir/router.raw"
+kernel=$fw/openwrt-24.10.5-armsr-armv8-generic-kernel.bin
+(cd "$fw"; grep 'generic-kernel.bin$' sha256sums | sha256sum -c -) >"$e/kernel.verify"
+qemu-system-aarch64 --version >"$e/qemu.version"
+options=(-name "pglab-arm-$name" -machine virt,gic-version=3,accel=tcg -cpu max -smp 4 -m 2048
+ -kernel "$kernel" -append "root=/dev/vda rootwait rootfstype=ext4 rw console=ttyAMA0 net.ifnames=0 panic=0"
+ -display none -monitor none -nic none -nodefaults -no-reboot
+ -chardev "socket,id=serial0,path=$sock/serial,server=on,wait=off,logfile=$e/console.log" -serial chardev:serial0
+ -qmp "unix:$sock/qmp,server=on,wait=off" -pidfile "$sock/pid"
+ -drive "if=none,id=root,file=$rootdir/router.raw,format=raw" -device virtio-blk-pci,drive=root,addr=0x4
+ -object rng-random,id=rng0,filename=/dev/urandom -device virtio-rng-pci,rng=rng0,addr=0x7)
+if [ -f "$rootdir/media.raw" ]; then
+ test "$(realpath "$rootdir/media.raw")" = "$rootdir/media.raw"
+ options+=(-drive "if=none,id=media,file=$rootdir/media.raw,format=raw,readonly=on" -device virtio-blk-pci,drive=media,addr=0x5)
+fi
+printf '%q ' qemu-system-aarch64 "${options[@]}" >"$e/command"
+date -u -Ins >"$e/start"
+set +e
+timeout --foreground -k 15s "$interval" qemu-system-aarch64 "${options[@]}" >"$e/qemu.log" 2>&1
+rc=$?
+set -e
+date -u -Ins >"$e/end"
+echo "$rc" >"$e/qemu.status"
+test ! -e "$sock/pid" && test ! -e "$sock/serial" && test ! -e "$sock/qmp"
+rmdir "$sock"
+test "$rc" = 0
+grep -q 'reboot: Power down' "$e/console.log"
+date -u -Ins >"$e/clean-poweroff"

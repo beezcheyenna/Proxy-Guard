@@ -1,0 +1,20 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -e -u -o pipefail
+. lab/env v14
+mkdir "$W/build/policy-v17"
+(cd net-v17; PG_SIG_ITERATIONS=32768 LUA_CPATH='./?.so;;' lua5.1 ../opt/proto/policy11.lua) >build/policy-v17/host.log
+cat build/policy-v17/host.log
+for rel in 24 25;do
+ for arch in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72 aarch64_cortex-a76;do
+  key=$rel-$arch
+  d="$W/build/loaded-$key-v14"
+  cpu=cortex-a53;qemu=qemu-aarch64
+  case "$key" in
+   *x86_64) cpu=max;qemu=qemu-x86_64;;
+   *cortex*) cpu=${key#*-aarch64_};;
+  esac
+  (cd "$d";exec "$qemu" -cpu "$cpu" -L "$d" -E LD_LIBRARY_PATH=/lib:/usr/lib -E "LUA_PATH=/usr/lib/?.lua;/usr/lib/lua/?.lua;/usr/lib/lua/?/init.lua" -E "LUA_CPATH=/usr/lib/lua/?.so" ./usr/bin/lua) <opt/proto/policy11.lua >build/policy-v17/$key.log 2>&1
+  grep -q '^PASS[[:space:]]4096[[:space:]]' build/policy-v17/$key.log
+  echo "$key" $(cat build/policy-v17/$key.log)
+ done
+done

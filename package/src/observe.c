@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "pg.h"
 #include "proc-socket.h"
+#include "pidwatch.h"
 #include <ucode/module.h>
 #include <dirent.h>
 #include <errno.h>
@@ -12,6 +13,8 @@
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <unistd.h>
+
+#include "lease-watch.h"
 
 // Short ucode strings may be stored inline in the value pointer itself.
 #define string_arg(value) checked_string(&(uc_value_t *){ (value) })
@@ -40,11 +43,31 @@ static bool candidate(const char *name, const char *exe)
     return false;
 }
 
+// argv is a discovery hint only. Require kernel credentials and the
+// backing executable before a process can represent a client or a core.
+static bool service_identity(pid_t pid, bool *privileged)
+{
+    char path[64], status[8192];
+    struct stat st;
+    snprintf(path,sizeof(path),"/proc/%d/exe",pid);
+    if (stat(path,&st) || !S_ISREG(st.st_mode) || st.st_uid ||
+        (st.st_mode & (S_IWGRP|S_IWOTH))) return false;
+    snprintf(path,sizeof(path),"/proc/%d/status",pid);
+    if (pg_read(path,status,sizeof(status))<=0) return false;
+    const char *uid=strstr(status,"\nUid:");
+    unsigned real,effective,saved,fs;
+    if (!uid || sscanf(uid,"\nUid: %u %u %u %u",&real,&effective,&saved,&fs)!=4) return false;
+    *privileged=!(real || effective || saved || fs);
+    return true;
+}
+
 static uc_value_t *processes(uc_vm_t *vm, size_t nargs)
 {
     const char *name = string_arg(uc_fn_arg(0));
     uc_value_t *rows = ucv_array_new(vm);
     if (!name) return rows;
+    const char *script=pw_script(name);
+    pw_manager=(struct pw_id){0};
     DIR *d = opendir("/proc");
     if (!d) return rows;
     struct dirent *ent;
@@ -55,17 +78,31 @@ static uc_value_t *processes(uc_vm_t *vm, size_t nargs)
         if (*end || pid <= 1 || pid > INT_MAX) continue;
         snprintf(path,sizeof(path),"/proc/%ld/cmdline",pid);
         ssize_t n = pg_read(path,text,sizeof(text));
-        if (n <= 0 || !candidate(name,text)) continue;
-        struct pg_proc p;
-        if (!pg_process(pid,&p)) continue;
+        if (n<=0) continue;
+        size_t skip=strlen(text)+1;
+        bool manager=script && pw_shell(text) && skip<(size_t)n && !strcmp(text+skip,script);
+        if (!manager && !candidate(name,text)) continue;
+        struct pg_proc p, end_proc;
+        bool privileged;
+        if (!pg_process(pid,&p) || !service_identity(pid,&privileged)) continue;
+        if (manager) {
+            if (privileged) pw_script_pid(script,pid,text,(size_t)n);
+            continue;
+        }
         snprintf(path,sizeof(path),"/proc/%ld/exe",pid);
         ssize_t len = readlink(path,real,sizeof(real)-1);
         if (len < 0 || (size_t)len == sizeof(real)-1) continue;
         real[len] = 0;
+        // dnsmasq can drop privileges after binding. Keep this exception
+        // confined to the installed DNS binary and its DNS role.
+        bool helper=!strcmp(real,"/usr/sbin/dnsmasq") || !strcmp(real,"/usr/bin/dnsmasq");
+        if ((!privileged && !helper) || !pg_process(pid,&end_proc) ||
+            end_proc.start!=p.start) continue;
         uc_value_t *item = ucv_object_new(vm);
         snprintf(path,sizeof(path),"/proc/%ld",pid);
         ucv_object_add(item,"base",ucv_string_new(path));
         ucv_object_add(item,"real",ucv_string_new(real));
+        ucv_object_add(item,"dns_only",ucv_boolean_new(helper));
         ucv_object_add(item,"command",ucv_string_new_length(text,n));
         snprintf(path,sizeof(path),"/proc/%d",p.parent);
         ucv_object_add(item,"parent",ucv_string_new(path));
@@ -102,6 +139,7 @@ static uc_value_t *sockets(uc_vm_t *vm, size_t nargs)
             char addr[33], inode[24], portstr[11];
             unsigned port;
             if (!pg_socket_row(line, j < 2, filter, addr, &port, inode)) continue;
+            if (nargs >= 4 && ucv_boolean_get(uc_fn_arg(3)) && !pg_root_socket(line)) continue;
             uc_value_t *ids;
             if (endpoints) {
                 int cls = 0;
@@ -261,13 +299,59 @@ static uc_value_t *service_permit(uc_vm_t *vm, size_t nargs)
             !pg_permit_name(&p,i,ucv_string_get(s),ucv_string_length(s)))
             return ucv_boolean_new(false);
     }
-    return ucv_boolean_new(pg_permit(PG_SERVICE,&p));
+    if (nargs<4) {
+        lease_stop();
+        lease_disconnect();
+        return ucv_boolean_new(pg_permit(PG_SERVICE,&p));
+    }
+    uc_value_t *handle=uc_fn_arg(4);
+    uint64_t instance=ucv_type(handle)==UC_INTEGER ? ucv_uint64_get(handle) : 0;
+    return ucv_boolean_new(lease_grant(&p,ucv_boolean_get(uc_fn_arg(3)),instance));
+}
+
+static uc_value_t *pid_bind(uc_vm_t *vm, size_t nargs)
+{
+    const char *name=string_arg(uc_fn_arg(0));
+    if (!name) { lease_stop(); lease_disconnect(); }
+    int previous_error=pw_error;
+    unsigned exits=pw_sync(name,string_arg(uc_fn_arg(1)),string_arg(uc_fn_arg(2)));
+    int cores=0, managers=0;
+    for (size_t i=0;i<pw_count;i++) if (pw_slots[i].fd>=0) {
+        if (pw_slots[i].role==PW_CORE) cores++;
+        else managers++;
+    }
+    uc_value_t *result=ucv_object_new(vm);
+    ucv_object_add(result,"exits",ucv_int64_new(exits));
+    ucv_object_add(result,"cores",ucv_int64_new(cores));
+    ucv_object_add(result,"managers",ucv_int64_new(managers));
+    // Only the main thread changes these snapshot counts, after join.
+    ucv_object_add(result,"exit_flags",ucv_int64_new(active_watch->early.count));
+    ucv_object_add(result,"tunnels",ucv_int64_new(active_watch->count ? active_watch->early.nlinks : 0));
+    ucv_object_add(result,"error",ucv_int64_new(pw_error ? pw_error : previous_error));
+    return result;
+}
+
+static uc_value_t *pid_wait(uc_vm_t *vm, size_t nargs)
+{
+    (void)vm;
+    int64_t ms=ucv_int64_get(uc_fn_arg(0));
+    return ucv_int64_new(pw_poll(ms>=0 && ms<=1000 ? (int)ms : 0));
+}
+
+static uc_value_t *service_revoke(uc_vm_t *vm, size_t nargs)
+{
+    (void)vm; (void)nargs;
+    lease_stop();
+    bool ok=pg_service_revoke();
+    lease_disconnect();
+    return ucv_boolean_new(ok);
 }
 
 void uc_module_init(uc_vm_t *vm, uc_value_t *scope)
 {
     (void)vm;
     static const uc_function_list_t fns[] = {
+        { "pid_bind", pid_bind }, { "pid_wait", pid_wait }, { "service_revoke", service_revoke },
         { "processes", processes }, { "sockets", sockets }, { "socket_owner", socket_owner },
         { "log_chunk", log_chunk }, { "session", session }, { "uptime_ms", uptime },
         { "append", append }, { "service_permit", service_permit }, { "activate", activate }

@@ -1,0 +1,532 @@
+if not __debug__ or __import__('os').environ.get('PG_HISTORY') != 'disconnected':
+    raise SystemExit('Historical source only. Read tests/history/README.rst first.')
+
+from netlab import *
+import concurrent.futures as cf
+fw,combo,scene,*options=sys.argv[1:]
+def rows(key):
+ p=O/(key+'.jsonl')
+ if not p.exists():return []
+ return [json.loads(x) for x in p.read_text().splitlines()if x.endswith('}')]
+def report(key,seen,want,note=''):
+ write('checks',key=key,seen=seen,want=want,result='ok' if seen==want else 'review',note=note)
+ print(key,seen,'expected',want,flush=True)
+def classify(row,arrivals):
+ a=[x for x in arrivals if x['tag']==row['tag']]
+ if not a:return 'missing' if row['echo'] else 'silent'
+ peer=a[0]['source']
+ if peer in ['10.77.0.2','fd77:88::2','10.88.0.1']:kind='direct'
+ elif peer in ['9.9.9.20','9.9.9.9','9.9.9.10','2001:4860:99::20','2001:4860:99::9','10.88.0.2','fd88::2','127.0.0.1','::1']:kind='proxy'
+ else:kind='unknown'
+ return kind if row['echo']else 'oneway-'+kind
+def sample(key):
+ raw=json.loads(run(*LAN,'python3','-Bu','/mnt/qa/guest/wire.py',key,t=20))
+ rec=rows('arrivals')
+ paths=[classify(r,rec)for r in raw]
+ write('samples',key=key,probes=raw,paths=paths)
+ return paths
+def packet_control():
+ paths=sample('plain')
+ report('control.pre-direct',paths,['direct']*4)
+ assert paths==['direct']*4,'LAN baseline'
+ run('nft','add','table','inet','qa_hold')
+ try:
+  run('nft','add','chain','inet','qa_hold','hold','{ type filter hook forward priority -60; policy accept; }')
+  run('nft','add','rule','inet','qa_hold','hold','iifname','br-lan','counter','drop')
+  stopped=sample('closed');ctr=run('nft','list','table','inet','qa_hold')
+  write('hold',counters=ctr)
+  report('control.silent',stopped,['silent']*4)
+  assert stopped==['silent']*4 and 'packets 0 ' not in ctr,'hold control'
+ finally:run('nft','delete','table','inet','qa_hold')
+ again=sample('baseline')
+ report('control.restored',again,['direct']*4);assert again==paths
+def rpc(name='status',obj=None):
+ return json.loads(run('ubus','-t','45','-S','call','proxy_guard',name,json.dumps(obj or {}),t=50))
+def snapshot(key):
+ (O/(key+'.nft')).write_text(run('nft','-a','list','ruleset',strict=False))
+ x=rpc();write('snapshots',key=key,state=x)
+ return x
+def setup():
+ topo(scene in ('house','swap','office','houseweb'))
+ if scene in ('house','houseweb'):
+  rule=P('/usr/share/passwall/rules/proxy_host')
+  if rule.is_file():
+   with rule.open('a')as f:print('\nbrowse.test',file=f)
+  event('passwall:rule',host='browse.test',found=rule.is_file())
+ packet_control()
+ panel=Panel()
+ proto=options[0] if options else 'vless'
+ net=options[1] if len(options)>1 else 'tcp'
+ tls=proto=='trojan' or 'tls' in options
+ spec=panel.add(18341,proto,net,tls)
+ way='stock' if 'stock' in options else 'tproxy' if 'tproxy' in options else 'tun' if 'tun' in options else 'redirect'
+ app=client(combo,spec,way)
+ expected=['proxy','proxy']+(['direct','direct'] if app=='passwall' and way=='redirect' else ['proxy','proxy'])
+ if app=='homeproxy' and way=='stock':
+  import re
+  table=run('nft','list','set','inet','fw4','homeproxy_routing_port',strict=False)
+  if not '8443' in table:time.sleep(8);table=run('nft','list','set','inet','fw4','homeproxy_routing_port',strict=False)
+  write('stock',table=table)
+  assert '8443' in table and '23456'not in table
+  expected=['proxy','direct','proxy','direct']
+ last=None;consecutive=0
+ for i in range(36):
+  time.sleep(2)
+  last=sample('pre'+str(i))
+  if last==expected:consecutive+=1
+  else:consecutive=0
+  if consecutive>=2:break
+ report('control.proxy',last,expected)
+ snapshot('pre')
+ if consecutive<2:raise RuntimeError('client not reliably ready '+str(last))
+ event('calibrated',paths=last)
+ return expected,panel,app
+def diagnostics():
+ try:
+  for f in ['/tmp/log/passwall2.log','/tmp/log/passwall.log','/tmp/log/homeproxy.log','/tmp/nikki/run.log','/tmp/openclash.log','/var/log/homeproxy.log']:
+   path=P(f)
+   if path.is_file():
+    import re
+    redacted=[l[:270] for l in path.read_text(errors='replace').splitlines()[-90:] if not re.search('://|uuid|token|passw(or)?d|secret|subid|key|密码|订阅',l,re.I)]
+    (O/('diag-'+path.name)).write_text('\n'.join(redacted))
+  (O/'last.nft').write_text(run('nft','-a','list','ruleset',strict=False))
+  (O/'last.txt').write_text(run('netstat','-lnptu',strict=False)+'\n'+run('ip','-br','a',strict=False))
+  (O/'last-guard.uci').write_text(run('uci','export','proxy_guard',strict=False))
+  (O/'last.json').write_text(json.dumps(rpc(),ensure_ascii=False,indent=1))
+  write('milestones',step='end',disk=run('df','-h','/mnt/out'))
+ except Exception as e:print('capture problem',type(e).__name__)
+def apply(change,mode='confirm',limit=105):
+ event('set',action=mode,keys=list(change))
+ uci({'main.'+k:v for k,v in change.items()},'proxy_guard')
+ began=clock();requested=False;owned=None;doing=False;last=None
+ while clock()<began+limit:
+  try:
+   obs=rpc('setup_info',{'ubus_rpc_session':'local'})
+   tx=obs.get('transaction') or {}
+   state=(tx.get('phase'),tx.get('verification'),obs.get('active_enabled'),(obs.get('last_result')or {}).get('phase'))
+   if state!=last:
+    write('setup',state=state,remaining=tx.get('remaining'));last=state
+   if not tx:
+    if doing:
+     event('transaction:ended',result=state)
+     if mode=='expiry':return
+     raise RuntimeError('trial ended before confirmation '+str(state))
+    if not requested:
+     res=rpc('apply',{'confirm_flow':True})
+     if res.get('ok'):
+      requested=True;owned=res.get('transaction')
+      if not res.get('confirmation_required'):return
+     else:write('setup',apply_error=str(res.get('error',''))[:140])
+   elif tx.get('phase')=='confirming':
+    doing=True
+    if mode=='expiry':time.sleep(.8);continue
+    if tx.get('claimable'):
+     data=rpc('setup_claim')
+     if data.get('ok'):owned=data.get('transaction')
+    auth=tx if tx.get('token')else owned
+    if auth and auth.get('id')==tx.get('id') and auth.get('token') and tx.get('verification')!='unverified':
+     res=rpc('setup_cancel'if mode=='cancel'else'setup_confirm',{'id':auth['id'],'token':auth['token']})
+     if res.get('ok'):event('transaction:'+mode);return
+     write('setup',confirm_error=str(res.get('error',''))[:140])
+  except (json.JSONDecodeError,sp.TimeoutExpired)as exc:write('setup',error=type(exc).__name__)
+  time.sleep(.65)
+ raise TimeoutError('setup '+str(last))
+def guard(**extra):
+ opts=dict(enabled=1,setup_complete=1,mode='guard',check_mode='public',exit_check=0,proxy_client='auto',client_auto_ports=1,passwall_watch=1,passwall_log_watch=1,boot_guard=1,fast_wait_enabled=1,fast_wait_seconds=3,fast_stable_enabled=1,fast_stable_seconds=12,socks_port=1070,ipv6_protect=1,interfaces=['br-lan'],sources4=['10.77.0.0/24'],sources6=['fd77:88::/64'],local4=['10.77.0.0/24'],local6=['fd77:88::/64'],startup_grace=0)
+ opts.update(extra);apply(opts)
+def wait_state(what,sec=68):
+ end=clock()+sec
+ while clock()<end:
+  s=rpc('status',{'live':True})
+  write('wait',want=what,phase=s.get('phase'),enforcement=s.get('enforcement'),reasons=s.get('block_reasons'),reason=s.get('reason'))
+  if s.get('enforcement')==what and not s.get('stale'):return s
+  time.sleep(1)
+ return s
+def gate(label,what,paths,sec=68):
+ s=wait_state(what,sec)
+ report(label+'.verdict',s.get('enforcement'),what)
+ time.sleep(1.5)
+ snapshot(label)
+ for i in range(2):report(label+'.flow'+str(i),sample(label+str(i)),paths)
+ return s
+def changes(stop):
+ import struct,select
+ # Read-only netfilter multicast. Never send messages or modify tables through this socket.
+ try:
+  with socket.socket(socket.AF_NETLINK,socket.SOCK_RAW,12) as s:
+   s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,4194304);s.bind((0,1<<6))
+   sampled=0
+   while not stop.is_set():
+    if not select.select([s],[],[],.35)[0]:continue
+    data,anc,flags,addr=s.recvmsg(262144);stamp=clock()
+    if flags&socket.MSG_TRUNC:write('observe-err',what='truncated')
+    off=0
+    while off+20<=len(data):
+     n,typ,fl,seq,pid=struct.unpack_from('=IHHII',data,off)
+     if n<20 or off+n>len(data):break
+     code=typ&255
+     if typ>>8==10 and code in (0,2,3,5,6,8,9,11,12,14):
+      fields={};a=off+20
+      while a+4<=off+n:
+       size,k=struct.unpack_from('=HH',data,a);k&=0x3fff
+       if size<4 or a+size>off+n:break
+       if k<=2 and size<108:fields[k]=data[a+4:a+size].split(b'\0')[0].decode('ascii','ignore')
+       a+=(size+3)&~3
+      tab=fields.get(1,'')
+      if tab.startswith(('proxy_guard','passwall')) and sampled<44000:
+       write('events',recv=stamp,op=code,table=tab,name=fields.get(2,''),batch=seq,size=n)
+       sampled+=1
+     off+=(n+3)&~3
+ except Exception as exc:write('observe-err',what=str(exc)[:120])
+def statefiles(stop):
+ import re
+ root=P('/var/run/proxy-guard')
+ known={};prev=clock()
+ while not stop.wait(.22):
+  now=clock()
+  if now-prev>.45:write('timing',gap=now-prev)
+  prev=now
+  for item in root.glob('*.json'):
+   if not any(k in item.name for k in ('fast','lease','heartbeat','status','health','permit','path')):continue
+   try:
+    st=item.stat()
+    if known.get(item.name)==st.st_mtime_ns or st.st_size>65536:continue
+    data=json.loads(item.read_text())
+    known[item.name]=st.st_mtime_ns
+    keys='phase state reason block_reasons enforcement event checked_uptime generation active success last_success allowed expires uptime stale last_probe_ok lease_write fast_trip health service episode holding recovery permit_remaining verified pid result revocation observed_at last_connectivity_ok expires_uptime failure_progress count started_at attempt_ms'.split()
+    if isinstance(data,dict):
+     write('file-events',name=item.name,value={k:data[k]for k in keys if k in data})
+   except (OSError,ValueError):pass
+def record_events(stop):
+ import re
+ n=0
+ try:
+  with sp.Popen(['nft','-nn','monitor'],stdout=sp.PIPE,stderr=(O/'nft-monitor.log').open('w'),text=True,bufsize=1)as proc:
+   (D/'observer-pid').write_text(str(proc.pid))
+   for line in proc.stdout:
+    if stop.is_set():break
+    if ('proxy_guard' in line or 'passwall' in line or 'psw_' in line) and n<18000:
+     write('nft-event',text=line.strip()[:340]);n+=1
+   proc.terminate()
+ except Exception as e:write('observe-err',what=type(e).__name__)
+def poll(stop):
+ import re
+ prev=clock();n=0
+ while not stop.is_set():
+  t=clock();n+=1
+  try:
+   text=run('nft','-nn','list','table','inet','proxy_guard',strict=False,t=7)
+   ifaces={k:re.findall(r'\bbr-lan\b',v)[:1]for k,v in re.findall(r'set (\w+_ifaces) \{([^}]+)',text)}
+   drops=[l.strip()[:360]for l in text.splitlines() if 'drop' in l and 'counter packets' in l and 'packets 0 'not in l]
+   write('kernel',start=t,delta=t-prev,ifaces=ifaces,drops=drops[:18],size=len(text));prev=t
+   if n%3==1:
+    s=rpc()
+    write('status',value={key:s.get(key)for key in ['enforcement','phase','block_reasons','reason','stale','heartbeat','fast_watch','lease_write','permit','sampled_at','last_success','exit_check','last_connectivity_ok','last_probe_ok','failure_progress','probe_cpu_ms','passwall_path_error','passwall_path_pending','probe_waiting','services','service','schedule_active','service_ready'] if key in s})
+  except Exception as e:write('observe-err',what=type(e).__name__)
+  stop.wait(max(.15,1.0-(clock()-t)))
+def run_watch(dur):
+ event('natural:start',seconds=dur)
+ proc=start(LAN+['python3','-Bu','/mnt/qa/guest/wire.py','watch',str(dur)],O/'sender.log')
+ proc.wait(timeout=dur+20)
+ assert proc.returncode==0
+ event('natural:end')
+ trace=rows('sent')
+ rec={x['tag']:x for x in rows('arrivals')}
+ mismatch=[]
+ for group in trace:
+  got=[classify(r,[rec[r['tag']]] if r['tag'] in rec else []) for r in group['probes']]
+  if got!=expected:mismatch.append([group['n'],got])
+ report('continuous.groups',len(trace)>dur*.55,True)
+ report('continuous.paths',len(mismatch),0,str(mismatch[:10]))
+ report('persistent.lost',sum('error'in k for k in rows('keep')),0)
+def flag(name):
+ (D/'condition').write_text(name);event('fixture:response',flag=name)
+def exercise():
+ end=threading.Event()
+ observers=[threading.Thread(target=f,args=(end,),daemon=True)for f in [poll,changes,statefiles,record_events]]
+ for th in observers:th.start()
+ try:
+  if scene=='dashboard':
+   if 'website' in options:guard(check_mode='web',interval=5,timeout=2,fail_threshold=2,recover_threshold=2,targets=['https://one.test/health|204','https://two.test/health|204'])
+   elif 'apitest' in options:guard(api_enabled=1,diagnostics_enabled=1,api_default_seconds=12,api_max_seconds=180)
+   else:guard()
+   gate('prepared','allowing',expected,80);normal('ui-settled')
+   (D/'session-path').write_text(json.dumps(expected))
+   return
+  if scene=='uitrack':
+   event('ui-open',real=time.time())
+   time.sleep(40)
+   gate('pretest','allowing',expected,7)
+   flag('fail');event('ui-outage',real=time.time())
+   gate('confirmed','blocked',['silent']*4,35)
+   time.sleep(29);gate('lasting','blocked',['silent']*4,8)
+   flag('');event('ui-recover',real=time.time())
+   gate('again','allowing',expected,65)
+   time.sleep(7);event('ui-completed',real=time.time())
+   return
+  if scene in ('threshold','tolerance','webstrict','dnsudp','exitext','sensitive','dualstage','compareweb','delay','alter','swap','alarms','recover','flow','manualbad','edge','dualwan','boot','reboot','unconfirmed','suspended','zen','concurrent','stressui','multi','timed','feedback','uiblame','daybreak','diagnose','overlap','autodetect','nodeport','recoverylog','manualxy','login','interval','settle','multiusers'):
+   focused()
+   return
+  if scene in ('schedule','scope','exit','manual','udp','observe','rollback','cancel','service'):
+   special()
+   return
+  if scene=='houseweb':
+   guard(fast_wait_seconds=15,fast_stable_seconds=60,check_mode='web',targets=['https://one.test/health|204','https://two.test/health|204'])
+  elif scene in ('house','watch'):
+   guard(fast_wait_seconds=15,fast_stable_seconds=60)
+  elif scene=='web':
+   guard(check_mode='web',interval=5,timeout=2,fail_threshold=2,recover_threshold=2,targets=['https://one.test/health|204','https://two.test/health|204'])
+  elif scene=='monitor':guard(mode='monitor',boot_guard=0)
+  else:guard()
+  if scene=='monitor':
+   time.sleep(14);snapshot('monitor');flag('fail');time.sleep(21)
+   s=snapshot('monitor-failure')
+   report('monitor.no-block',s.get('enforcement')!='blocked',True)
+   report('monitor.data',sample('advisory'),expected)
+   flag('');time.sleep(14);snapshot('monitor-recover')
+   return
+  s=gate('healthy','allowing',expected,102)
+  if s.get('enforcement')!='allowing':return
+  if scene in ('watch','house','houseweb'):
+   # Wait for both the 120 s boot boundary and completion of temporary sensitive mode.
+   deadline=clock()+140
+   while clock()<deadline:
+    s=rpc()
+    if clock()>125 and s.get('enforcement')=='allowing' and s.get('fast_watch',{}).get('phase') not in ('delay','sensitive','recovering'):break
+    time.sleep(2.5)
+   snapshot('stable-entry')
+   if scene.startswith('house'):
+    activity=start(LAN+['python3','-Bu','/mnt/qa/guest/activity.py',options[-1]],O/'activity.log')
+   run_watch(int(options[-1]))
+   if scene.startswith('house'):
+    activity.wait(timeout=20)
+    page=rows('visits')
+    report('dns.bulk',len(page)>int(options[-1])*.35,True)
+    report('browser.failed',sum(r.get('code')!=204 for r in page),0)
+    report('browser.connection',len(rows('dns-activity'))>5,True)
+    report('client.change',sum(e.get('table','').startswith('passwall')and e.get('op')in(12,14)for e in rows('events'))>0,True)
+   snapshot('after-watch')
+   return
+  if scene=='web':
+   time.sleep(18);flag('partial');time.sleep(18);gate('one-good','allowing',expected,8)
+  if scene in ('cycle','web','renew'):
+   flag('fail');gate('failure','blocked',['silent']*4,50)
+   flag('');gate('restore','allowing',expected,90)
+   apply({'enabled':0,'boot_guard':0})
+   gate('off','off',expected,35)
+  if scene=='restart':
+   event('stop-client');run('/etc/init.d/'+app,'stop',t=150)
+   gate('down','blocked',['silent']*4,40)
+   event('start-client');run('/etc/init.d/'+app,'start',t=160)
+   gate('back','allowing',expected,146)
+   run('/etc/init.d/firewall','reload');event('fw4-reload')
+   gate('reloaded','allowing',expected,112)
+ finally:
+  end.set()
+  try:
+   if (D/'observer-pid').exists():os.kill(int((D/'observer-pid').read_text()),15)
+  except ProcessLookupError:pass
+  for th in observers:th.join(6)
+def unique_port(port):
+ return 'open' if reachable('127.0.0.1',port) else 'closed'
+def special():
+ full=['silent']*4
+ if scene=='schedule':
+  now=time.time();begin_at=int(now+64);finish=begin_at+25
+  stamp=lambda val:time.strftime('%H:%M:%S',time.gmtime(val+8*3600))
+  event('scheduled:plan',begin=begin_at,end=finish,offset='+08:00')
+  guard(schedule_enabled=1,schedule_repeat='daily',schedule_start=stamp(begin_at),schedule_end=stamp(finish),schedule_utc_offset='+08:00')
+  gate('before','allowing',expected,42)
+  if time.time()>begin_at-4:raise RuntimeError('setup too late for timed test')
+  time.sleep(max(0,begin_at-time.time()+1.25))
+  gate('inside','blocked',full,6)
+  s=snapshot('check-timer')
+  report('schedule.reason','schedule'in s.get('block_reasons',[]),True)
+  report('schedule.window',begin_at<time.time()<finish,True)
+  time.sleep(max(0,finish-time.time()+.9))
+  gate('after','allowing',expected,75)
+  return
+ if scene=='scope':
+  guard(ipv6_protect=0)
+  gate('opened','allowing',expected,112)
+  flag('fail')
+  gate('v4only','blocked',full[:2]+expected[2:],53)
+  flag('');gate('good','allowing',expected,90)
+  apply({'ipv6_protect':1,'sources4':['10.77.0.60/32']})
+  gate('scope2','allowing',expected,84)
+  flag('fail');gate('v6only','blocked',expected[:2]+full[2:],52)
+  flag('');gate('restored','allowing',expected)
+  return
+ if scene=='exit':
+  guard(exit_check=1,expected_exit4='9.9.9.9')
+  gate('initial','allowing',expected,94)
+  flag('wrong-exit');gate('mismatch','blocked',full,52);flag('');gate('correct','allowing',expected,90)
+  return
+ if scene=='manual':
+  guard(boot_guard=0,client_auto_ports=0,passwall_watch=0,passwall_log_watch=0,socks_port=1070,proxy_ports=['1070'],proxy_client='passwall')
+  gate('manual','allowing',expected,92)
+  report('listener',unique_port(1070),'open')
+  flag('fail');gate('outage','blocked',full,52)
+  flag('');gate('online','allowing',expected,58);return
+ if scene=='udp':
+  guard(udp_check=1,udp_server='9.9.9.9',udp_query='one.test',udp_timeout=2)
+  gate('udp-on','allowing',expected,80)
+  flag('dns-off');gate('dns-stopped','blocked',full,67)
+  flag('');gate('dns-restored','allowing',expected,100);return
+ if scene=='observe':
+  guard()
+  gate('start','allowing',expected,88)
+  time.sleep(18)
+  proc=start(LAN+['python3','-Bu','/mnt/qa/guest/wire.py','watch','180'],O/'sender.log')
+  try:
+   for idx,conf in enumerate([dict(debug=1),dict(resource_monitor=1),dict(log_kib=128),dict(debug=0,resource_monitor=0)]):
+    time.sleep(6);snapshot('before-edit'+str(idx));apply(conf);time.sleep(4)
+    gate('edit'+str(idx),'allowing',expected,33)
+  finally:
+   (D/'stop').touch();proc.wait(timeout=12)
+  trace=rows('sent')
+  rec={x['tag']:x for x in rows('arrivals')}
+  errors=[]
+  for g in trace:
+   found=[classify(r,[rec[r['tag']]]if r['tag']in rec else []) for r in g['probes']]
+   if found!=expected:errors.append((g['n'],found))
+  report('edits.interruptions',len(errors),0,str(errors[:6]))
+  return
+ if scene in ('rollback','cancel'):
+  guard()
+  gate('before','allowing',expected,78)
+  original=run('uci','export','proxy_guard')
+  apply({'mode':'monitor','boot_guard':0},'expiry' if scene=='rollback'else'cancel')
+  time.sleep(6)
+  restored=run('uci','export','proxy_guard')
+  report('transaction.previous',restored==original,True)
+  report('transaction.mode',run('uci','get','proxy_guard.main.mode'),'guard')
+  gate('after','allowing',expected,90)
+  return
+ if scene=='service':
+  guard();gate('initial','allowing',expected,84)
+  run('/etc/init.d/proxy-guard','stop');time.sleep(14)
+  snapshot('service-stop')
+  report('service.stopped',sample('stop'),full)
+  run('/etc/init.d/proxy-guard','start')
+  gate('service-resumed','allowing',expected,86)
+  apply({'enabled':0,'boot_guard':0});gate('off','off',expected)
+  event('remove')
+  if shutil.which('apk'):run('apk','--no-network','--repositories-file','/dev/null','del','luci-app-proxy-guard',t=110)
+  else:run('opkg','remove','luci-app-proxy-guard',t=90)
+  time.sleep(4)
+  report('removed.exec',P('/usr/libexec/proxy-guard').exists(),False)
+  report('removed.table','proxy_guard'in run('nft','list','tables'),False)
+  report('removed.data',sample('removed'),expected)
+  return
+ raise ValueError(scene)
+def normal(what,delay=80):
+ end=clock()+delay
+ while clock()<end:
+  s=rpc()
+  if s.get('enforcement')=='allowing' and (not s.get('fast_watch',{}).get('enabled') or s.get('fast_watch',{}).get('phase')=='normal'):
+   snapshot(what);return
+  time.sleep(1)
+ snapshot(what+'-unexpected')
+ raise RuntimeError('no stable normal observation')
+def request_count(name,host='hb.pghb.app'):
+ return [r for r in rows('https-begin') if r['flag']==name and r['host']==host]
+def confirm_series(key,kind,failures,limit=32):
+ (D/'count').write_text('0')
+ flag(kind)
+ until(lambda:len(request_count(kind))>=failures+2,limit,.3)
+ time.sleep(.95)
+ r=request_count(kind);flag('')
+ report(key+'.fixture',sum(x['delay']>0 or x['status']!=200 for x in r),failures)
+ report(key+'.live',sample(key),expected)
+ obs=snapshot(key)
+ report(key+'.state',obs.get('enforcement'),'allowing')
+ start_at=r[0]['t']
+ blocked=[a for a in rows('status')if a['t']>=start_at and a['value'].get('enforcement')=='blocked']
+ report(key+'.observed_block_count',len(blocked),0)
+ write('delays',label=key,requests=[round(a['t']-start_at,3)for a in r])
+def focused():
+ full=['silent']*4
+ basic=dict(fast_wait_seconds=3,fast_stable_seconds=8)
+ web=dict(check_mode='web',interval=5,timeout=2,fail_threshold=2,recover_threshold=2,targets=['https://one.test/health|204','https://two.test/health|204'])
+ if scene in ('threshold','delay','tolerance'):
+  threshold=3 if scene=='tolerance'else 2
+  guard(public_hb_interval=4,public_hb_timeout=2,public_hb_fail=threshold,public_hb_recover=2,**basic)
+  gate('start','allowing',expected,71)
+  normal('ordinary')
+  if scene=='delay':
+   confirm_series('retry-one','timeout-once',1,49)
+   confirm_series('retry-two','timeout-twice',2,53)
+  else:confirm_series('transient','once' if threshold==2 else 'twice',threshold-1,37)
+  time.sleep(1.0)
+  flag('fail')
+  until(lambda:len(request_count('fail'))>=threshold-1,26,.22)
+  time.sleep(.9)
+  s=snapshot('below-limit')
+  report('below.still-online',s.get('enforcement'),'allowing')
+  report('below.one-group',sample('still'),expected)
+  gate('reached','blocked',full,27)
+  failures=request_count('fail')
+  report('reached.enough-failures',len(failures)>=threshold,True)
+  cut=clock();flag('');gate('recovered','allowing',expected,80)
+  report('recovered.cycles',len([r for r in request_count('')if r['t']>=cut])>=2,True)
+  return
+ if scene in ('webstrict','sensitive','compareweb'):
+  if scene=='sensitive':basic.update(fast_stable_seconds=47)
+  if scene=='compareweb':
+   web.update(min_success=3,targets=web['targets']+['https://www.gstatic.com/generate_204|204','https://connectivity-check.ubuntu.com/|204'])
+  elif scene=='webstrict':web.update(min_success=2)
+  guard(**web,**basic)
+  gate('start','allowing',expected,88)
+  if scene=='sensitive':report('sensitive.entry',rpc().get('fast_watch',{}).get('phase'),'sensitive')
+  else:normal('ordinary')
+  flag('partial')
+  gate('insufficient','blocked',full,48)
+  report('insufficient.probed',len(request_count('partial','one.test'))>0,True)
+  report('partial.alive',any(r['status']==204 for r in request_count('partial','two.test')),True)
+  flag('');gate('all-back','allowing',expected,92)
+  return
+ if scene=='dnsudp':
+  guard(udp_check=1,udp_server='9.9.9.9',udp_query='udp.test',udp_timeout=2,**basic)
+  gate('start','allowing',expected,86);normal('ordinary')
+  flag('udp-off');gate('udp-only','blocked',full,64)
+  report('udp.detected',any(r['flag']=='udp-off' for r in rows('udp-check')),True)
+  report('udp.http-up',any(r['status']==200 for r in request_count('udp-off')),True)
+  flag('');gate('returned','allowing',expected,85)
+  return
+ if scene=='exitext':
+  guard(exit_provider='text',exit_check=1,expected_exit4='9.9.9.9',timeout=2,**basic)
+  gate('initial','allowing',expected,85);normal('ordinary')
+  flag('ip-primary-timeout')
+  until(lambda:len(request_count('ip-primary-timeout','4.ident.me'))>=2,38)
+  gate('uses-backup','allowing',expected,10)
+  flag('ip-both-timeout')
+  until(lambda:len(request_count('ip-both-timeout','4.ident.me'))>=3,56)
+  time.sleep(3);gate('lookup-unavailable','allowing',expected,8)
+  flag('');time.sleep(9);gate('after-wait','allowing',expected,30)
+  flag('wrong-exit');gate('wrong','blocked',full,49)
+  flag('ip-both-timeout');time.sleep(21)
+  gate('unresolved','blocked',full,11)
+  flag('');gate('matched','allowing',expected,101)
+  return
+ if scene=='dualstage':
+  guard(exit_provider='text',exit_check=1,expected_exit4='9.9.9.9',timeout=2,**basic)
+  gate('init','allowing',expected,90);normal('ordinary')
+  flag('ip-500')
+  gate('server-error','blocked',full,51)
+  report('error.no-fallback',len(request_count('ip-500','4.ident.me')),0)
+  report('error.observed',len(request_count('ip-500','api.ipify.org'))>=2,True)
+  flag('');gate('ok','allowing',expected,81)
+  return
+ return additional()
+if __name__=='__main__':
+ if scene=='uitrack':
+  expected=json.loads((D/'session-path').read_text())
+  try:exercise()
+  finally:diagnostics()
+ else:
+  try:
+   expected,panel,app=setup()
+   if scene not in ('calibrate','ui-live'):exercise()
+  finally:diagnostics()
+

@@ -1,0 +1,11 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+cd "$W"
+pids=()
+for rel in 24 25;do
+ for cpu in aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72 aarch64_cortex-a76;do
+  (bash lab/pack "$rel" "$cpu" "pkg/$rel-$cpu") >logs/pack-$rel-$cpu-$1.log 2>&1 &
+  pids+=("$!")
+ done
+done
+for i in "${pids[@]}";do wait "$i";done

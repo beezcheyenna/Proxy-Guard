@@ -1,0 +1,9 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+for name in A7 A8 B7 B8;do while ! test -s "net/logs/$name.rc";do sleep 3;done;done
+for k in 'I8 8 shift 12 plain 0' 'I7 7 shift 12 plain 0' 'J7 7 shift 12 plain 3' 'J8 8 shift 12 plain 3';do
+ echo "$(date -u +%T) $k"
+ bash net/run $k &
+ sleep .6
+done
+wait;date

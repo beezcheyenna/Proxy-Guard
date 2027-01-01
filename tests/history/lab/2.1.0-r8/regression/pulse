@@ -1,0 +1,17 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+secs=$1
+end=$((SECONDS+secs))
+count(){ grep -ch ' end ' logs/jobs.log||:; }
+base=$(count)
+fails(){ grep -l '^1$' logs/*.rc net/logs/*rc 2>/dev/null |wc -l; }
+b=$(fails)
+while test $SECONDS -lt "$end" && ! test -s logs/launch8.rc;do
+ if test "$(fails)" -ne "$b" || test "$(count)" -ge $((base+6)) || (test $(count) -ne $base && grep -qE ' end .* [1-9][0-9]* [0-9]+$' logs/jobs.log);then break;fi
+ sleep 6
+done
+python3 state.py|cut -d'(' -f1|head -1
+grep ' end ' logs/jobs.log|tail -3
+echo "errors" $(grep -l '^[1-9]' logs/*.rc net/logs/*rc 2>/dev/null|grep -vE 'net/logs/(a7|a8|y8|rn8|x8).rc$' ||:)
+echo "running" $(ps -C qemu-system-x86_64 -o pid=|wc -l) 
+echo "net" $(grep -l '^0' net/logs/*rc |tr '\n' ' ')

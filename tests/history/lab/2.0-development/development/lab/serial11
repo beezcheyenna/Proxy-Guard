@@ -1,0 +1,17 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -e -u -o pipefail
+cd "$W";. lab/env v11
+export PG_LAB_ENDPOINT=sing-box
+test ! -e "$out/latency"
+mkdir "$out/latency"
+rc=0
+for spec in ow24-15-a ow25-15-a ow24-1-b ow25-1-b ow25-15-c ow24-15-c;do
+ fw=${spec%%-*};period=${spec#*-};export PG_OBS_PERIOD=${period%-*}
+ f="logs/latency-$spec-v11.log";test ! -e "$f"
+ if python3 -Bu bin/latency11.py "$fw" steady_state pwx >"$f" 2>&1;then
+  echo "$(date -u +%T)" "$spec" OK
+ else
+  echo "$(date -u +%T)" "$spec" review;tail -4 "$f"|cut -c1-111;rc=1
+ fi
+done
+exit "$rc"

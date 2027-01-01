@@ -1,0 +1,26 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+. lab/env v13
+export E="$out/ui" PYTHONPATH="$W/bin"
+cd "$E"
+wave=$1;shift;rc=0
+for s in ports nativetx fields drafts draftmore delay nativelang;do
+ for fw in "$@";do
+  if [[ "$fw" == ow* ]];then
+    app=runner.py;adapter=runner-extra3.py;view=fields2
+  else
+    app=w-runstandard.py;adapter=y-runner10.py;view=zfields2
+  fi
+  revision=$s
+  case "$s" in fields)revision=$view;; native*)revision=extra3;app=$adapter;; esac
+  log="$W/logs/ui-$wave-$fw-$s-v13.log"
+  test ! -f "$log"
+  if python3 -Bu "$app" "$fw" "$s" "$revision" >"$log" 2>&1;then
+    echo $(date -u +%T) PASS "$fw" "$s"
+  else
+    echo $(date -u +%T) REVIEW "$fw" "$s";rc=1
+    tail -n3 "$log"|cut -c1-109
+  fi
+ done
+done
+exit "$rc"

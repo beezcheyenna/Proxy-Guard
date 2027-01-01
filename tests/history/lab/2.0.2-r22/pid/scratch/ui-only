@@ -1,0 +1,30 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+umask 077
+mkdir -p report/{checks/{router,ui},output/playwright,scripts/{panel,net}}
+mkdir -p report/scripts/net/life/client
+for c in ui/vm/runs/*;do
+ test -f "$c/case.json" || continue
+ caseid=$(basename "$c")
+ fw=$(echo "$caseid"|cut -d- -f3)
+ dest=report/checks/ui/"$caseid"
+ mkdir -p "$dest"
+ cp -a "$c/case.json" "$dest/"
+ for f in "$c/$fw"/*.txt "$c"/runner-error.txt "$c/browser/"*-tail.txt;do
+  if test -f "$f";then cp -a "$f" "$dest"/;fi
+ done
+ for job in baseline candidate live touch;do
+   evid="$c/browser/evidence/$job"
+   test -e "$evid/ui.jsonl" || continue
+   out=report/output/playwright/"$job/$fw"
+   mkdir -p "$out"
+   cp -a "$evid/ui.jsonl" "$evid/browser.log" "$out/"
+   if test "$job" = touch;then
+     for pic in "$evid"/"$fw"-{monitor-overview,restored-overview,restored-again,rollback}-*.png;do
+       if test -f "$pic";then cp -a "$pic" "$out/";fi
+     done
+   else
+     cp -a "$evid/"*.png "$out/"
+   fi
+ done
+done

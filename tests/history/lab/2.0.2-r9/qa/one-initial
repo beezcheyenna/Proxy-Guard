@@ -1,0 +1,10 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu;umask 077
+export GROUP7="$1" CAP7=8 PGVER=r9
+shift
+[[ ! -e "logs/$GROUP7.log" ]]
+rc=0;date -u +"%T $GROUP7 begin" >>logs/steps
+python3 -Bu vm/rig/runner.py "$@" >"logs/$GROUP7.log" 2>&1 || rc=$?
+date -u +"%T $GROUP7 end $rc" >>logs/steps
+exit "$rc"

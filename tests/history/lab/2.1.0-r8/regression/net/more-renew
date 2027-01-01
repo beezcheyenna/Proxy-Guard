@@ -1,0 +1,8 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+while test "$(grep -c ' end ' logs/jobs.log||:)" -lt 18 && ! test -s logs/suite.rc;do sleep 8;done
+for spec in 'rnB8 8 renewals 6 plain 0' 'rnB7 7 renewals 6 plain 0' 'rnC7 7 renewals 6 plain 0' 'rnC8 8 renewals 6 plain 0';do
+ bash net/run $spec &
+ sleep 0.65
+done
+wait

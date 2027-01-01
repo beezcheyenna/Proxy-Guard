@@ -1,0 +1,7 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+until [ "$(find net/logs -name '[AB]*.rc'|wc -l)" -ge 2 ];do sleep 1;done
+for v in 8 7;do
+ (rc=0;python3 -Bu vm/cost/route.py 6 20 "$v" >logs/q$v.log 2>&1 ||rc=$?;echo $rc >logs/q$v.rc;echo "q$v $rc $(date -u)") &
+done
+wait

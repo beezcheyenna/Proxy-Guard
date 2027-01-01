@@ -1,0 +1,36 @@
+if not __debug__ or __import__('os').environ.get('PG_HISTORY') != 'disconnected':
+    raise SystemExit('Historical source only. Read tests/history/README.rst first.')
+
+from case import *
+import traceback
+fw,ncpu,kind=sys.argv[1:4];assert fw in ('ow24','ow25')and ncpu in('1','2','4')and kind in ('matrix','lanes','cost','idle','compare','census','repeat')
+base=PREP/(fw+'-perf.qcow2')
+assert sha(base)==json.load(open(base.with_suffix('.json')))['sha256']
+g=Guest(fw,kind+ncpu,base,media(fw)+[(D/'clients'/('client-stage-'+fw+'.raw')).resolve()],cpu=int(ncpu),mem=1536,bucket='bench')
+img=g.w/'evidence.raw';stage=g.w/'input';stage.mkdir()
+g.rec.update(cpu=int(ncpu),test=kind,base_sha256=sha(base))
+for f in ['pw.py','bench.py',kind+'.py','offline.py']:
+ src=P(os.environ['S'])/f;shutil.copyfile(src,stage/f);shutil.copyfile(src,g.ev/f)
+with img.open('xb')as fp:fp.truncate(140*2**20)
+run('mkfs.ext4','-Fq','-m0','-d',stage,'-L','PGEVIDENCE',img);evidence(g,img)
+try:
+ phase(g,'boot');g.boot();init(g)
+ g.do('set -e;test -f /.proxy-guard-test-root;test -f /etc/pgvm-fixture;cp /mnt/pg-evidence/offline.py /tmp/pg_latest_fixture.py;cat /proc/cpuinfo |grep processor;cat /sys/devices/system/cpu/online;cat /proc/uptime;df -h /;ubus -S call service list \'{"name":"proxy-guard"}\'','deploy.log')
+ step(g,'client','PG_TEST_FIXTURE_HTTPS_KEY=ecdsa-p256 python3 -B -u /tmp/pg_latest_fixture.py configure pwx',260)
+ if kind in ('matrix','repeat'):modes=['startup','idle','web','public','lite']
+ elif kind=='idle':modes=['startup','idle']
+ else:modes=['startup',kind]
+ for name in modes:
+  step(g,name,'PYTHONPATH=/mnt/pg-test/tests python3 -B -u /mnt/pg-evidence/'+kind+'.py '+fw+' '+name+' '+ncpu,450)
+ g.rec['ok']=True
+except BaseException as exc:
+ g.rec.update(error=str(exc),failure_phase=g.rec.get('phase'));traceback.print_exc()
+finally:
+ try:step(g,'end','cp -r /var/run/proxy-guard /mnt/pg-evidence/final;cat /proc/uptime;df -h / /mnt/pg-evidence;logread|tail -15;sync',40)
+ except BaseException as e:g.rec['end_error']=str(e)
+ g.stop()
+ try:export(g,img)
+ except BaseException as e:g.rec['export_error']=str(e);g.rec['ok']=False
+ g.rec['phase']='finished';save(g.ev/'manifest.json',g.rec)
+print(g.id,g.rec.get('ok'),g.rec.get('error',''),g.rec.get('powered_off'),flush=True)
+assert g.rec['ok'] and g.rec['stopped'] and g.rec['powered_off'] and g.rec['status']==0

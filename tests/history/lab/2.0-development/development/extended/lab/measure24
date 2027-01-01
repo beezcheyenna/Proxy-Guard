@@ -1,0 +1,13 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v14
+for prof24 in ref1 v7 v14;do (. lab/env "$prof24"; for v0 in 24 25;do test "$(realpath "$v/base/driver-$v0.raw")" = "$W/vm/base/driver-$v0-$prof24.raw";done);done
+rc=0
+for round in triplet check_r2_final check_r3; do
+ case "$round" in triplet)job=perf_triplet;;check_r2_final)job=settled18;;check_r3)job=check_r3;;esac
+ l="logs/$round-v14.log";test ! -e "$l"
+ echo $(date -u +%T) "$round"
+ /usr/bin/taskset --cpu-list 0-15,20-31 bash "lab/$job" v14 >"$l" 2>&1 || rc=1
+ tail -n5 "$l" |cut -c1-121
+done
+exit "$rc"

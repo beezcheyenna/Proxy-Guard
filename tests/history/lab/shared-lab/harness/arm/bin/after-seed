@@ -1,0 +1,17 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+. ${PG_LAB_ROOT}/projects/proxy-guard-lab/arm/bin/env
+# Wait for the separate opkg installation before consuming the single VM slot.
+while kill -0 "$1" 2>/dev/null && [ ! -s "$art/arm25-old/seed.sha256" ];do
+ test ! -e "$lab/PAUSE"
+ sleep 3
+done
+test -s "$art/arm25-old/clean-poweroff"
+test -s "$art/arm25-old/seed.sha256"
+bin/queue main

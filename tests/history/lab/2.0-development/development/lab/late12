@@ -1,0 +1,12 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+cd "$W";. lab/env v12
+mkdir "$out/late-test"
+status=0
+for fw in ow25 ow24; do
+ l=logs/late-$fw-v12.log;test ! -e "$l"
+ if python3 -Bu bin/late11.py $fw client_guard p2s web >"$l" 2>&1;then
+ echo "$(date -u +%T) $fw late test OK"
+ else tail -n2 "$l"|cut -c1-126;status=1;fi
+done
+exit "$status"

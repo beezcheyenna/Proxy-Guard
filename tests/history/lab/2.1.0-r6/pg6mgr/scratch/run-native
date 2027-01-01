@@ -1,0 +1,10 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+umask 077
+n=src/package/src
+for method in regular sanitize; do
+ flags=""
+ if [ "$method" = sanitize ];then flags="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer";fi
+ gcc -D_GNU_SOURCE -std=gnu17 -g -O1 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable $flags -pthread -Isrc/package/src src/tests/native_lease_test.c "$n/common.c" -o "scratch/lease-$method"
+ ASAN_OPTIONS=detect_leaks=1 timeout 45 "scratch/lease-$method"
+done

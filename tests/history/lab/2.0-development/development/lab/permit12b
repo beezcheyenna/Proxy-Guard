@@ -1,0 +1,15 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+cd "$W";. lab/env v12
+test "$(cat opt/current)" = b7c1246a2fd757a71906d2a24d3c380c9820027156a8ec03b90d5fb008aaa9a8
+cmp opt/proto/permit12b.sh src/tests/native_permit.sh
+export KEEP_CURRENT_DRIVER=1
+for rel in 24 25;do
+ log=logs/verify12b-ow$rel.log
+ test ! -e "$log"
+ bash lab/media "$rel" permitb >"$log" 2>&1
+ cmp "build/media-$rel-permitb/tests/native_permit.sh" src/tests/native_permit.sh
+ PG_EXTRA_DRIVER=-permitb python3 -Bu bin/modopt12b.py ow$rel >>"$log" 2>&1 ||{ tail -n6 "$log"|cut -c1-112;exit 1; }
+ echo "$(date -u +%T)" ow$rel PASS
+done
+bash lab/permit12b-arm 25-a76 24-g 25-g 24-a53 25-a53 24-a72 25-a72 24-a76

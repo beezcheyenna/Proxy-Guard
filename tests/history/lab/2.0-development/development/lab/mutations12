@@ -1,0 +1,42 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+cd "$W";root=opt/proto/ports12-a
+cd "$root/tests"
+cat > mutation.c <<'C'
+#define main verify_rows
+#include "native_socket_test.c"
+#undef main
+static unsigned seed=0xA717;
+static unsigned next(void) {
+ seed=1664525u*seed+1013904223u;
+ return seed;
+}
+int main(void) {
+ static const char s[]="  783: 0000000000000000FFFF00000100007F:ABCD 00000000000000000000000000000000:0000 0A 0:0 0:0 00000000  00 0 120231 1\n";
+ size_t matches=0;
+ for(unsigned i=0;i<300000;++i) {
+  size_t n=next()%(sizeof(s)+16);char *row=malloc(n+1);assert(row);
+  memcpy(row,s,n<sizeof(s)?n:sizeof(s));
+  if(n>sizeof(s))memset(row+sizeof(s),'0',n-sizeof(s));
+  row[n]=0;
+  for(unsigned j=0;j<1+i%5 && n;++j)row[next()%n]=(char)(next()>>24);
+  char a[33],id[24],b[33],j[24];unsigned p,q;
+  if(pg_socket_row(row,true,0,a,&p,id)){
+    ++matches;
+    assert(reference(row,true,0,b,&q,j));
+    assert(p==q && !strcmp(a,b) && !strcmp(id,j));
+  }
+  free(row);
+ }
+ printf("PASS 300000 damaged and truncated records, %zu positive comparisons\n",matches);
+}
+C
+for c in clang gcc;do
+  flags="-fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Werror -O1 -g"
+  for n in native_socket_test mutation;do
+   exe="$n.$c"
+   "$c" $flags -o "$exe" "$n.c"
+   ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 ./"$exe" > "$exe.log" 2>&1 || { tail -n4 "$exe.log" |cut -c1-110;exit 1; }
+   echo "$c" "$(head -1 "$exe.log")"
+  done
+done

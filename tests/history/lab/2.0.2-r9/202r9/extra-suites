@@ -1,0 +1,13 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+# Reserve room for two guests per UI test and avoid overlapping starts.
+completed(){
+ find vm/runs -mindepth 2 -maxdepth 2 -name case.json -exec grep -lE '"result": "(executed|incomplete)"' {} + |wc -l
+}
+while [ "$(completed)" -lt 7 ];do sleep 4;done
+bash run dialogs is24 &
+while [ "$(completed)" -lt 8 ];do sleep 4;done
+bash run dialogs ow24 &
+while [ "$(completed)" -lt 9 ];do sleep 4;done
+bash run save is24 &
+wait

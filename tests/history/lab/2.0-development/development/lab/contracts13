@@ -1,0 +1,24 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v13
+python3 -B bin/recipe.py v13a >logs/recipe-v13a.log 2>&1
+python3 -B src/tests/postinst_setup_retry_test.py >logs/postinst-v13.log 2>&1
+mkdir -m700 "$W/build/sig-v13"
+for rel in 24 25;do
+ for arch in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72 aarch64_cortex-a76;do
+  key=$rel-$arch
+  d="$W/build/loaded-$key-v13"
+  cpu=cortex-a53;qemu=qemu-aarch64
+  case "$key" in
+   *x86_64) cpu=max;qemu=qemu-x86_64;;
+   *cortex*) cpu=${key#*-aarch64_};;
+  esac
+  (cd "$d";exec "$qemu" -cpu "$cpu" -L "$d" -E LD_LIBRARY_PATH=/lib:/usr/lib -E "LUA_PATH=/usr/lib/?.lua;/usr/lib/lua/?.lua;/usr/lib/lua/?/init.lua" -E "LUA_CPATH=/usr/lib/lua/?.so" ./usr/bin/lua) <src/tests/native_signature.lua >build/sig-v13/$key.log 2>&1
+  grep -q 'PASS 376 native signature comparisons' build/sig-v13/$key.log
+ done
+done
+echo signatures-passed
+for rel in 24 25;do
+ bash lab/network-abi v13 $rel-x86_64 $rel-aarch64_generic $rel-aarch64_cortex-a53 $rel-aarch64_cortex-a72 $rel-aarch64_cortex-a76 >logs/abi-$rel-v13.log 2>&1
+done
+echo abi-passed

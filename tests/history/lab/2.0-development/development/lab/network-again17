@@ -1,0 +1,14 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+cd "$W"
+mkdir -m700 build/net-again17
+cd net-v17
+export PG_SOURCE="$PWD" LUA_PATH="$PWD/package/root/usr/lib/?.lua;;" LUA_CPATH="$PWD/?.so;;"
+rc=0
+for i in 1 2 3 4 5 6;do
+ f="$W/build/net-again17/$i.log";test ! -e "$f"
+ PYTHONPATH=tests python3 -B check_descriptors.py > "$f" 2>&1 || rc=1
+ grep -F 'ERROR SUMMARY: 0 errors' "$f" | cut -c1-67
+done
+echo REPEATED
+exit $rc

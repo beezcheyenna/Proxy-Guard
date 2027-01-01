@@ -1,0 +1,32 @@
+{
+  "en": {
+    "diagnostic": "Run official HTTPS diagnostics",
+    "form": "Test proxy settings in this form",
+    "notice": "Remove hb.pghb.app/f from routine checks. On the Proxy Guard overview, select “Test proxy settings in this form”, then “Run official HTTPS diagnostics”. Official diagnostics use the applied proxy settings.",
+    "plan": "After you apply these settings, the schedule will be kept but will not block Internet access."
+  },
+  "fa": {
+    "diagnostic": "اجرای عیب‌یابی کامل با سرویس رسمی HTTPS",
+    "form": "آزمایش تنظیمات پراکسی در فرم",
+    "notice": "نشانی hb.pghb.app/f را از بررسی‌های عادی حذف کنید. در صفحهٔ نمای کلی Proxy Guard، «آزمایش تنظیمات پراکسی در فرم» و سپس در پنجرهٔ بازشده «اجرای عیب‌یابی کامل با سرویس رسمی HTTPS» را انتخاب کنید. عیب‌یابی رسمی از تنظیمات اعمال‌شدهٔ پراکسی استفاده می‌کند.",
+    "plan": "پس از اعمال تنظیمات، زمان‌بندی حفظ می‌شود اما دسترسی به اینترنت را مسدود نمی‌کند."
+  },
+  "ja": {
+    "diagnostic": "公式 HTTPS の詳細診断を実行",
+    "form": "フォームのプロキシ設定をテスト",
+    "notice": "通常のチェック先から hb.pghb.app/f を削除してください。Proxy Guard の概要画面で「フォームのプロキシ設定をテスト」を選び、ダイアログで「公式 HTTPS の詳細診断を実行」を選びます。公式診断では適用済みのプロキシ設定を使います。",
+    "plan": "設定を適用するとスケジュールは保存されますが、通信は遮断されません。"
+  },
+  "ru": {
+    "diagnostic": "Запустить подробную диагностику через официальный HTTPS-сервис",
+    "form": "Проверить настройки прокси из формы",
+    "notice": "Удалите hb.pghb.app/f из адресов регулярных проверок. На странице обзора Proxy Guard нажмите «Проверить настройки прокси из формы», затем в открывшемся окне выберите «Запустить подробную диагностику через официальный HTTPS-сервис». Официальная диагностика использует уже применённые настройки прокси.",
+    "plan": "После применения настроек расписание сохранится, но доступ в Интернет по нему блокироваться не будет."
+  },
+  "zh": {
+    "diagnostic": "运行官方 HTTPS 详细诊断",
+    "form": "测试表单中的代理设置",
+    "notice": "请从日常检测地址中移除 hb.pghb.app/f。在 Proxy Guard 概览页点击“测试表单中的代理设置”，再在弹窗中点击“运行官方 HTTPS 详细诊断”。官方诊断使用已生效的代理设置。",
+    "plan": "应用设置后将保留定时规则，但不会按计划断网。"
+  }
+}

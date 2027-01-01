@@ -1,0 +1,152 @@
+"""Independent traffic generator and private DNS/HTTP services, run only in disposable VM netns."""
+if not __debug__ or __import__('os').environ.get('PG_HISTORY') != 'disconnected':
+    raise SystemExit('Historical source only. Read tests/history/README.rst first.')
+
+import os,time,struct,json,socket as S,ssl,threading,sys,http.server,socketserver,concurrent.futures as cf
+from pathlib import Path
+assert Path('/etc/pgvm-fixture').exists() and Path('/.proxy-guard-test-root').exists()
+D=Path('/tmp/qa-net');O=Path('/mnt/out')
+clock=time.monotonic
+def write(name,**row):
+ with (O/(name+'.jsonl')).open('a')as f:print(json.dumps(dict(t=clock(),**row),separators=(',',':')),file=f)
+def mode():
+ try:return (D/'condition').read_text().strip()
+ except OSError:return ''
+def loop(f,*args):threading.Thread(target=f,args=args,daemon=True).start()
+def exact(sock,n):
+ parts=b''
+ while len(parts)<n:
+  block=sock.recv(n-len(parts))
+  if not block:raise EOFError
+  parts+=block
+ return parts
+def dns(raw):
+ q=12
+ while raw[q]:
+  n=raw[q];q+=1+n
+  if q>=len(raw):raise ValueError
+ host=raw[13:q].replace(b'\x04',b'.').decode('ascii','replace')
+ kind=struct.unpack('!H',raw[q+1:q+3])[0]
+ value=None
+ if kind==1:value=S.inet_aton('9.9.9.20' if host.startswith('echo') else '9.9.9.9')
+ if kind==28 and host.startswith('echo'):value=S.inet_pton(S.AF_INET6,'2001:4860:99::20')
+ answer=struct.pack('!HHHIH',0xc00c,kind,1,2,len(value))+value if value else b''
+ return raw[:2]+struct.pack('!HHHHH',0x8180,1,int(bool(value)),0,0)+raw[12:q+5]+answer
+def dns_tcp(s):
+ with s:
+  s.settimeout(15)
+  try:
+   while True:
+    n=struct.unpack('!H',exact(s,2))[0];r=exact(s,n)
+    if n<17:continue
+    if mode()=='dns-off':continue
+    a=dns(r);s.sendall(struct.pack('!H',len(a))+a)
+  except (OSError,EOFError,ValueError,IndexError,struct.error):pass
+def receipt(src,tag,protocol):
+ if not tag.startswith(b'QA2-'):return
+ write('arrivals',source=src,tag=tag.decode('ascii','replace')[:80],protocol=protocol)
+def stream(s,a):
+ with s:
+  s.settimeout(12)
+  try:
+   data=b''
+   while True:
+    part=s.recv(512)
+    if not part:return
+    data+=part
+    while b'\n' in data:
+     tag,data=data.split(b'\n',1);receipt(a,tag,'tcp');s.sendall(tag+b'\n')
+  except OSError:pass
+def serve(s,tcp,isdns):
+ while True:
+  if tcp:
+   c,a=s.accept()
+   if isdns:loop(dns_tcp,c)
+   else:loop(stream,c,a[0])
+  else:
+   raw,a=s.recvfrom(4096)
+   if isdns:
+    if mode()=='dns-off':continue
+    try:out=dns(raw)
+    except (ValueError,IndexError,struct.error):continue
+   else:receipt(a[0],raw,'udp');out=raw
+   s.sendto(out,a)
+class HTTPS(http.server.BaseHTTPRequestHandler):
+ def log_message(self,*args):pass
+ def do_GET(self):
+  host=self.headers.get('Host','').split(':')[0];flag=mode()
+  code=200;body=b'9.9.9.9\n'
+  if host=='hb.pghb.app':body='ネットは広大だわ'.encode()
+  elif self.path.startswith(('/generate_204','/health')) or host=='connectivity-check.ubuntu.com':code,body=204,b''
+  elif self.path.startswith('/cdn-cgi'):body=b'ip=9.9.9.9\ncolo=XYZ\n'
+  if flag=='wrong-exit' and body==b'9.9.9.9\n':body=b'9.9.9.17\n'
+  if flag=='fail' or flag=='partial' and host in ['one.test','www.gstatic.com']:code,body=503,b'temporarily unavailable'
+  if flag=='slow':time.sleep(5)
+  write('https',host=host,status=code,source=self.client_address[0],flag=flag,path=self.path[:50])
+  self.send_response(code)
+  if host=='hb.pghb.app':
+   self.send_header('X-PGHB-Ray','local-qa')
+   if self.path=='/f' and self.headers.get('X-PGHB-Nonce'):self.send_header('X-PGHB-Nonce',self.headers['X-PGHB-Nonce'])
+   for k,v in [('IP','9.9.9.9' if flag!='wrong-exit' else '9.9.9.17'),('Country','JP'),('ASN','64512')]:
+    self.send_header('X-PGHB-'+k,v)
+  self.send_header('Content-Length',str(len(body))); self.end_headers()
+  try:self.wfile.write(body)
+  except OSError:pass
+def services():
+ for addr,fam,port,isdns in [('9.9.9.9',S.AF_INET,53,True),('9.9.9.20',S.AF_INET,0,False),('2001:4860:99::20',S.AF_INET6,0,False)]:
+  for tcp in [0,1]:
+   s=S.socket(fam,S.SOCK_STREAM if tcp else S.SOCK_DGRAM)
+   s.setsockopt(S.SOL_SOCKET,S.SO_REUSEADDR,1)
+   s.bind((addr,port or (8443 if tcp else 23456)))
+   if tcp:s.listen(64)
+   loop(serve,s,tcp,isdns)
+ cert=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);cert.load_cert_chain(str(D/'local.crt'),str(D/'local.key'))
+ for ip in ['9.9.9.9','9.9.9.10']:
+  httpd=http.server.ThreadingHTTPServer((ip,443),HTTPS)
+  httpd.socket=cert.wrap_socket(httpd.socket,server_side=True)
+  loop(httpd.serve_forever)
+ (D/'ready').touch()
+ while True:time.sleep(10)
+def target(v):
+ return ('2001:4860:99::20',S.AF_INET6) if v=='6' else ('9.9.9.20',S.AF_INET)
+def send(prefix,version,kind,timeout=1.55):
+ begin=clock();addr,fam=target(version);tag='QA2-'+prefix+'-'+version+kind
+ tcp=kind=='tcp';msg=tag.encode()+(b'\n' if tcp else b'')
+ result=dict(tag=tag,version=version,proto=kind,t0=begin,echo=False)
+ with S.socket(fam,S.SOCK_STREAM if tcp else S.SOCK_DGRAM)as s:
+  s.settimeout(timeout)
+  try:
+   s.bind(('fd77:88::2' if version=='6' else '10.77.0.2',0))
+   s.connect((addr,8443 if tcp else 23456));result['connected']=clock()
+   s.sendall(msg);r=exact(s,len(msg)) if tcp else s.recv(160)
+   result['echo']=r==msg
+   if tcp:result['retrans']=struct.unpack_from('=I',s.getsockopt(S.IPPROTO_TCP,11,128),100)[0]
+  except (OSError,EOFError) as ex:result['error']=type(ex).__name__
+ result['t1']=clock()
+ return result
+def group(prefix):
+ with cf.ThreadPoolExecutor(4)as pool:return list(pool.map(lambda x:send(prefix,*x),[('4','tcp'),('4','udp'),('6','tcp'),('6','udp')]))
+def continuous(duration):
+ end=clock()+duration
+ def persistent():
+  n=0
+  while clock()<end and not (D/'stop').exists():
+   try:
+    with S.create_connection(('9.9.9.20',8443),1.35) as s:
+     s.settimeout(.85)
+     while clock()<end and not (D/'stop').exists():
+      n+=1;tag='QA2-keep-'+str(n);msg=tag.encode()+b'\n';t0=clock()
+      s.sendall(msg);r=exact(s,len(msg))
+      write('keep',tag=tag,t0=t0,ok=r==msg);time.sleep(.24)
+   except (OSError,EOFError) as ex:write('keep',n=n,error=type(ex).__name__);time.sleep(.23)
+ loop(persistent)
+ n=0
+ while clock()<end and not (D/'stop').exists():
+  n+=1;t=clock()
+  write('sent',n=n,probes=group('run'+str(n)),start=t)
+  time.sleep(max(.04,.96-(clock()-t)))
+if __name__=='__main__':
+ action=sys.argv[1]
+ if action=='services':services()
+ elif action=='watch':continuous(float(sys.argv[2]))
+ else:print(json.dumps(group(action)))

@@ -1,0 +1,14 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+. lab/env v14
+id=$1;shift
+for arg in "$@";do
+ a=$W/logs/arm-live-$id-$arg-v14.log;test ! -e "$a"
+ echo "$(date -u +%T) launch $arg"
+ if python3 -Bu bin/armLiveRun14.py "${arg%-*}" "${arg#*-}" "$id" >"$a" 2>&1;then
+  echo "$(date -u +%T) OK $arg"
+ else
+  echo "$(date -u +%T) REVIEW $arg";tail -n5 "$a"|cut -c1-130
+  exit 1
+ fi
+done

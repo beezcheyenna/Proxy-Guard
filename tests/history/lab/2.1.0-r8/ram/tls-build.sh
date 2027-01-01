@@ -1,0 +1,12 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+set -eu
+T=$PWD/sdk-24-x86_64
+export HOME=$PWD/home TMPDIR=$PWD/tmp SOURCE_DATE_EPOCH=1767225600 STAGING_DIR=$(echo "$T"/staging_dir/target-*) TOPDIR=$T OPENWRT_BUILD=1
+export PATH=$(echo "$T"/staging_dir/toolchain-*/bin):"$T/staging_dir/host/bin:/usr/bin:/bin"
+AR="x86_64-openwrt-linux-musl-gcc-ar" AS="x86_64-openwrt-linux-musl-gcc -c -Os -pipe -fno-caller-saves -fno-plt -fhonour-copts -ffile-prefix-map=${PG_LAB_ROOT}/scratch/r8/sdk-24-x86_64/build_dir/target-x86_64_musl/luci-app-proxy-guard-2.1.0=luci-app-proxy-guard-2.1.0 -Wformat -Werror=format-security -fstack-protector -D_FORTIFY_SOURCE=1 -Wl,-z,now -Wl,-z,relro" LD="x86_64-openwrt-linux-musl-ld.bfd" NM="x86_64-openwrt-linux-musl-gcc-nm" CC="x86_64-openwrt-linux-musl-gcc" GCC="x86_64-openwrt-linux-musl-gcc" CXX="x86_64-openwrt-linux-musl-g++" RANLIB="x86_64-openwrt-linux-musl-gcc-ranlib" STRIP=x86_64-openwrt-linux-musl-strip OBJCOPY=x86_64-openwrt-linux-musl-objcopy OBJDUMP=x86_64-openwrt-linux-musl-objdump SIZE=x86_64-openwrt-linux-musl-size make -C ${PG_LAB_ROOT}/scratch/r8/sdk-24-x86_64/build_dir/target-x86_64_musl/luci-app-proxy-guard-2.1.0 PG_CROSS="x86_64-openwrt-linux-musl-" PG_DL_DIR="${PG_LAB_ROOT}/scratch/r8/sdk-24-x86_64/dl" VERSION="2.1.0" CFLAGS="-Os -pipe -fno-caller-saves -fno-plt -fhonour-copts -ffile-prefix-map=${PG_LAB_ROOT}/scratch/r8/sdk-24-x86_64/build_dir/target-x86_64_musl/luci-app-proxy-guard-2.1.0=luci-app-proxy-guard-2.1.0 -Wformat -Werror=format-security -fstack-protector -D_FORTIFY_SOURCE=1 -Wl,-z,now -Wl,-z,relro -I${PG_LAB_ROOT}/scratch/r8/sdk-24-x86_64/staging_dir/toolchain-x86_64_gcc-13.3.0_musl/usr/include -I${PG_LAB_ROOT}/scratch/r8/sdk-24-x86_64/staging_dir/toolchain-x86_64_gcc-13.3.0_musl/include -I${PG_LAB_ROOT}/scratch/r8/sdk-24-x86_64/staging_dir/toolchain-x86_64_gcc-13.3.0_musl/include/fortify" LDFLAGS="-L${PG_LAB_ROOT}/scratch/r8/sdk-24-x86_64/staging_dir/toolchain-x86_64_gcc-13.3.0_musl/usr/lib -L${PG_LAB_ROOT}/scratch/r8/sdk-24-x86_64/staging_dir/toolchain-x86_64_gcc-13.3.0_musl/lib -fuse-ld=bfd -znow -zrelro -Wl,-z,defs" .tls/.built

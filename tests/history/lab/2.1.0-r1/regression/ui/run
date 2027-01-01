@@ -1,0 +1,13 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu;umask 077
+export PGLABVER=2.1.0-r1 CAP7=8
+mode=$1;shift
+rc=0
+pids=""
+for fw in "$@";do
+ python3 -Bu vm/life/panel.py "$fw" "$mode" >"logs/$fw-$mode-$$.log" 2>&1 &
+ pids="$pids $!"
+done
+for p in $pids;do wait "$p" || rc=1;done
+for fw in "$@";do tail -6 "logs/$fw-$mode-$$.log"|cut -c1-162;done
+exit $rc

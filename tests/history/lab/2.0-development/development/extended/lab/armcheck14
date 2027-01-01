@@ -1,0 +1,12 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+cd "$W"; rel=$1;arch=$2;rev=$3
+case "$arch" in
+aarch64_generic) export ARMCPU=cortex-a53; family=g;;
+aarch64_cortex-a53|aarch64_cortex-a72|aarch64_cortex-a76) export ARMCPU=${arch#aarch64_}; family=${ARMCPU#cortex-};;
+*)exit 1;;
+esac
+flag="$rev$family"
+test "$rev" = v14
+sha256sum -c "vm/base/arm-$rel-$flag.raw.sha"
+python3 -Bu bin/armboot.py "$rel" "$flag"

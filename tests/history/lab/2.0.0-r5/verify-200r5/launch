@@ -1,0 +1,8 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+if pgrep -x 'qemu-system-.*|qemu-kvm' >/dev/null;then exit 75;fi
+case "$1" in
+ units*) printf 'ow24 none units\now25 none units\n';;
+ clients*) printf 'ow24 p2x cycle vless tcp\now25 pwsr cycle vless tcp\n';;
+ *) exit 5;;
+esac | python3 -Bu dispatch.py "$1" 2

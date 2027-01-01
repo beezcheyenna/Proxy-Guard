@@ -1,0 +1,10 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+while test "$(grep -c ' end ' logs/jobs.log||:)" -lt 8 && ! test -s logs/suite.rc;do sleep 15;done
+for v in 8 7;do
+ for j in 0 1;do
+ bash net/run "cost$j$v" "$v" continuous 1 power "$j" &
+ sleep .35
+ done
+done
+wait

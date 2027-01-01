@@ -26,7 +26,7 @@ export function processes(client) {
         if (client == 'openclash' && (directory != '/etc/openclash' || index(config || '', '/etc/openclash/') != 0 ||
             !match(config, /\.(yaml|yml)$/))) continue;
         if (!row.start) continue;
-        let process={base, config, identity:base+':'+row.start, real};
+        let process={base, config, identity:base+':'+row.start, real, dns_only:row.dns_only};
         if (match(real,/\/dnsmasq$/)) {
             dns[base]=process;
             process.parent=row.parent;
@@ -84,13 +84,13 @@ function same_config(actual,expected) {
     return a && b && a.type=='file' && b.type=='file' && a.inode==b.inode &&
         a.dev.major==b.dev.major && a.dev.minor==b.dev.minor;
 }
-function endpoint(item, candidates, ports) {
+function endpoint(item, candidates, ports, dns) {
     let ids = [];
     for (let protocol in item.protocols || ['tcp']) {
         let found = false;
         for (let inode in distinct_sockets(ports[protocol][item.port] || []))
             for (let p in candidates)
-                if (same_config(p.config,item.config) && owned(p,inode)) {
+                if ((!p.dns_only || dns) && same_config(p.config,item.config) && owned(p,inode)) {
                     found = true; push(ids,p.identity+':'+protocol+':'+inode);
                 }
         if (!found) return null;
@@ -121,11 +121,11 @@ export function services(dns_mode, profile, verify_listeners) {
             if (item.tun) {
                 let flags = int(trim(readfile('/sys/class/net/'+item.tun+'/flags') || '0'),16);
                 let ids = [];
-                for (let p in candidates) if (same_config(p.config,item.config) && owns_tunnel(p,item.tun,previous)) push(ids,p.identity);
+                for (let p in candidates) if (!p.dns_only && same_config(p.config,item.config) && owns_tunnel(p,item.tun,previous)) push(ids,p.identity);
                 if (!(flags & 1) || !length(ids)) { good=false; continue; }
                 push(identities,join(',',sort(ids))+':tun:'+item.tun+':'+trim(readfile('/sys/class/net/'+item.tun+'/ifindex') || ''));
             } else {
-                let id = endpoint(item,candidates,ports);
+                let id = endpoint(item,candidates,ports,name=='dns');
                 if (!id) good=false; else push(identities,id);
             }
         }
@@ -148,7 +148,7 @@ export function socks_owner(client,socks_port) {
     for (let name in names)
         for (let p in processes(name))
             for (let inode in inodes)
-                if (owned(p,inode)) {
+                if (!p.dns_only && owned(p,inode)) {
                     seen[inode]=true;
                     known[p.identity]={client:name,core:replace(p.real,/^.*\//,''),
                         pid:int(replace(p.base,/^.*\//,'')),identity:p.identity,config:p.config};

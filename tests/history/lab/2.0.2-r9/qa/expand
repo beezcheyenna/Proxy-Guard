@@ -1,0 +1,17 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+umask 077
+wait_for(){ local dir=$1 count=$2; while [[ "$(grep -l '"result": "executed"' "$dir"/vm/runs/*/case.json | wc -l)" -lt "$count" ]];do sleep 6;done; }
+wait_for guard 4
+python3 -Bu campaign.py start 2 >logs/start.out 2>&1 &
+a=$!
+wait_for guard 6
+python3 -Bu campaign.py trace 1 >logs/trace.out 2>&1 &
+b=$!
+wait_for ui 7
+python3 -Bu campaign.py features 3 >logs/features.out 2>&1 &
+c=$!
+wait_for ui 10
+python3 -Bu campaign.py plus 1 >logs/plus.out 2>&1 &
+d=$!
+ret=0;for id in $a $b $c $d;do wait "$id" || ret=1;done;exit "$ret"

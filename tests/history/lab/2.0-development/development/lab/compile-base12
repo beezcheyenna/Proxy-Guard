@@ -1,0 +1,6 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+cd "$W";tag="$1"
+bash lab/check12 >logs/check-$tag.log 2>&1
+bash lab/build-all >logs/all-$tag.log 2>&1
+for release in 24 25;do bash lab/pack "$release" x86_64 pkg/$release-x86_64;bash lab/media "$release" "$tag";done

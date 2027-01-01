@@ -1,0 +1,13 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+v=${1:-25}
+root=$W/builds/root-$v-x86
+d=$W/builds/C-$v-x86_64
+dir="$W/builds/debug/$v";mkdir -p "$dir"
+sdk="$W/builds/$v-x86-64/staging_dir"
+export STAGING_DIR=$sdk
+cc=$(echo "$sdk"/toolchain-*/bin/*-openwrt-linux-musl-gcc)
+sed '/struct sockaddr_in in;/a\    fprintf(stderr, "socket: p=%d fam=%d socktype=%x proto=%d len=%d port=%d expected=%d host=%x\\n",purpose,addr->family,addr->socktype,addr->protocol,addr->addrlen,ntohs(((struct sockaddr_in*)\&addr->addr)->sin_port),proxy->port,ntohl(((struct sockaddr_in*)\&addr->addr)->sin_addr.s_addr));' "$W/src/package/src/net-https.c" >"$dir/net-https.c"
+"$cc" -shared -fPIC -I"$W/builds/include" -I"$d" -L"$W/builds/link-$v-x86" -o "$dir/proxy_guard_native.so" "$dir/net-https.c" "$d"/{common.o,native.o,net.o,net-udp.o} -ljson-c -llua -lcurl -ldl
+cd "$dir"
+LUA_CPATH="$dir/?.so" "$root/lib/ld-musl-x86_64.so.1" --library-path "$root/lib:$root/usr/lib" "$root/usr/bin/lua" -e 'local n=require("proxy_guard_native"); local t=n.https_batch({"https://web-one.test/"},{socks_port=1,timeout_ms=500});print(t[1].rc)'

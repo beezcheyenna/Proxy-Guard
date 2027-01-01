@@ -1,0 +1,77 @@
+{
+  "en": {
+    "diag": [
+      "Standard heartbeat (⁦https://hb.pghb.app/⁩)",
+      "Detailed diagnostics (⁦https://hb.pghb.app/f⁩)"
+    ],
+    "titles": [
+      "General settings",
+      "Protection scope",
+      "Connection checks",
+      "Scheduled Internet blocking",
+      "Failure protection and recovery",
+      "Plugin health, logs and recovery",
+      "Local control API"
+    ]
+  },
+  "fa": {
+    "diag": [
+      "بررسی عادی اتصال (⁦https://hb.pghb.app/⁩)",
+      "عیب‌یابی کامل (⁦https://hb.pghb.app/f⁩)"
+    ],
+    "titles": [
+      "تنظیمات عمومی",
+      "محدوده حفاظت",
+      "بررسی‌های اتصال",
+      "مسدودسازی زمان‌بندی‌شدهٔ اینترنت",
+      "محافظت در برابر اختلال و بازیابی",
+      "سلامت افزونه، گزارش‌ها و بازیابی",
+      "API کنترل شبکه محلی"
+    ]
+  },
+  "ja": {
+    "diag": [
+      "標準ハートビート (⁦https://hb.pghb.app/⁩)",
+      "詳細診断 (⁦https://hb.pghb.app/f⁩)"
+    ],
+    "titles": [
+      "基本設定",
+      "保護範囲",
+      "接続チェック",
+      "インターネットの定時遮断",
+      "障害時の保護と復旧",
+      "プラグインの状態・ログ・復旧",
+      "LAN 制御 API"
+    ]
+  },
+  "ru": {
+    "diag": [
+      "Проверка связи (⁦https://hb.pghb.app/⁩)",
+      "Диагностика (⁦https://hb.pghb.app/f⁩)"
+    ],
+    "titles": [
+      "Общие настройки",
+      "Область защиты",
+      "Проверка соединения",
+      "Блокировка интернета по расписанию",
+      "Защита от сбоев и восстановление",
+      "Состояние, журналы и восстановление",
+      "API управления в локальной сети"
+    ]
+  },
+  "zh": {
+    "diag": [
+      "普通心跳（⁦https://hb.pghb.app/⁩）",
+      "详细诊断（⁦https://hb.pghb.app/f⁩）"
+    ],
+    "titles": [
+      "基本设置",
+      "保护范围",
+      "连接检测",
+      "定时断网",
+      "故障保护与恢复",
+      "插件自检、日志与恢复",
+      "内网控制 API"
+    ]
+  }
+}

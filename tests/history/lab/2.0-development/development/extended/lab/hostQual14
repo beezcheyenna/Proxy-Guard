@@ -1,0 +1,22 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+. lab/env v14
+test -s "$out/gnu17-set/SHA256SUMS"
+for f in setup_ui_test ui_test;do
+ t="$out/unit/$f.log";test ! -e "$t"
+ PG_SOURCE="$W/src" node "src/tests/$f.js" > "$t" 2>&1 || { tail -n5 "$t"|cut -c1-121;exit 1; }
+ grep '^PASS' "$t"|cut -c1-81
+done
+function run_check14(){
+ n="$1";shift
+ t="logs/$n.log";test ! -e "$t"
+ "$@" >"$t" 2>&1 || { echo "FAILED $n";tail -n7 "$t" |cut -c1-141;return 1; }
+ echo "$(date -u +%T) PASS $n"
+}
+rc=0
+run_check14 isolated-tool-checks-v14 python3 -B bin/test-docs-offline.py || rc=1
+for x in net17 check-policy17 port-local17 static17 event-targets17 port-targets17 network-extra17 network-again17;do
+ n="$x";case $x in net17)n=net-v17;;check-policy17)n=check-policy-v17;;esac
+ run_check14 "$n" bash "lab/$x" || rc=1
+done
+exit "$rc"

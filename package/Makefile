@@ -1,8 +1,8 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-proxy-guard
-PKG_VERSION:=2.0.1
-PKG_RELEASE:=2
+PKG_VERSION:=2.1.0
+PKG_RELEASE:=8
 
 PKG_LICENSE:=MIT Apache-2.0 curl
 PKG_MAINTAINER:=Proxy Guard contributors
@@ -23,6 +23,13 @@ define Download/pg_curl
   HASH:=$(PG_CURL_SHA256)
 endef
 $(eval $(call Download,pg_curl))
+
+define Download/pg_nghttp2
+  FILE:=$(PG_NGHTTP2_FILE)
+  URL:=https://github.com/nghttp2/nghttp2/releases/download/v$(PG_NGHTTP2_VERSION)
+  HASH:=$(PG_NGHTTP2_SHA256)
+endef
+$(eval $(call Download,pg_nghttp2))
 
 define Package/luci-app-proxy-guard
   VERSION:=$(PKG_VERSION)$(if $(CONFIG_USE_APK),-r,-)$(PKG_RELEASE)
@@ -76,6 +83,35 @@ define Package/luci-app-proxy-guard/install
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/proxy_guard_observe.so $(1)/usr/lib/ucode/
 	$(call ProxyGuard/FixPermissions,$(1))
 	chmod 600 $(1)/etc/config/proxy_guard
+endef
+
+# Used by both upgrade and removal. Never skip the actual stop hook.
+define ProxyGuard/StopHelpers
+pg_pkg_unregistered() {
+    local reply
+    # Keep ubus diagnostics enabled. Its default JSON includes indentation.
+    reply=$$(ubus -t 3 call service list "{\"name\":\"$$1\"}") || return 1
+    [ "$$(printf '%s' "$$reply" | tr -d ' \t\r\n')" = '{}' ]
+}
+pg_pkg_stop() {
+    # Always run the installed stop hook, even without a procd entry. It
+    # invalidates pending starts, quiesces workers and revokes guard permits.
+    local err rc=0
+    if ! command -v cmp >/dev/null || ! pg_pkg_unregistered "$$1" ||
+       ! err=$$(mktemp /var/run/proxy-guard/stop.XXXXXX); then
+        "/etc/init.d/$$1" stop
+        return $$?
+    fi
+    "/etc/init.d/$$1" stop 2>"$$err" || rc=$$?
+    # Only the exact, single diagnostic for this absent service is benign.
+    if [ "$$rc" -ne 0 ] ||
+       ! printf 'Command failed: ubus call service delete { "name": "%s" } (Not found)\n' "$$1" | cmp -s - "$$err" ||
+       ! pg_pkg_unregistered "$$1"; then
+        cat "$$err" >&2
+    fi
+    rm -f "$$err"
+    return "$$rc"
+}
 endef
 
 define Package/luci-app-proxy-guard/preinst
@@ -141,15 +177,16 @@ lock.close();exit(rc==null?1:rc<0?128-rc:rc);
         ucode -e 'sleep(100)'
     done
 }
+$(ProxyGuard/StopHelpers)
 # Drain pending setup before stopping its independent observer. It must not
 # mistake a package manager's temporary default conffile for a user edit.
 pg_pkg_drain_setup || exit 1
 if [ -x /etc/init.d/proxy-guard-setup ]; then
-    /etc/init.d/proxy-guard-setup stop || exit 1
+    pg_pkg_stop proxy-guard-setup || exit 1
     pg_pkg_setup_stopped=1
 fi
 if [ -x /etc/init.d/proxy-guard ]; then
-    /etc/init.d/proxy-guard stop || exit 1
+    pg_pkg_stop proxy-guard || exit 1
     pg_pkg_main_stopped=1
     ucode -e 'import { open } from "fs"; let f=open("/var/lock/proxy-guard.lock","a",0o600); if (!f) exit(75); let deadline=clock(true)[0]+15; while (!f.lock("xn")) { if (clock(true)[0]>=deadline) exit(75); sleep(100); } f.close();' || exit 1
 fi
@@ -265,6 +302,7 @@ define Package/luci-app-proxy-guard/prerm
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
 if [ "$${PKG_UPGRADE:-0}" != 1 ]; then
+$(ProxyGuard/StopHelpers)
     pg_run=/var/run/proxy-guard
     pg_removed=0
     pg_services_touched=0
@@ -374,9 +412,9 @@ lock.close();
         pg_begin_removal || exit 1
         pg_services_touched=1
         if [ "$$pg_setup" = 1 ]; then
-            /etc/init.d/proxy-guard-setup stop || exit 1
+            pg_pkg_stop "proxy-guard-setup" || exit 1
         fi
-        /etc/init.d/proxy-guard stop || exit 1
+        pg_pkg_stop "proxy-guard" || exit 1
         pg_wait_role_exit || exit 1
         ucode -e 'import { open } from "fs"; let f=open("/var/lock/proxy-guard.lock","a",0o600); if (!f) exit(75); let deadline=clock(true)[0]+15; while (!f.lock("xn")) { if (clock(true)[0]>=deadline) exit(75); sleep(100); } f.close();' || exit 1
         pg_removed=1
@@ -400,7 +438,7 @@ lock.close();
     # The apk default hook may already have stopped both instances.
     for pg_service in proxy-guard-setup proxy-guard; do
         if ! command -v apk >/dev/null 2>&1 || /etc/init.d/$$pg_service running >/dev/null 2>&1; then
-            /etc/init.d/$$pg_service stop || exit 1
+            pg_pkg_stop "$$pg_service" || exit 1
         fi
     done
     pg_wait_role_exit || pg_links_ok=0

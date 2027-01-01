@@ -1,0 +1,28 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+set -euo pipefail
+umask 077
+cd ${PG_LAB_ROOT}/projects/2.0.2-r5
+test "$#" -gt 0
+for stage in "$@";do
+ [[ "$stage" =~ ^p[12][a-z0-9]*$ ]]
+ grep -q "end $stage$" "host/$stage.log"
+ sha256sum -c "inventory/$stage-code.sha256" >/dev/null
+ python3 -B compare.py "$stage" >"analysis/$stage-compare.log"
+ python3 -B check-packets.py "$stage-A" "$stage-B" >"analysis/$stage-pcap.log"
+ python3 -B detail.py "$stage-A" "$stage-B" >"analysis/$stage-metrics.log"
+ python3 -B telemetry-review.py "$stage"
+ if [[ $stage = p2* ]];then python3 -B protection-review.py "$stage";fi
+done
+python3 -B fw-review.py "$@"
+python3 -B wait-review.py "$@" |tee analysis/waits.log
+python3 -B correlate.py "$@"
+python3 -B mirror-review.py "$@"
+python3 -B aggregate.py "$@" |tee analysis/aggregate.log
+cat analysis/收发对照.csv analysis/许可与锁.csv

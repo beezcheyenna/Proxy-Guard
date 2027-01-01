@@ -1,0 +1,8 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu;umask 077
+export CAP7=8 PGLABVER=2.0.2-r8 PKGSHA=41e0fa02ca260f7799277398cbda44a3924d12d167120bf206eb025ba877ad77
+suite=$1;shift
+for fw in "$@"; do python3 -B vm/life/audit.py "$fw" "$suite" >"logs/$suite-$fw-$$.log" 2>&1 & done
+wait
+tail -n 4 logs/"$suite"*"-$$.log"

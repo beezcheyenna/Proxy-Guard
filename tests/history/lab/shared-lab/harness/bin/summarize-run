@@ -1,0 +1,34 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+set -euo pipefail
+source ${PG_LAB_ROOT}/projects/proxy-guard-lab/bin/env
+exec 9>"$out/queue/report-watcher.lock"
+flock -n 9 || exit 75
+echo "$$" >"$out/queue/report-watcher.pid"
+end=$((SECONDS+27*3600))
+while (( SECONDS < end ));do
+    if ! bin/report; then
+        echo "$(date -u -Ins) transient report error"
+        sleep 35
+        continue
+    fi
+    if python3 -B - <<'PY'
+import os,pathlib,json
+x=json.loads((pathlib.Path(os.environ['out'])/'results.json').read_text())
+finished=(x['queue_done'] or not x['queue_alive']) and x['arm'].get('state','running') not in ('running','paused') and x['soak']['state'] in ('complete','review','interrupted')
+raise SystemExit(0 if finished else 1)
+PY
+    then
+        echo "$(date -u -Ins) all runners have stopped"
+        break
+    fi
+    sleep 60
+done
+bin/report
+echo "$(date -u -Ins) report collection ended"

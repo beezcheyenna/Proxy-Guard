@@ -1,0 +1,22 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu -o pipefail
+cd "$W"; . lab/env v11
+root=build/src-v11/package
+a="$out/analysis"
+mkdir "$a"
+( clang --version |head -1; cppcheck --version; shellcheck --version|sed -n '2p') >"$a/tools"
+find "$root/root" -type f -exec grep -l '^#!/bin/sh' {} + >"$a/shell-input" || test "$?" -eq 1
+test "$(wc -l <"$a/shell-input")" -eq 9
+xargs -d '\n' shellcheck -s sh -S error <"$a/shell-input" > "$a/shellcheck.log" 2>&1
+files=("$root"/src/*.c)
+test "${#files[@]}" -eq 11
+headers=$(echo build/sdk11-25-x86_64/staging_dir/target-x86_64_musl/usr/include)
+test -f "$headers/ucode/module.h"
+cppcheck --quiet --std=c11 --enable=warning,performance,portability -D_GNU_SOURCE -DPG_VERSION='"2.0.0"' "${files[@]}" >"$a/cppcheck.log" 2>&1
+for f in "${files[@]}";do
+ cmp "$f" src/package/src/"$(basename "$f")"
+ clang --analyze -Xanalyzer -analyzer-output=text -std=gnu11 -D_GNU_SOURCE -DPG_VERSION='"2.0.0"' $(pkg-config --cflags lua5.1 libcurl json-c) -idirafter "$headers" "$f" >>"$a/clang.log" 2>&1
+ echo "$f"
+done
+wc -l "$a"/*.log
+grep -E 'warning:|error:' "$a"/clang.log |cut -c1-156 || true

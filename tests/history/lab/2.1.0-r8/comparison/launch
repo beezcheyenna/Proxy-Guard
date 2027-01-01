@@ -1,0 +1,10 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+echo "start $(date -u)"
+for k in 'A7 7 cross 12 plain 0' 'A8 8 cross 12 plain 0' 'B8 8 cross 12 plain 3' 'B7 7 cross 12 plain 3' 'C8 8 continuous 1 power 0' 'C7 7 continuous 1 power 0' 'D7 7 continuous 1 power 1' 'D8 8 continuous 1 power 1';do
+ echo "$(date -u +%T) $k"
+ bash net/run $k &
+ sleep .55
+done
+wait;date

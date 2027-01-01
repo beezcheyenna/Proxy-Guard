@@ -1,0 +1,12 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu
+. src/cc-env
+python3 - <<'PY'
+from pathlib import Path as P
+s=P('src/bench-close.c').read_text()
+s=s[:s.index('static void drop(')]+P('src/queries.cpart').read_text()+s[s.index('int main('):]
+s=s.replace('&&access("/etc/config/proxy_guard",F_OK)','&&!access("/etc/config/proxy_guard",F_OK)').replace('close_start close_end','query_start query_end')
+P('src/query.c').write_text(s)
+PY
+"$CC" $CFLAGS -I"$STAGING_DIR"/usr/include -L"$STAGING_DIR"/usr/lib -o src/qa-query src/query.c "$R"/src/package/src/{common,inventory}.c -pthread -llua
+sha256sum src/qa-query

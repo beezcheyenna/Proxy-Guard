@@ -1,0 +1,13 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -eu;umask 077
+while [[ ! -s logs/rates.out ]];do sleep 10;done
+python3 -B - <<'PY'
+import json,subprocess as sp,concurrent.futures as cf
+rows=[row for row in json.load(open('logs/plus.json'))if row[0].startswith('steady-')]
+assert len(rows)==2
+def run(q):
+ key,*cmd=q
+ assert cmd[0:2]==['bash','one'] and cmd[2]==key
+ print(key,sp.run(cmd).returncode,flush=True)
+with cf.ThreadPoolExecutor(2) as pool:list(pool.map(run,rows))
+PY

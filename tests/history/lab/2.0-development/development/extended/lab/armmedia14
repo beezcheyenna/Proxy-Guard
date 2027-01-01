@@ -1,0 +1,13 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+set -euo pipefail
+cd "$W"
+. lab/env v14
+for v0 in 24 25;do
+ for ff in g a53 a72 a76;do
+  arch=aarch64_cortex-$ff;test "$ff" != g || arch=aarch64_generic
+  bash lab/arm-trial-media "$v0" "v14$ff" "$arch"
+  x="vm/base/arm-$v0-v14$ff.raw"
+  test ! -e "$x.sha"
+  sha256sum "$x" >"$x.sha";sha256sum -c "$x.sha"
+ done
+done

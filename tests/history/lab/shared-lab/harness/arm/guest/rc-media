@@ -1,0 +1,20 @@
+#!/bin/sh
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+if [ -f /.pg-arm-lab ] && [ -b /dev/vdb ] && [ ! -e /sys/class/net/eth0 ]; then
+ (
+    exec >/dev/ttyAMA0 2>&1
+    mkdir -p /mnt/pg-media
+    if mount -t ext4 -o ro /dev/vdb /mnt/pg-media && [ -f /mnt/pg-media/pg-arm-install ]; then
+       sh /mnt/pg-media/install.sh
+       rc=$?
+       echo "ARM_LAB INSTALL END rc=$rc"
+       umount /mnt/pg-media
+    else
+       echo "ARM_LAB MISSING INSTALL MEDIUM"
+    fi
+    sync
+    sleep 2
+    poweroff
+ ) </dev/null &
+fi
+exit 0

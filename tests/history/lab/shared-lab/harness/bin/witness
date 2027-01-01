@@ -1,0 +1,12 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+set -eu
+source ${PG_LAB_ROOT}/projects/proxy-guard-lab/bin/env
+while [ "$(ps -u "${PG_LAB_USER:?Specify the lab user}" -o comm=|grep -c qemu-system-x86)" -gt 15 ];do sleep 5;done
+exec python3 -B -u bin/cold.py ow24-cold_prepare-pwx-web-sample-2aeaa9 witness

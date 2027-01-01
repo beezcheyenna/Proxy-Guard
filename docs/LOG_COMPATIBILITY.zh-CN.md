@@ -18,18 +18,18 @@
 
 | 客户端 | 日志格式 | 可识别的消息 |
 | --- | --- | --- |
-| PassWall | `YYYY-MM-DD HH:MM:SS: message` | 固定的中文生命周期消息和保留的旧标识。 |
-| PassWall2 | `YYYY-MM-DD HH:MM:SS: message` | 英语、简体中文、繁体中文、俄语和波斯语的生命周期消息。 |
-| OpenClash | `YYYY-MM-DD HH:MM:SS [level] message` | 英语生命周期标识及支持的动态防火墙重载消息。 |
-| Nikki | `[YYYY-MM-DD HH:MM:SS] [component] message` | 英语 App/Core/Proxy/Profile 生命周期标识及延迟启动消息。 |
-| HomeProxy | `YYYY-MM-DD HH:MM:SS [DAEMON] message` | 英语生命周期标识及带版本的 sing-box 启动完成消息。 |
+| PassWall | `YYYY-MM-DD HH:MM:SS: message` | 中文的重启、规则变更和启动完成消息，兼容旧版措辞。 |
+| PassWall2 | `YYYY-MM-DD HH:MM:SS: message` | 英语、简体中文、繁体中文、俄语和波斯语的重启、规则变更及启动完成消息。 |
+| OpenClash | `YYYY-MM-DD HH:MM:SS [level] message` | 英语的启动、停止、重启、启动失败和防火墙规则重载消息。 |
+| Nikki | `[YYYY-MM-DD HH:MM:SS] [component] message` | App、Core、Proxy、Profile 的英语消息，包括启动、延迟启动、停止、配置错误和 TUN 接口等待超时。 |
+| HomeProxy | `YYYY-MM-DD HH:MM:SS [DAEMON] message` | 英语的服务重载、停止和配置错误消息，以及带版本号的 sing-box 启动完成消息。 |
 
-未识别到重启时，请检查日志路径、时间戳和消息格式。衍生版本或不同译文可能改变日志文案，两次轮询之间的短暂中断也可能被漏掉。
+如果没识别到重启，请检查日志路径、时间戳和消息格式。衍生版本或译文可能改变日志内容，两次轮询之间的短暂中断也可能被漏掉。
 
 <details>
 <summary>时间戳与读取限制</summary>
 
-日志时间戳使用路由器本地时区，不受定时断网的 UTC 偏移影响。每轮最多读取 64 KiB，支持 CRLF、跨次写入的行、截断和轮转。若监视未生效，请检查日志是否存在、时间是否正确、格式是否受支持。轮询可能漏掉两次检查之间的短暂变化。
+日志时间戳使用路由器本地时区，不受定时断网的 UTC 偏移影响。每轮最多读取 64 KiB，支持 CRLF、分次写入的行、日志截断和轮转。
 
 </details>
 

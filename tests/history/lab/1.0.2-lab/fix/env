@@ -1,0 +1,12 @@
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+set -eu
+umask 077
+export p=${PG_LAB_ROOT}/projects/proxy-guard-lab c=${PG_LAB_ROOT}/cache/proxy-guard v=$W/vm out=$W B=$W/full-retest-102
+test "$(findmnt -nr -o UUID --mountpoint "${PG_LAB_ROOT}")" = "${PG_LAB_VOLUME_UUID:?Specify the disposable lab volume UUID}"
+ulimit -c 0

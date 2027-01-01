@@ -1,0 +1,79 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+set -euo pipefail
+source ${PG_LAB_ROOT}/projects/proxy-guard-lab/bin/env
+bin/report >/dev/null
+exec python3 -B - <<'PY'
+import glob,os,sys,json,hashlib,re,time
+from pathlib import Path as P
+o=P(os.getenv('out')); v=P(os.getenv('v'));s=json.loads((o/'results.json').read_text())
+check=lambda f:json.loads(f.read_text())
+sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
+src=P('source')
+known=check(P('feeds/offline/host-sample-2f199c/source-before.json'))
+assert len(known)==334 and known=={str(f.relative_to(src)):sha(f)for f in src.rglob('*')if f.is_file()}
+print('source verified',len(known))
+for f,h in [('*.ipk','67d72d5f980dedc9f872ab663f59d40650bbdd6e3c02e5be22bbe85959eba710'),('*.apk','c5e0ddf40de2034fa6d883f670533300a038cf0350e66913c31b555efaf9d691')]:
+ files=list(P('packages').glob(f));assert any(sha(x)==h for x in files),files
+print('release files verified')
+active=[]
+for d in P('/proc').glob('[0-9]*'):
+ try:
+  if d.stat().st_uid!=os.getuid()or not (d/'comm').read_text().startswith('qemu-system'):continue
+  wd=(d/'cwd').resolve();cmd=(d/'cmdline').read_bytes().decode().split(chr(0))
+ except (FileNotFoundError,ProcessLookupError):continue
+ if str(v) not in str(wd) and not any(str(v) in c for c in cmd):continue
+ assert wd.stat().st_dev==v.stat().st_dev,(wd,d)
+ assert not any(x.startswith(('tap,','user,','bridge,','vhost-user,')) for x in cmd)
+ for node in (d/'fd').iterdir():
+  try:
+   raw=os.readlink(node)
+   if not raw.startswith('/') or raw.startswith(('/dev/','/proc/','/sys/')):continue
+   if (int(re.search(r'^flags:\s*(\d+)',(d/'fdinfo'/node.name).read_text(),re.M)[1],8)&3)!=0:
+    assert raw.startswith(__import__('os').environ['PG_LAB_ROOT'] + '/'),(node,raw)
+  except (FileNotFoundError,ProcessLookupError):pass
+ active.append(d.name)
+print('isolated QEMU with data-volume working directories and writable files',len(active))
+m=s['matrix'];assert len(m)==6 and all(len(x)==12 for x in m.values())
+seen=set();n=0
+for fw,items in m.items():
+ for k,modes in items.items():
+  assert sorted(modes)==['public','web']
+  for mode,r in modes.items():
+   if r['state']!='pass':continue
+   f=o/'runs'/r['id'];n+=1
+   d=check(f/'manifest.json')
+   assert (d['fw'],d['combo'])==(fw,k) and d.get('powered_off')and d['kvm']['enabled']
+   if d['test']=='client_pair':j=f/'evidence/client-pair'/mode/'integration.json'
+   else:
+    assert mode==d['mode'];j=f/'evidence/pg-integration-result.json'
+   rec=check(j)
+   assert j not in seen and rec.get('case')==k and rec['ok'] and len(rec['checks'])==r['checks']>0
+   seen.add(j)
+assert n==s['matrix_status'].get('pass',0)
+print('independent client-mode results',n)
+for d in (o,P.cwd(),o/'controls'):
+ for f in list(d.glob('*zh-CN.md')):
+  for ref in re.findall(r'\]\(([^)]+)\)',f.read_text()):
+   if ref.startswith('http'):continue
+   t=(f.parent/ref.split('#')[0]).resolve()
+   assert str(t).startswith(__import__('os').environ['PG_LAB_ROOT'] + '/') and t.exists(),(f,t)
+print('report links verified')
+for t in ['standard_install','upgrade','setup','discovery','heartbeat_api']:
+ rows=[x for x in s['jobs']if x['case'][1]==t]
+ assert len(rows)==6 and all(j['state']=='pass'for j in rows)
+ if t=='heartbeat_api':assert all(j['checks']==105 for j in rows)
+print('six firmwares with management baseline and heartbeat/API verified')
+for a in s['benchmarks']:
+ assert a['main'] and a['passwall']
+ assert a['path']==(a['group']=='path-bench')
+print('valid x86 timing observations',len(s['benchmarks']))
+print('remaining review',[(x['case'][1],x.get('followup'))for x in s['review']])
+print('day',s['soak']['state'],s['soak']['stale'],s['soak']['progress']['elapsed'])
+PY

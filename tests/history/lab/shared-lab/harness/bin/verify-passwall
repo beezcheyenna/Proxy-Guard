@@ -1,0 +1,52 @@
+#!/bin/bash
+[ "${PG_HISTORY:-}" = disconnected ] || { echo "Isolated historical fixture required" >&2; exit 99; }
+case "${PG_LAB_ROOT:-}" in
+    ''|/|*[!a-zA-Z0-9_./-]*) echo 'Use a dedicated absolute PG_LAB_ROOT' >&2; exit 99 ;;
+    /*) ;;
+    *) exit 99 ;;
+esac
+[ -f "$PG_LAB_ROOT/.proxy-guard-test-root" ] && [ "$(cd "$PG_LAB_ROOT" && pwd -P)" = "$PG_LAB_ROOT" ] || exit 99
+set -euo pipefail
+source ${PG_LAB_ROOT}/projects/proxy-guard-lab/bin/env
+exec python3 -B - <<'PY'
+import sys,os,tarfile,json,io
+sys.path.insert(0,'bin')
+from lab import *
+app=D/'clients/media-ipk/packages/luci-app-passwall_26.11.3-r1_all.ipk'
+with tarfile.open(app) as ipk:
+ archive=ipk.extractfile(next(item for item in ipk if item.name.endswith('data.tar.gz'))).read()
+with tarfile.open(fileobj=io.BytesIO(archive)) as contents:
+ script=contents.extractfile('./usr/share/passwall/app.sh').read().decode().splitlines()
+guard=D/'source/package/root/usr/lib/proxy-guard/passwall-path.lua'
+src=guard.read_text().splitlines()
+assert 'prefer_nft 1' in script[21] and 'USE_TABLES="nftables"' in script[32] and "f.use_nft~='1'" in src[13]
+summary=dict(client=app.name,ipk_sha256=sha(app),client_check_lines=[22,31,32,33],guard_detection_line=14,guard_detector_sha256=sha(guard),samples=[])
+for group in ('scale','path-bench'):
+ for f in sorted((O/group).glob('ow24-*/summary.json')):
+  loc=f.parent;row=json.loads(f.read_text())
+  mf=json.loads((loc/'manifest.json').read_text())
+  assert mf['powered_off'] and mf['ok']
+  base=(loc/'baseline.txt').read_text()
+  sha_values={p.split()[-1]:p.split()[0] for p in base.splitlines()if re.match('^[a-f0-9]{64}  /',p)}
+  assert '/etc/config/proxy_guard'in sha_values and '/etc/config/passwall'in sha_values
+  rule=loc/'evidence/rules.txt'
+  tables=[t for t in re.findall(r'^table inet (\w+) \{',rule.read_text(),re.M) if t in ('passwall','proxy_guard','proxy_guard_path')]
+  assert 'passwall'in tables and 'proxy_guard'in tables
+  assert ('proxy_guard_path'in tables)==(group=='path-bench')
+  if 'no-use-nft' in base:assert 'no-use-nft\n1\n'in base
+  summary['samples'].append(dict(group=group,id=mf['id'],accel=mf['accel'],size=mf['size'],seed_sha256=mf['seed_hash'],rules_sha256=sha(rule),files=sha_values,observed_tables=tables,detected_default_keys='no-use-nft\n1\n'in base,observed_wait=row['first_request_s']))
+values=summary['samples']
+assert len(set(x['files']['/etc/config/proxy_guard']for x in values))==1
+for size in ('full','tiny'):
+ group=[x for x in values if x['size']==size]
+ assert len({x['group']for x in group})==2
+ for family in ('chnroute','chnroute6'):
+  assert len(set(x['files']['/usr/share/passwall/rules/'+family]for x in group))==1
+ for k in ('scale','path-bench'):
+  matches=[x for x in group if x['group']==k]
+  assert len(set(x['seed_sha256'] for x in matches))==1
+  if k=='scale':assert any(x['detected_default_keys']for x in matches)
+save(O/'backend-check.json',summary)
+print('consistent Guard configuration, list files and identical seed for each configuration and size',len(values))
+for x in values:print(x['id'], x['observed_wait'],'path' if 'proxy_guard_path'in x['observed_tables'] else 'main only')
+PY

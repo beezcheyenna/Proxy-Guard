@@ -1,0 +1,6 @@
+{
+  "luci-static/resources/proxy_guard_i18n.js": "d1fb9154992783895ada794a7df078a7107a4473baab498f59a02aa56e88e563",
+  "luci-static/resources/proxy_guard_setup.js": "1784cb31b2cba159028f0942a74a25b891a5e6a58c38e2c08f4c24dd6cd977d4",
+  "luci-static/resources/view/proxy-guard/overview.js": "581c003d2296b49b0f0599f4d249d87f3b4f68cf5d7fac62145d6399fe920dc2",
+  "luci-static/resources/view/proxy-guard/raw.js": "0b42000e82de9557f94578268dff1883d40d4c27a8b93e982c41791918adae9c"
+}
