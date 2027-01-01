@@ -79,7 +79,9 @@ Select **Enable Proxy Guard** and **Monitor only**. Follow the [setup guide](GUI
 
 ## Upgrade
 
-On OpenWrt 24.10.8 and iStoreOS 24.10.8 (`x86_64` IPK), upgrades from 2.1.0 r1 and r7 to r8 preserved custom settings. A direct upgrade from 2.0.1 to 2.1.0 r8 has not been tested. [Tested upgrade paths](TEST-MATRIX.md#install)
+On the six `x86_64` builds tested, upgrading directly from 2.0.1 r2 to 2.1.0 r8 preserved existing settings. There was no need to uninstall Proxy Guard or install 2.0.2 first. New connections may briefly fail during the upgrade. Connectivity returned automatically in all six tests.
+
+On OpenWrt 24.10.8 and iStoreOS 24.10.8 (`x86_64` IPK), upgrades from 2.1.0 r1 and r7 to r8 preserved custom settings. [Tested upgrade paths](TEST-MATRIX.md#install)
 
 Before upgrading, finish any pending confirmation or rollback and back up the router configuration. In **Raw UCI configuration**, **Download editor contents** includes unsaved edits and any secrets you typed. Hidden values remain placeholders, so this file alone may be insufficient for recovery.
 

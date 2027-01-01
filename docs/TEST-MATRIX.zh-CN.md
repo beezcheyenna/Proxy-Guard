@@ -21,6 +21,7 @@
 | --- | --- | --- |
 | OpenWrt 24.10.8 · iStoreOS 24.10.8 (2026073111) | IPK `2.1.0-8` | 安装与升级、故障阻断与恢复、连接检测、LuCI 界面 |
 | OpenWrt 25.12.6 | APK `2.1.0-r8` | 仅验证测试签名、安装和 LuCI 五语显示 |
+| OpenWrt · iStoreOS · ImmortalWrt | IPK · APK | [从 2.0.1 r2 直接升级（六套固件）](#direct-upgrade) |
 
 <a id="clients"></a>
 
@@ -169,7 +170,29 @@ OpenWrt 24.10.8 · PassWall2 26.12.1-r1 · sing-box 1.14.11 · TPROXY · 3 vCPU 
 | 升级后保留自定义配置和超时值 | ✓ | ✓ |
 | LuCI 状态面板 · 320 / 390 / 1440 px | 无裁切或溢出 | 无裁切或溢出 |
 
-尚未验证从 2.0.1 直接升级到 2.1.0 r8。
+<a id="direct-upgrade"></a>
+
+#### 从 2.0.1 r2 直接升级到 2.1.0 r8
+
+| 固件 (`x86_64`) | IPK | APK |
+| --- | --- | --- |
+| OpenWrt | 24.10.8 | 25.12.7 |
+| iStoreOS | 24.10.8 (2026073111) | 25.12.7 (2026122401) |
+| ImmortalWrt | 24.10.7 | 25.12.2 |
+
+33 次直升（32 种组合，含 1 次重复）均在重启后保留了原配置。另有 10 次尝试未完成，未计入结果。
+
+六套固件均在插件停用、仅监测和保护模式正常放行三种状态下完成了升级。升级期间可能暂时无法建立新连接，六次放行测试中均自动恢复。
+
+| 升级前已生效的阻断 | 实测范围 | 探测包接收数 / 发送数 | 恢复放行的条件 |
+| --- | --- | --- | --- |
+| API 限时断网 | 全部六套 | 0 / 10,723 | 通过 API 解除阻断 |
+| HTTPS 检测失败 | 全部六套 | 0 / 8,728 | HTTPS 检测恢复正常 |
+| 定时断网 | 仅两版 OpenWrt | 0 / 2,988 | 到达设定的结束时间 |
+
+阻断生效时共升级 15 次。安装命令执行期间发送的 22,439 个 IPv4 和 IPv6 探测包（TCP 新连接和 UDP）均未到达接收端。结果仅限于这些探测包。
+
+两版 ImmortalWrt 在测试保护模式前均已关闭[流量卸载](COMPATIBILITY.zh-CN.md#requirements)。
 
 <a id="其他版本"></a>
 <a id="history"></a>
@@ -525,4 +548,4 @@ OpenWrt 24.10.8 · PassWall · Xray
 
 [兼容范围与限制](COMPATIBILITY.zh-CN.md) · [检查保护是否生效](GUIDED-SETUP.zh-CN.md#verify) · [运行日志兼容说明](LOG_COMPATIBILITY.zh-CN.md)
 
-[测试脚本](https://github.com/beezcheyenna/Proxy-Guard/tree/main/tests)（共 4,382 份文件）
+[测试脚本](https://github.com/beezcheyenna/Proxy-Guard/tree/main/tests)（共 4,402 份文件）

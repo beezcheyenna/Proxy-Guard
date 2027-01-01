@@ -20,6 +20,7 @@ The tests ran in isolated `x86_64` VMs. Physical routers and hardware flow offlo
 | --- | --- | --- |
 | OpenWrt 24.10.8 · iStoreOS 24.10.8 (2026073111) | IPK `2.1.0-8` | Installation and upgrades, traffic blocking and recovery, connection checks, LuCI |
 | OpenWrt 25.12.6 | APK `2.1.0-r8` | Test signature, installation and LuCI in five languages only |
+| OpenWrt · iStoreOS · ImmortalWrt | IPK · APK | [Direct upgrade from 2.0.1 r2 on six firmware builds](#direct-upgrade) |
 
 <a id="clients"></a>
 
@@ -168,7 +169,29 @@ These checks used local test servers in an isolated network. They do not measure
 | Custom settings and timeout preserved on upgrade | ✓ | ✓ |
 | LuCI status panel · 320 / 390 / 1440 px | No clipping or overflow | No clipping or overflow |
 
-A direct upgrade from 2.0.1 to 2.1.0 r8 remains unverified.
+<a id="direct-upgrade"></a>
+
+#### Direct upgrade from 2.0.1 r2 to 2.1.0 r8
+
+| Firmware (`x86_64`) | IPK | APK |
+| --- | --- | --- |
+| OpenWrt | 24.10.8 | 25.12.7 |
+| iStoreOS | 24.10.8 (2026073111) | 25.12.7 (2026122401) |
+| ImmortalWrt | 24.10.7 | 25.12.2 |
+
+All 33 completed upgrades (32 combinations, one repeat) preserved settings through reboot. Ten incomplete attempts are excluded.
+
+On each build, upgrades were tested with Proxy Guard disabled, in **Monitor only** mode and in protection mode with traffic allowed. New connections may briefly fail during the upgrade. In all six tests with traffic allowed, connectivity returned automatically.
+
+| Block active at upgrade | Tested on | Probes received / sent | Traffic resumed when |
+| --- | --- | --- | --- |
+| Temporary API block | All six builds | 0 / 10,723 | The block was lifted via the API |
+| Failed HTTPS checks | All six builds | 0 / 8,728 | HTTPS checks passed again |
+| Scheduled block | OpenWrt only (both builds) | 0 / 2,988 | The scheduled block ended |
+
+Across 15 upgrades with blocking active, none of the 22,439 IPv4 and IPv6 probes (new TCP connections and UDP packets) reached the receiver while the package manager ran. The result covers only the sampled traffic.
+
+On both ImmortalWrt builds, [flow offloading](COMPATIBILITY.md#requirements) was disabled for protection mode tests.
 
 <a id="other-versions"></a>
 <a id="history"></a>
@@ -527,4 +550,4 @@ Check IPv6 TPROXY in PassWall. For IPv6 UDP, enable it in OpenClash or test it o
 
 [Compatibility and limits](COMPATIBILITY.md) · [Check that protection works](GUIDED-SETUP.md#verify) · [Runtime log compatibility](LOG_COMPATIBILITY.md)
 
-[Test scripts](https://github.com/beezcheyenna/Proxy-Guard/tree/main/tests) (4,382 files)
+[Test scripts](https://github.com/beezcheyenna/Proxy-Guard/tree/main/tests) (4,402 files)
